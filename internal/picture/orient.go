@@ -54,7 +54,8 @@ func turn(img Image, c cleaned) (Image, error) {
 	}
 
 	out := Image{Type: img.Type}
-	turned, opaque := orient(src, c.orientation)
+	// A lossy WebP holds its colors in the video range, a JPEG in the full one.
+	turned, opaque := orient(src, c.orientation, img.Type == TypeWebP)
 	out.Width, out.Height = turned.Bounds().Dx(), turned.Bounds().Dy()
 	if img.Type == TypeWebP {
 		out.Type = TypePNG
@@ -98,8 +99,9 @@ func turn(img Image, c cleaned) (Image, error) {
 
 // orient returns src turned and mirrored as the EXIF orientation 2 to 8 says, and whether it is
 // opaque. An opaque picture is an *image.RGBA and another one an *image.NRGBA. It works row by row,
-// so there is no bitmap besides the decoded and the turned one.
-func orient(src image.Image, orientation int) (image.Image, bool) {
+// so there is no bitmap besides the decoded and the turned one. videoRange says that luma and chroma
+// of src, if it holds them, are in the limited range of video.
+func orient(src image.Image, orientation int, videoRange bool) (image.Image, bool) {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
 	opaque := false
@@ -134,11 +136,11 @@ func orient(src image.Image, orientation int) (image.Image, bool) {
 	pix := make([]byte, 4*w*h)
 	row := image.NewRGBA(image.Rect(0, 0, w, 1))
 	for y := range h {
-		if opaque {
+		if opaque && !videoRange {
 			// Without transparency, RGBA and NRGBA are the same bytes.
 			draw.Draw(row, row.Rect, src, image.Pt(b.Min.X, b.Min.Y+y), draw.Src)
 		} else {
-			straightRow(row.Pix, src, b.Min.Y+y)
+			straightRow(row.Pix, src, b.Min.Y+y, videoRange)
 		}
 		at := first + y*stepY
 		for x := range w {
@@ -154,16 +156,24 @@ func orient(src image.Image, orientation int) (image.Image, bool) {
 }
 
 // straightRow writes the row y of src into dst, with colors that are not multiplied by the alpha.
-func straightRow(dst []byte, src image.Image, y int) {
+func straightRow(dst []byte, src image.Image, y int, videoRange bool) {
+	convert := color.YCbCrToRGB
+	if videoRange {
+		convert = videoToRGB
+	}
 	b := src.Bounds()
 	for x := b.Min.X; x < b.Max.X; x++ {
 		var c color.NRGBA
 		switch s := src.(type) {
 		case *image.NRGBA:
 			c = s.NRGBAAt(x, y)
+		case *image.YCbCr:
+			p := s.YCbCrAt(x, y)
+			r, g, bl := convert(p.Y, p.Cb, p.Cr)
+			c = color.NRGBA{R: r, G: g, B: bl, A: 0xff}
 		case *image.NYCbCrA:
 			p := s.NYCbCrAAt(x, y)
-			r, g, bl := color.YCbCrToRGB(p.Y, p.Cb, p.Cr)
+			r, g, bl := convert(p.Y, p.Cb, p.Cr)
 			c = color.NRGBA{R: r, G: g, B: bl, A: p.A}
 		default:
 			c, _ = color.NRGBAModel.Convert(src.At(x, y)).(color.NRGBA)
@@ -171,6 +181,17 @@ func straightRow(dst []byte, src image.Image, y int) {
 		i := 4 * (x - b.Min.X)
 		dst[i], dst[i+1], dst[i+2], dst[i+3] = c.R, c.G, c.B, c.A
 	}
+}
+
+// videoToRGB converts BT.601 colors of the limited range, luma 16 to 235, with the integer formula
+// of libwebp, so a turned picture shows the colors that a browser shows for the upload.
+func videoToRGB(y, cb, cr uint8) (r, g, b uint8) {
+	luma := int(y) * 19077 >> 8
+	u, v := int(cb), int(cr)
+	clip := func(c int) uint8 { return uint8(min(max(c>>6, 0), 255)) } //nolint:gosec // Within a byte.
+	return clip(luma + v*26149>>8 - 14234),
+		clip(luma - u*6419>>8 - v*13320>>8 + 8708),
+		clip(luma + u*33050>>8 - 17685)
 }
 
 // isRGBProfile reports whether the header of a color profile names the color space RGB. A turned

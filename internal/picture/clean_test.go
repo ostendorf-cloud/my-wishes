@@ -339,6 +339,58 @@ func TestClean_AppliesTheOrientationOfPNGAndWebP(t *testing.T) {
 	}
 }
 
+// A lossy WebP holds its colors in the limited video range, where black is 16 and white is 235. A
+// turned one must not show them as they are stored.
+func TestClean_KeepsTheColorsOfATurnedLossyWebP(t *testing.T) {
+	t.Parallel()
+	var (
+		black = color.RGBA{A: 255}
+		gray  = color.RGBA{R: 128, G: 128, B: 128, A: 255}
+		red   = color.RGBA{R: 200, G: 40, B: 40, A: 255}
+	)
+	tests := []struct {
+		name        string
+		transparent bool
+		wantType    string
+		// The quadrants after the turn by 90° clockwise.
+		want [4]color.RGBA
+	}{
+		{name: "opaque", wantType: picture.TypeJPEG, want: [4]color.RGBA{gray, black, red, picturetest.White}},
+		{name: "transparent", transparent: true, wantType: picture.TypePNG, want: [4]color.RGBA{gray, black, {}, picturetest.White}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			flags := byte(0x08)
+			if tt.transparent {
+				flags |= 0x10
+			}
+			// The transparent file has an extended header of its own, which the new one replaces.
+			chunks := picturetest.WebPLossyQuadrants(tt.transparent)[12:]
+			if tt.transparent {
+				chunks = chunks[18:]
+			}
+			got := clean(t, picturetest.WebPContainer(picturetest.VP8X(flags, 32, 16), chunks,
+				picturetest.WebPChunk("EXIF", picturetest.EXIF(binary.LittleEndian, 6))))
+			if got.Type != tt.wantType {
+				t.Fatalf("type = %s, want %s", got.Type, tt.wantType)
+			}
+			img := decode(t, got.Data)
+			for i, want := range tt.want {
+				x, y := 4+(i%2)*8, 8+(i/2)*16
+				c, _ := color.RGBAModel.Convert(img.At(x, y)).(color.RGBA)
+				for _, d := range []int{int(c.R) - int(want.R), int(c.G) - int(want.G), int(c.B) - int(want.B), int(c.A) - int(want.A)} {
+					// Room for the losses, and less than the 16 levels of a range read wrong.
+					if d < -6 || d > 6 {
+						t.Errorf("quadrant %d = %v, want %v", i, c, want)
+						break
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestClean_ReadsBothByteOrdersAndIgnoresABrokenBlock(t *testing.T) {
 	t.Parallel()
 	jpg := picturetest.CornersJPEG(64, 32)
