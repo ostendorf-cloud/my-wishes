@@ -1,5 +1,19 @@
 # Changelog
 
+## [v0.3.0](https://github.com/ostendorf-cloud/wishlist/compare/v0.2.0...v0.3.0) (2026-12-26)
+
+### Breaking Changes
+
+- **web:** use the shared ui parts and add own legal pages ([#33](https://github.com/ostendorf-cloud/wishlist/pull/33))
+
+### Features
+
+- drop picture metadata and set the guest cookie only when needed ([#34](https://github.com/ostendorf-cloud/wishlist/pull/34))
+
+### Bug Fixes
+
+- stop the signature check and the release on unclear lookups ([#31](https://github.com/ostendorf-cloud/wishlist/pull/31))
+
 ## [v0.2.0](https://github.com/ostendorf-cloud/wishlist/compare/v0.1.0...v0.2.0) (2026-12-25)
 
 ### Features
