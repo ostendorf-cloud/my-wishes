@@ -88,6 +88,9 @@ const (
 	jfifHeader = "JFIF\x00"
 	// jfifSize is the payload of a JFIF segment without its thumbnail.
 	jfifSize = 14
+	// maxScans bounds the work of a decoder: each scan of a progressive JPEG walks over all of its
+	// blocks, and a scan is only a few bytes. Encoders write about 10.
+	maxScans = 100
 )
 
 // cleanJPEG keeps the markers that a decoder needs, the scan data, the JFIF, Adobe and color profile
@@ -100,6 +103,7 @@ func cleanJPEG(data []byte) (cleaned, error) {
 	}
 	out := append(make([]byte, 0, len(data)+2), 0xff, markerSOI)
 	seenExif, seenScanData := false, false
+	scans := 0
 	for p := 2; p < len(data); {
 		// Bytes between two segments that belong to none are dropped, as are fill bytes.
 		if data[p] != 0xff {
@@ -135,6 +139,9 @@ func cleanJPEG(data []byte) (cleaned, error) {
 		p = end
 		switch {
 		case m == markerSOS:
+			if scans++; scans > maxScans {
+				return c, unreadable("more than %d scans", maxScans)
+			}
 			out = append(out, segment...)
 			next := endOfScan(data, p)
 			scan := data[p:next]

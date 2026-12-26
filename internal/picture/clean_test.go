@@ -529,6 +529,28 @@ func TestClean_DoesNotTurnAnAnimation(t *testing.T) {
 	}
 }
 
+// Each scan of a progressive JPEG costs the decoder a walk over the whole picture, so their number
+// is limited before a picture is turned.
+func TestClean_LimitsTheScansOfAJPEG(t *testing.T) {
+	t.Parallel()
+	jpg := picturetest.ProgressiveJPEG()
+	// The last scan and its data stand before the end marker.
+	start := bytes.LastIndex(jpg, []byte{0xff, 0xda})
+	scan := jpg[start : len(jpg)-2]
+	for _, tt := range []struct {
+		scans int
+		want  error
+	}{{scans: 100}, {scans: 101, want: picture.ErrUnreadable}} {
+		// The file has two scans already.
+		data := slices.Concat(jpg[:start], bytes.Repeat(scan, tt.scans-1), []byte{0xff, 0xd9})
+		data = picturetest.JPEGWith(data, picturetest.JPEGExif(6))
+		_, err := picture.Clean(picture.Image{Type: picture.TypeJPEG, Width: 8, Height: 8, Data: data})
+		if !errors.Is(err, tt.want) {
+			t.Errorf("Clean() of %d scans: error = %v, want %v", tt.scans, err, tt.want)
+		}
+	}
+}
+
 func TestClean_Unreadable(t *testing.T) {
 	t.Parallel()
 	jpg := picturetest.JPEG(4, 4)
