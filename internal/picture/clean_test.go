@@ -529,6 +529,21 @@ func TestClean_DoesNotTurnAnAnimation(t *testing.T) {
 	}
 }
 
+// A PNG may hold one color profile. A second one could hold anything.
+func TestClean_KeepsOneProfileOfAPNG(t *testing.T) {
+	t.Parallel()
+	first := picturetest.PNGChunk("iCCP", iccpData(picturetest.ICCProfile("RGB ")))
+	second := picturetest.PNGChunk("iCCP", []byte("MARKER\x00\x00"))
+	data := picturetest.PNGWith(picturetest.PNG(3, 2), first, second)
+	out, err := picture.Clean(t.Context(), picture.Image{Type: picture.TypePNG, Width: 3, Height: 2, Data: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(out.Data, first) || bytes.Contains(out.Data, []byte("MARKER")) {
+		t.Error("want the first profile and not the second")
+	}
+}
+
 // Each scan of a progressive JPEG costs the decoder a walk over the whole picture, so their number
 // is limited before a picture is turned.
 func TestClean_LimitsTheScansOfAJPEG(t *testing.T) {

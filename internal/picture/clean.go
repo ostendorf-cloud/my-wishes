@@ -208,14 +208,15 @@ var pngKept = map[string]bool{
 	"acTL": false, "fcTL": false, "fdAT": false,
 }
 
-// cleanPNG keeps the chunks of pngKept, up to the end chunk.
+// cleanPNG keeps the chunks of pngKept, up to the end chunk. A PNG may hold one color profile, so
+// only the first one is kept and looked at.
 func cleanPNG(data []byte) (cleaned, error) {
 	c := cleaned{orientation: 1}
 	if !bytes.HasPrefix(data, []byte(pngSignature)) {
 		return c, unreadable("no signature")
 	}
 	out := append(make([]byte, 0, len(data)), pngSignature...)
-	seenExif, seenData := false, false
+	seenExif, seenData, seenProfile := false, false, false
 	for p := len(pngSignature); ; {
 		// A chunk is a length, a type, the data and a checksum.
 		if len(data)-p < 12 {
@@ -232,9 +233,10 @@ func cleanPNG(data []byte) (cleaned, error) {
 			c.orientation = exifOrientation(payload)
 		}
 		color, keep := pngKept[typ]
-		if !keep {
+		if !keep || (typ == "iCCP" && seenProfile) {
 			continue
 		}
+		seenProfile = seenProfile || typ == "iCCP"
 		out = append(out, chunk...)
 		if color && (typ != "iCCP" || isRGBProfile(inflateProfileHeader(payload))) {
 			c.pngColor = append(c.pngColor, chunk...)
