@@ -44,7 +44,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'pictures',
       title: 'Bilder und Shop-Links',
       paragraphs: [
-        'Ein Bild, das Sie hochladen, speichern wir unverändert, auch mit Angaben in der Datei wie dem Aufnahmeort. Gäste können es sehen, solange die Liste geteilt ist. Wenn Sie das Bild ersetzen, entfernen oder den Wunsch, die Liste oder das Konto löschen, löscht der Server auch die Datei. Gelingt ihm das nicht, bleibt die Datei im Speicher, ist über die App aber nicht mehr abrufbar.',
+        'Ein Bild, das Sie hochladen, speichern wir ohne die Angaben, die in der Datei stehen können, etwa Aufnahmeort, Gerät und Zeitpunkt. Der Server entfernt sie beim Hochladen. Gäste können es sehen, solange die Liste geteilt ist. Wenn Sie das Bild ersetzen, entfernen oder den Wunsch, die Liste oder das Konto löschen, löscht der Server auch die Datei. Gelingt ihm das nicht, bleibt die Datei im Speicher, ist über die App aber nicht mehr abrufbar.',
         'Wenn Sie einen Wunsch aus einem Shop-Link ausfüllen lassen, ruft unser Server die Seite des Shops und ihr Bild ab. Der Shop erhält dabei die Adresse unseres Servers und die Spracheinstellung Ihres Browsers, aber nicht Ihre IP-Adresse. Das Bild speichern wir. Benutzt kein Wunsch es, löscht der Server es nach 24 Stunden. Schlägt der Abruf fehl, steht der Name des Shop-Servers in unserem Protokoll.',
       ],
     },
@@ -123,7 +123,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'pictures',
       title: 'Pictures and shop links',
       paragraphs: [
-        'We store a picture you upload unchanged, including information in the file such as the place where it was taken. Guests can see it while the list is shared. If you replace or remove the picture, or delete the wish, the list or the account, the server also deletes the file. If that fails, the file stays in the storage, but it can no longer be opened through the app.',
+        'We store a picture you upload without the information the file can hold, such as the place, the device and the time. The server removes it during the upload. Guests can see it while the list is shared. If you replace or remove the picture, or delete the wish, the list or the account, the server also deletes the file. If that fails, the file stays in the storage, but it can no longer be opened through the app.',
         "If you have a wish filled in from a shop link, our server fetches the page of the shop and its picture. The shop receives the address of our server and the language setting of your browser, but not your IP address. We store the picture. If no wish uses it, the server deletes it after 24 hours. If the fetch fails, the name of the shop's server is in our log.",
       ],
     },

@@ -42,6 +42,10 @@ func (s *Service) SetWishPicture(ctx context.Context, req gen.SetWishPictureRequ
 	if err != nil {
 		return nil, pictureError(err)
 	}
+	// The store gets the picture without the place, the device and the time it was taken.
+	if img, err = picture.Clean(img); err != nil {
+		return nil, pictureError(err)
+	}
 	key, err := picture.NewKey()
 	if err != nil {
 		return nil, problem.ErrInternal.WithCause(err)
@@ -154,7 +158,7 @@ func (s *Service) GetWishPicture(ctx context.Context, req gen.GetWishPictureRequ
 	return pictureAnswer{res}, nil
 }
 
-// pictureError turns the refusal of picture.Inspect into the answer.
+// pictureError turns the refusal of picture.Inspect or picture.Clean into the answer.
 func pictureError(err error) error {
 	var tooLarge *http.MaxBytesError
 	field := func(code gen.FieldErrorCode) error { return problem.Invalid(problem.Field("picture", code)) }

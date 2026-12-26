@@ -5,6 +5,7 @@ package app_test
 import (
 	"bytes"
 	"errors"
+	"image/jpeg"
 	"net/http"
 	"reflect"
 	"slices"
@@ -434,6 +435,48 @@ func TestGuestPictureLeavesNoTrace(t *testing.T) {
 	guest.get("/shared/" + g.token)
 	if _, ok := guest.cookies["wishlist_guest"]; !ok {
 		t.Error("the list no longer mints the guest key")
+	}
+}
+
+func TestAnUploadedPictureIsStoredWithoutMetadataAndTurned(t *testing.T) {
+	t.Parallel()
+	f := newPictures(t)
+	f.upload(t, picturetest.JPEGWith(picturetest.CornersJPEG(64, 32), picturetest.JPEGExif(6)))
+	token := f.owner.share(f.list)
+
+	keys := f.store.Keys()
+	if len(keys) != 1 {
+		t.Fatalf("keys = %v", keys)
+	}
+	object, err := f.store.Get(t.Context(), keys[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	guest := f.env.client().get("/shared/" + token + "/wishes/" + f.wish.Id.String() + "/picture")
+	for name, body := range map[string][]byte{"store": object.Body, "owner": f.owner.get(f.path()).Body, "guest": guest.Body} {
+		if bytes.Contains(body, []byte("Exif")) || bytes.Contains(body, []byte(picturetest.Marker)) {
+			t.Errorf("%s: the picture still holds its metadata", name)
+		}
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(body))
+		if err != nil || cfg.Width != 32 || cfg.Height != 64 {
+			t.Errorf("%s: size = %dx%d, %v, want 32x64", name, cfg.Width, cfg.Height, err)
+		}
+	}
+}
+
+func TestAPictureThatCannotBeTurnedIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newPictures(t)
+	whole := picturetest.JPEGWith(picturetest.CornersJPEG(64, 32), picturetest.JPEGExif(6))
+	res := f.owner.putRaw(f.path(), octet, whole[:len(whole)-40])
+	if res.Status != http.StatusBadRequest {
+		t.Fatalf("upload = %d %s", res.Status, res.Body)
+	}
+	if _, field, code := fieldOf(t, res); field != "picture" || code != gen.InvalidFormat {
+		t.Errorf("field error = %q %q: %s", field, code, res.Body)
+	}
+	if keys := f.store.Keys(); len(keys) != 0 {
+		t.Errorf("a refused upload left objects: %v", keys)
 	}
 }
 

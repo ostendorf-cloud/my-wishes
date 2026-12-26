@@ -152,7 +152,7 @@ Kubernetes: `>=1.30.0-0`
 | api.podLabels | object | `{}` | Labels of the API pods. |
 | api.podSecurityContext | object | `{}` | Security context of the API pod. Used only with `hardeningEnabled: false`. |
 | api.replicaCount | int | `1` | Number of API pods. The server keeps its state in PostgreSQL, but the rate limits of the sign-in and of the guest writes count per pod. |
-| api.resources | object | `{}` | Resources of the API container. Empty by default. Example: `{requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 256Mi}}`. |
+| api.resources | object | `{}` | Resources of the API container. Empty by default. Example: `{requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}`, because turning a large photo needs the memory. |
 | api.securityContext | object | `{}` | Security context of the API container. Used only with `hardeningEnabled: false`. |
 | api.serviceAccount | object | `{"annotations":{},"create":true,"name":""}` | Create a ServiceAccount for the API. |
 | api.serviceAccount.annotations | object | `{}` | Annotations of the ServiceAccount. |

@@ -27,7 +27,7 @@ A guest can also leave a comment on a wish. Only you read it, and you answer onl
 
 You never see what the guests took. The API does not send it to you, the database queries of your side do not read it, and tests fail when a change breaks that. So a gift stays a surprise.
 
-- A wish can have one picture: JPEG, PNG, GIF or WebP, up to 5 MiB and 6000 pixels on a side. The API keeps it in an S3 compatible object store and serves it to you and to the guests of your list. The browser never talks to the store, and a picture says nothing about what a guest took. A file that you upload replaces the picture that came from a product link.
+- A wish can have one picture: JPEG, PNG, GIF or WebP, up to 5 MiB and 6000 pixels on a side. The API keeps it in an S3 compatible object store and serves it to you and to the guests of your list. The browser never talks to the store, and a picture says nothing about what a guest took. The server removes the place, the device and the time from a file that you upload. That file replaces the picture that came from a product link.
 - Two languages, German and English, and a light, a dark and a system theme.
 - A guest link is a secret. Revoke it or replace it and the old one stops working.
 - A guest is known by a cookie in their browser. The server stores only a hash of it.

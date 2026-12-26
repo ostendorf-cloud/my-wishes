@@ -103,7 +103,10 @@ info:
 
     A wish has at most one picture: JPEG, PNG, GIF or WebP, up to 5 MiB, 6000 pixels on a side and
     24,000,000 pixels in all. The server decides the type from the bytes and ignores the type the
-    client sends. The bytes live in an object store that only the server talks to, and the server
+    client sends. It stores an upload without its metadata, such as the place, the device and the
+    time, and applies its EXIF orientation. A picture that has to be turned is encoded again, and
+    then a WebP is stored as JPEG, or as PNG when it has transparency. An animated picture is not
+    turned. The bytes live in an object store that only the server talks to, and the server
     sends them itself, to the owner and to guests of a share link. Without an object store every
     picture operation answers `503` with the code `pictures_off`, and `has_picture` is `false`.
     A picture that `previewWish` imported from a shop link is a second source, kept in the database
@@ -643,7 +646,9 @@ paths:
       summary: Set the picture of a wish
       description: Stores the body as the picture of the wish and replaces the one it had. The body
         is the raw file, not a form. Send it as `application/octet-stream` or as any `image/*` type.
-        The server ignores the type of the request and decides from the bytes. Answers `503` with
+        The server ignores the type of the request and decides from the bytes. It removes the
+        metadata and applies the orientation before it stores the picture. A WebP that must be
+        turned is stored as JPEG, or as PNG when it has transparency. Answers `503` with
         `pictures_off` when the server runs without an object store.
       security:
         - session: []

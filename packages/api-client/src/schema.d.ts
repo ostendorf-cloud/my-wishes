@@ -399,7 +399,7 @@ export interface paths {
         get: operations["getWishPicture"];
         /**
          * Set the picture of a wish
-         * @description Stores the body as the picture of the wish and replaces the one it had. The body is the raw file, not a form. Send it as `application/octet-stream` or as any `image/*` type. The server ignores the type of the request and decides from the bytes. Answers `503` with `pictures_off` when the server runs without an object store.
+         * @description Stores the body as the picture of the wish and replaces the one it had. The body is the raw file, not a form. Send it as `application/octet-stream` or as any `image/*` type. The server ignores the type of the request and decides from the bytes. It removes the metadata and applies the orientation before it stores the picture. A WebP that must be turned is stored as JPEG, or as PNG when it has transparency. Answers `503` with `pictures_off` when the server runs without an object store.
          */
         put: operations["setWishPicture"];
         post?: never;
