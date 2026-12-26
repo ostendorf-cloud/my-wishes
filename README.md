@@ -30,7 +30,7 @@ You never see what the guests took. The API does not send it to you, the databas
 - A wish can have one picture: JPEG, PNG, GIF or WebP, up to 5 MiB and 6000 pixels on a side. The API keeps it in an S3 compatible object store and serves it to you and to the guests of your list. The browser never talks to the store, and a picture says nothing about what a guest took. The server removes the place, the device and the time from a file that you upload. That file replaces the picture that came from a product link.
 - Two languages, German and English, and a light, a dark and a system theme.
 - A guest link is a secret. Revoke it or replace it and the old one stops working.
-- A guest is known by a cookie in their browser. The server stores only a hash of it.
+- A guest is known by a cookie in their browser. The server sets it with the first wish they take, pledge for or comment on, and opening a list sets none. It stores only a hash of the cookie's key.
 - Guests can pool money for a wish with a price and one piece. Each guest pledges an amount, the pledges stop at the price, and the owner sees none of it.
 - Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
 - Paste the link of a product page into the wish form to fill the wish. The server fetches the page, reads the title, the shop, the price and the picture, and stores the picture. You check the fields and save. Guests see the picture.

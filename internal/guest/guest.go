@@ -108,23 +108,43 @@ func limitKey(r *http.Request, clientIPHeader, shareToken string) string {
 	return auth.ClientKey(r, clientIPHeader) + "|" + hex.EncodeToString(sum[:])
 }
 
-// identity returns the hash of the key of the guest. When the request has no valid key and mint is
-// set, it makes one and sets the cookie. Without a key and without mint it returns the hash of
+// identity returns the hash of the key of the guest. Without a valid key it returns the hash of
 // nothing, which no row holds.
-func (s *Service) identity(ctx context.Context, mint bool) ([]byte, error) {
-	r, w := reqctx.Request(ctx), reqctx.Writer(ctx)
-	if c, err := r.Cookie(s.cookies.GuestName()); err == nil && token.Valid(c.Value, keyBytes) {
-		return token.Hash(c.Value), nil
+func (s *Service) identity(ctx context.Context) []byte {
+	if key, ok := s.guestKey(ctx); ok {
+		return token.Hash(key)
 	}
-	if !mint {
-		return token.Hash(""), nil
+	return token.Hash("")
+}
+
+// identityForWrite returns the hash of the key of the guest. Without a valid key it makes one and
+// returns it as newKey. It sets no cookie: the caller does that with keepKey once its write is saved,
+// so a refused action leaves none.
+func (s *Service) identityForWrite(ctx context.Context) (hash []byte, newKey string, err error) {
+	if key, ok := s.guestKey(ctx); ok {
+		return token.Hash(key), "", nil
 	}
-	key, err := token.Random(keyBytes)
+	newKey, err = token.Random(keyBytes)
 	if err != nil {
-		return nil, problem.ErrInternal.WithCause(err)
+		return nil, "", problem.ErrInternal.WithCause(err)
 	}
-	s.cookies.SetGuest(w, key)
-	return token.Hash(key), nil
+	return token.Hash(newKey), newKey, nil
+}
+
+// guestKey returns the key in the cookie of the request, if it is a valid one.
+func (s *Service) guestKey(ctx context.Context) (string, bool) {
+	c, err := reqctx.Request(ctx).Cookie(s.cookies.GuestName())
+	if err != nil || !token.Valid(c.Value, keyBytes) {
+		return "", false
+	}
+	return c.Value, true
+}
+
+// keepKey sets the cookie with a key that identityForWrite made. An empty key sets nothing.
+func (s *Service) keepKey(ctx context.Context, newKey string) {
+	if newKey != "" {
+		s.cookies.SetGuest(reqctx.Writer(ctx), newKey)
+	}
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -178,10 +198,7 @@ func (s *Service) GetSharedList(ctx context.Context, req gen.GetSharedListReques
 	if err != nil {
 		return nil, internal("get shared list", err)
 	}
-	guestKey, err := s.identity(ctx, true)
-	if err != nil {
-		return nil, err
-	}
+	guestKey := s.identity(ctx)
 	rows, err := s.q.ListSharedWishes(ctx, sqlcgen.ListSharedWishesParams{
 		ListID: list.ID, GuestKeyHash: guestKey, MaxRows: maxWishes,
 	})
@@ -224,7 +241,7 @@ func (s *Service) ReserveWish(ctx context.Context, req gen.ReserveWishRequestObj
 	if err != nil {
 		return nil, err
 	}
-	guestKey, err := s.identity(ctx, true)
+	guestKey, newKey, err := s.identityForWrite(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -276,6 +293,8 @@ func (s *Service) ReserveWish(ctx context.Context, req gen.ReserveWishRequestObj
 	if err != nil {
 		return nil, err
 	}
+	// Before the view: the entry is saved, so the guest needs the key even when the view fails.
+	s.keepKey(ctx, newKey)
 	if !existed {
 		s.metrics.WishesReserved.Inc()
 	}
@@ -291,10 +310,7 @@ func (s *Service) ReleaseWish(ctx context.Context, req gen.ReleaseWishRequestObj
 	if err := s.limit(ctx, req.Token); err != nil {
 		return nil, err
 	}
-	guestKey, err := s.identity(ctx, false)
-	if err != nil {
-		return nil, err
-	}
+	guestKey := s.identity(ctx)
 	if _, err := s.q.SharedWishInList(ctx, sqlcgen.SharedWishInListParams{WishID: req.WishId, ShareToken: ptr(req.Token)}); db.IsNoRows(err) {
 		return nil, problem.ErrNotFound
 	} else if err != nil {

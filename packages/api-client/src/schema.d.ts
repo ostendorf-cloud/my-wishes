@@ -612,7 +612,7 @@ export interface paths {
         };
         /**
          * Open a shared list
-         * @description The list and its wishes with what is still available, and the reservations of the viewer, and the pledges of every guest. Mints the guest key on the first visit.
+         * @description The list and its wishes with what is still available, and the reservations of the viewer, and the pledges of every guest. It sets no cookie.
          */
         get: operations["getSharedList"];
         put?: never;

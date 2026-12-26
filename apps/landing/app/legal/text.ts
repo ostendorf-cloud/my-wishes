@@ -86,7 +86,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Cookies',
       paragraphs: [
         'Die Startseite setzt keine Cookies. Die App setzt diese Cookies: „__Host-wishlist_session“ hält Sie angemeldet, und „__Host-wishlist_csrf“ schützt Ihre Eingaben vor Anfragen fremder Seiten. Beide setzt der Server bei der Anmeldung. Sie gelten so lange wie die Sitzung und werden beim Abmelden gelöscht. „__Host-wishlist_oidc“ gilt höchstens 10 Minuten und merkt sich während der Anmeldung über einen Anmeldedienst, zu welcher Anfrage die Antwort gehört.',
-        '„__Host-wishlist_guest“ enthält den zufälligen Schlüssel, an dem die App Ihre Einträge als Gast wiedererkennt. Der Server setzt es, wenn Sie eine geteilte Liste öffnen. Es gilt 365 Tage. Diese Cookies sind für die Funktionen nötig, die Sie aufrufen (§ 25 Abs. 2 Nr. 2 TDDDG).',
+        '„__Host-wishlist_guest“ enthält den zufälligen Schlüssel, an dem die App Ihre Einträge als Gast wiedererkennt. Der Server setzt es, wenn Sie zum ersten Mal einen Wunsch übernehmen, Geld zusagen oder einen Kommentar schreiben. Das Öffnen einer Liste setzt es nicht. Es gilt 365 Tage. Diese Cookies sind für die Funktionen nötig, die Sie aufrufen (§ 25 Abs. 2 Nr. 2 TDDDG).',
         'Die API-Referenz der Dokumentation setzt zwei Cookies, die ein Jahr gelten, wenn Sie dort eine Auswahl treffen: „duxt-request-sample“ für die Programmiersprache der Beispiele und „duxt-request-body-view“ für die Ansicht der Eingabe. Sie können alle Cookies in den Einstellungen Ihres Browsers löschen.',
       ],
     },
@@ -165,7 +165,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Cookies',
       paragraphs: [
         'The start page sets no cookies. The app sets these cookies: "__Host-wishlist_session" keeps you signed in, and "__Host-wishlist_csrf" protects your entries against requests of other sites. The server sets both when you sign in. They last as long as the session and are deleted when you sign out. "__Host-wishlist_oidc" lasts at most 10 minutes and remembers, during a sign-in through a sign-in service, which request the answer belongs to.',
-        '"__Host-wishlist_guest" holds the random key by which the app recognizes your entries as a guest. The server sets it when you open a shared list. It lasts 365 days. These cookies are necessary for the functions you call up (Section 25(2) no. 2 TDDDG).',
+        '"__Host-wishlist_guest" holds the random key by which the app recognizes your entries as a guest. The server sets it when you take a wish, pledge money or write a comment for the first time. Opening a list does not set it. It lasts 365 days. These cookies are necessary for the functions you call up (Section 25(2) no. 2 TDDDG).',
         'The API reference of the documentation sets two cookies that last one year when you make a choice there: "duxt-request-sample" for the programming language of the examples and "duxt-request-body-view" for the view of the input. You can delete all cookies in the settings of your browser.',
       ],
     },

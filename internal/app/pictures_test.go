@@ -431,10 +431,9 @@ func TestGuestPictureLeavesNoTrace(t *testing.T) {
 	if len(guest.cookies) != 0 {
 		t.Errorf("the picture minted cookies: %v", guest.cookies)
 	}
-	// A guest key is still made by the list, as before.
-	guest.get("/shared/" + g.token)
-	if _, ok := guest.cookies["wishlist_guest"]; !ok {
-		t.Error("the list no longer mints the guest key")
+	// The list sets no cookie either.
+	if res := guest.get("/shared/" + g.token); res.Status != http.StatusOK || len(res.Header.Values("Set-Cookie")) != 0 {
+		t.Errorf("the list = %d, Set-Cookie %v", res.Status, res.Header.Values("Set-Cookie"))
 	}
 }
 
