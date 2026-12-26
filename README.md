@@ -156,7 +156,7 @@ The landing page of the product, `apps/landing`, is a prerendered Nuxt site in E
 | `STATIC_SERVER_VAR_PRIVACY_URL` | none | Address of the privacy policy. The footer shows no link while it is empty. |
 | `STATIC_SERVER_VAR_OPERATOR_NAME`, `_STREET`, `_POSTAL_CODE`, `_CITY`, `_EMAIL` | none | The operator on `/imprint` and `/privacy`. The pages show their text only when all five are set. ASCII only. |
 | `STATIC_SERVER_VAR_OPERATOR_COUNTRY`, `_PHONE`, `_REPRESENTATIVE`, `_REGISTER`, `_VAT_ID`, `_CONTENT_RESPONSIBLE`, `_DATA_PROTECTION` | none | Further lines of the operator. Each one shows when it is set. |
-| `STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING`, `_HETZNER_HOSTING`, `_CLOUDFLARE`, `_HETZNER_MAIL` | none | Blocks of the privacy page: hosting on own hardware in Germany, hosting on a server rented from Hetzner, Cloudflare in front of the site, a mail server at Hetzner. Any value turns a block on, also `false`. |
+| `STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING`, `_HETZNER_HOSTING`, `_CLOUDFLARE`, `_HETZNER_MAIL` | none | Blocks of the privacy page: hosting on own hardware in Germany, hosting on a rented server in the European Union, Cloudflare in front of the site, a mail server at Hetzner. Any value turns a block on, also `false`. |
 
 The landing page has its own imprint under `/imprint` and its own privacy page under `/privacy`. To link them, set the two addresses to them, for example `https://example.com/imprint`. The texts describe the sites of their author. If you run an installation of your own, set `STATIC_SERVER_VAR_IMPRINT_URL` and `STATIC_SERVER_VAR_PRIVACY_URL` to pages of your own and leave the operator empty. The legal texts are not part of the Apache license, see [NOTICE](NOTICE).
 

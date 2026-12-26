@@ -271,7 +271,7 @@ Kubernetes: `>=1.30.0-0`
 | legal.operator.street | string | `""` | Street and number. |
 | legal.operator.vatId | string | `""` | VAT identification number. Optional: an empty value removes the section. |
 | legal.privacyCloudflare | bool | `false` | The privacy page names Cloudflare. Set it to `true` when the host name goes through the proxy of Cloudflare and Cloudflare connects to the server with TLS. Leave it `false` when Cloudflare only answers DNS queries. |
-| legal.privacyHetznerHosting | bool | `false` | The privacy page says that the site runs on a server that you rent. Set it to `true` for a server rented from Hetzner Online GmbH in Germany or Finland. |
+| legal.privacyHetznerHosting | bool | `false` | The privacy page says that the site runs on a server that you rent. Set it to `true` for a server rented in the European Union. |
 | legal.privacyHetznerMail | bool | `false` | The privacy page says where mail to you is processed. Set it to `true` when you run your mail server on a server rented from Hetzner. |
 | legal.privacySelfHosting | bool | `false` | The privacy page of the landing page says that the site runs on your own hardware. Set it to `true` for own hardware in Germany. With `privacyHetznerHosting` on too, that one wins. |
 | legal.privacyUrl | string | `""` | Address of the privacy policy, an absolute `https` or `http` address (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means no link. The landing page has this page itself at `/privacy`. |
