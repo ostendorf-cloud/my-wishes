@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.3.1](https://github.com/ostendorf-cloud/wishlist/compare/v0.3.0...v0.3.1) (2026-12-26)
+
+### Bug Fixes
+
+- **landing:** remove the provider name from the hosting text ([#35](https://github.com/ostendorf-cloud/wishlist/pull/35))
+
 ## [v0.3.0](https://github.com/ostendorf-cloud/wishlist/compare/v0.2.0...v0.3.0) (2026-12-26)
 
 ### Breaking Changes
