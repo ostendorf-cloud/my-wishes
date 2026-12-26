@@ -58,13 +58,13 @@ info:
     ## Guests
 
     A guest has no account. The server makes a random key with the first reservation, pledge or
-    comment of a guest that is saved, sets it in a cookie and keeps only its SHA-256 hash. Opening
-    a list sets no cookie, and neither does a refused action. The key lets a guest change or release their own
-    reservation or pledge or delete their own comments, and nothing else. A guest can also pool
-    money for a wish that has a price and one piece: each guest pledges an amount in whole cents,
-    the pledges of all guests may not exceed the price, and the wish counts as funded once they
-    reach it. A wish takes either reservations or pledges, never both, and the guest releases or
-    withdraws first to switch.
+    comment of a guest that is saved, sets it in a cookie and keeps only its SHA-256 hash. Opening a
+    list sets no cookie, and neither does a refused action. The key lets a guest change or release
+    their own reservation or pledge or delete their own comments, and nothing else. A guest can also
+    pool money for a wish that has a price and one piece: each guest pledges an amount in whole
+    cents, the pledges of all guests may not exceed the price, and the wish counts as funded once
+    they reach it. A wish takes either reservations or pledges, never both, and the guest releases
+    or withdraws first to switch.
 
     ### Comments
 
