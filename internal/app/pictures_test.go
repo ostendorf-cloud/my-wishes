@@ -691,3 +691,27 @@ func TestAnUploadReplacesThePictureOfAShopLink(t *testing.T) {
 		t.Errorf("objects in the store = %d, want 0", got)
 	}
 }
+
+func TestUploadsAreLimitedPerOwner(t *testing.T) {
+	t.Parallel()
+	f := newPictures(t)
+	png := picturetest.PNG(3, 2)
+	for range 30 {
+		f.upload(t, png)
+	}
+
+	res := f.owner.putRaw(f.path(), octet, png)
+	if res.Status != http.StatusTooManyRequests || res.code(t) != gen.RateLimited || res.Header.Get("Retry-After") == "" {
+		t.Fatalf("31st upload = %d %v %s, want 429 rate_limited with Retry-After", res.Status, res.Header, res.Body)
+	}
+
+	other := f.env.client()
+	other.signup("grace@example.com")
+	wish := other.createWish(other.createList("Wedding"), map[string]any{"title": "Vase"})
+	if res := other.putRaw("/wishes/"+wish.Id.String()+"/picture", octet, png); res.Status != http.StatusOK {
+		t.Errorf("upload of another owner = %d %s", res.Status, res.Body)
+	}
+
+	f.env.clock.Advance(10 * time.Minute)
+	f.upload(t, png)
+}

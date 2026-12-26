@@ -650,7 +650,9 @@ paths:
         The server ignores the type of the request and decides from the bytes. It removes the
         metadata and applies the orientation before it stores the picture. A WebP that must be
         turned is stored as JPEG, or as PNG when it has transparency. Answers `503` with
-        `pictures_off` when the server runs without an object store.
+        `pictures_off` when the server runs without an object store. Uploads are limited per owner,
+        and one picture at a time is turned. Past the limit, or when the wait for the turn is too
+        long, the answer is `429 rate_limited` with `Retry-After`.
       security:
         - session: []
           csrf: []
@@ -678,6 +680,7 @@ paths:
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "413": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
     delete:
       operationId: deleteWishPicture

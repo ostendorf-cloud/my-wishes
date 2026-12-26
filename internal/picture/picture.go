@@ -52,6 +52,8 @@ var (
 	ErrUnreadable = errors.New("picture cannot be read")
 	// ErrDimensions is returned for an image with a size over the limits.
 	ErrDimensions = errors.New("picture dimensions are not acceptable")
+	// ErrBusy is returned for a picture that waited for its turn to be turned and gave up.
+	ErrBusy = errors.New("too many pictures wait to be turned")
 )
 
 // Accepted image types, the only values Image.Type and the response content

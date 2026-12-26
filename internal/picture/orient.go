@@ -5,6 +5,7 @@ package picture
 import (
 	"bytes"
 	"compress/zlib"
+	"context"
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
@@ -14,7 +15,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
-	"sync"
+	"time"
 
 	"golang.org/x/image/webp"
 
@@ -25,20 +26,45 @@ import (
 const jpegQuality = 90
 
 // turning lets one picture at a time through decode, turn and encode: a picture of MaxPixels takes
-// well over 100 MB meanwhile.
-var turning sync.Mutex
+// well over 100 MB meanwhile. Whoever sends into it has the turn and receives to give it back.
+var turning = make(chan struct{}, 1)
+
+// turnWait is how long a picture waits for its turn. It is well below the time the server has to
+// write its answer.
+var turnWait = 10 * time.Second
+
+// waitForTurn takes the turn and returns how to give it back. It gives up with ErrBusy when ctx ends
+// or after turnWait.
+func waitForTurn(ctx context.Context) (func(), error) {
+	timer := time.NewTimer(turnWait)
+	defer timer.Stop()
+	select {
+	case turning <- struct{}{}:
+	case <-ctx.Done():
+		return nil, fmt.Errorf("%w: %w", ErrBusy, ctx.Err())
+	case <-timer.C:
+		return nil, ErrBusy
+	}
+	release := func() { <-turning }
+	// With a free turn and an ended context, select picks either one.
+	if err := ctx.Err(); err != nil {
+		release()
+		return nil, fmt.Errorf("%w: %w", ErrBusy, err)
+	}
+	return release, nil
+}
 
 // turn decodes the cleaned picture, applies its orientation and encodes it again, with its color
 // profile. A JPEG stays a JPEG and a PNG a PNG. WebP cannot be written here, so it becomes a JPEG
 // when it is opaque and a PNG when it has transparency.
-func turn(img Image, c cleaned) (Image, error) {
-	turning.Lock()
-	defer turning.Unlock()
+func turn(ctx context.Context, img Image, c cleaned) (Image, error) {
+	release, err := waitForTurn(ctx)
+	if err != nil {
+		return Image{}, err
+	}
+	defer release()
 
-	var (
-		src image.Image
-		err error
-	)
+	var src image.Image
 	switch img.Type {
 	case TypeJPEG:
 		src, err = jpeg.Decode(bytes.NewReader(img.Data))

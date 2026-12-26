@@ -65,8 +65,10 @@ type Service struct {
 	previews Previewer
 	account  Account
 	limiter  *auth.Limiter
-	log      *slog.Logger
-	now      func() time.Time
+	// uploads counts the picture uploads of each owner, limiter the previews.
+	uploads *auth.Limiter
+	log     *slog.Logger
+	now     func() time.Time
 }
 
 // New returns a Service.
@@ -82,7 +84,8 @@ func New(opts Options) *Service {
 	return &Service{
 		pool: opts.DB, q: sqlcgen.New(opts.DB), metrics: opts.Metrics, pictures: opts.Pictures, previews: opts.Previewer,
 		account: opts.Account,
-		limiter: auth.NewLimiter(previewLimit, previewWindow, opts.Now), log: logger, now: now,
+		limiter: auth.NewLimiter(previewLimit, previewWindow, opts.Now),
+		uploads: auth.NewLimiter(uploadLimit, uploadWindow, opts.Now), log: logger, now: now,
 	}
 }
 

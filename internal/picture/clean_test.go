@@ -32,7 +32,7 @@ func clean(t *testing.T, data []byte) picture.Image {
 	if err != nil {
 		t.Fatalf("Inspect() error = %v", err)
 	}
-	out, err := picture.Clean(img)
+	out, err := picture.Clean(t.Context(), img)
 	if err != nil {
 		t.Fatalf("Clean() error = %v", err)
 	}
@@ -544,7 +544,7 @@ func TestClean_LimitsTheScansOfAJPEG(t *testing.T) {
 		// The file has two scans already.
 		data := slices.Concat(jpg[:start], bytes.Repeat(scan, tt.scans-1), []byte{0xff, 0xd9})
 		data = picturetest.JPEGWith(data, picturetest.JPEGExif(6))
-		_, err := picture.Clean(picture.Image{Type: picture.TypeJPEG, Width: 8, Height: 8, Data: data})
+		_, err := picture.Clean(t.Context(), picture.Image{Type: picture.TypeJPEG, Width: 8, Height: 8, Data: data})
 		if !errors.Is(err, tt.want) {
 			t.Errorf("Clean() of %d scans: error = %v, want %v", tt.scans, err, tt.want)
 		}
@@ -585,7 +585,7 @@ func TestClean_Unreadable(t *testing.T) {
 			if got, err := picture.Inspect(bytes.NewReader(tt.in)); err == nil {
 				w, h = got.Width, got.Height
 			}
-			_, err := picture.Clean(picture.Image{Type: tt.typ, Width: w, Height: h, Data: tt.in})
+			_, err := picture.Clean(t.Context(), picture.Image{Type: tt.typ, Width: w, Height: h, Data: tt.in})
 			if !errors.Is(err, picture.ErrUnreadable) {
 				t.Errorf("Clean() error = %v, want ErrUnreadable", err)
 			}
@@ -607,7 +607,7 @@ func FuzzClean(f *testing.F) {
 		if err != nil || img.Width*img.Height > 1<<16 {
 			return
 		}
-		out, err := picture.Clean(img)
+		out, err := picture.Clean(t.Context(), img)
 		if err != nil || len(out.Data) > picture.MaxBytes {
 			return
 		}

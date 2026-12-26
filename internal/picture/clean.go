@@ -4,6 +4,7 @@ package picture
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"fmt"
 )
@@ -26,8 +27,9 @@ type cleaned struct {
 // Clean removes the metadata of a picture that passed Inspect, such as the place, the device and the
 // time, and applies its EXIF orientation. It keeps only the blocks that are needed to show the
 // picture, so an unknown block is dropped. The picture is encoded again only when it has to be
-// turned: see turn.
-func Clean(img Image) (Image, error) {
+// turned: see turn. One picture at a time is turned, and the wait for that ends with ctx or after a
+// fixed time, with ErrBusy.
+func Clean(ctx context.Context, img Image) (Image, error) {
 	var (
 		c   cleaned
 		err error
@@ -57,7 +59,7 @@ func Clean(img Image) (Image, error) {
 	if c.orientation <= 1 || c.animated {
 		return out, nil
 	}
-	return turn(out, c)
+	return turn(ctx, out, c)
 }
 
 func unreadable(format string, args ...any) error {

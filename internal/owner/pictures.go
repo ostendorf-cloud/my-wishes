@@ -6,12 +6,22 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
 	"github.com/ostendorf-cloud/wishlist/internal/db"
 	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/problem"
+)
+
+const (
+	// uploadLimit is how many pictures one owner may upload in uploadWindow. Each one costs memory,
+	// and one that has to be turned also a few seconds that every owner shares.
+	uploadLimit  = 30
+	uploadWindow = 10 * time.Minute
+	// busyRetry is what an upload is told to wait after it found no turn.
+	busyRetry = 10 * time.Second
 )
 
 // pictureAnswer is the answer of GetWishPicture. It writes the headers of internal/picture, which the
@@ -32,6 +42,10 @@ func (s *Service) SetWishPicture(ctx context.Context, req gen.SetWishPictureRequ
 	if s.pictures == nil {
 		return nil, problem.ErrPicturesOff
 	}
+	// Before the body is read, so that an owner over the limit costs no memory and no turn.
+	if ok, wait := s.uploads.Allow(owner.String()); !ok {
+		return nil, problem.RateLimited(wait)
+	}
 	// The wish is looked at before a byte is stored: another owner's wish never costs an object.
 	if _, err := s.q.GetWishImageKey(ctx, sqlcgen.GetWishImageKeyParams{ID: req.WishId, OwnerID: owner}); db.IsNoRows(err) {
 		return nil, problem.ErrNotFound
@@ -43,7 +57,7 @@ func (s *Service) SetWishPicture(ctx context.Context, req gen.SetWishPictureRequ
 		return nil, pictureError(err)
 	}
 	// The store gets the picture without the place, the device and the time it was taken.
-	if img, err = picture.Clean(img); err != nil {
+	if img, err = picture.Clean(ctx, img); err != nil {
 		return nil, pictureError(err)
 	}
 	key, err := picture.NewKey()
@@ -173,6 +187,8 @@ func pictureError(err error) error {
 		return field(gen.InvalidFormat)
 	case errors.Is(err, picture.ErrDimensions):
 		return field(gen.OutOfRange)
+	case errors.Is(err, picture.ErrBusy):
+		return problem.RateLimited(busyRetry)
 	default:
 		return problem.ErrInternal.WithCause(err)
 	}

@@ -399,7 +399,7 @@ export interface paths {
         get: operations["getWishPicture"];
         /**
          * Set the picture of a wish
-         * @description Stores the body as the picture of the wish and replaces the one it had. The body is the raw file, not a form. Send it as `application/octet-stream` or as any `image/*` type. The server ignores the type of the request and decides from the bytes. It removes the metadata and applies the orientation before it stores the picture. A WebP that must be turned is stored as JPEG, or as PNG when it has transparency. Answers `503` with `pictures_off` when the server runs without an object store.
+         * @description Stores the body as the picture of the wish and replaces the one it had. The body is the raw file, not a form. Send it as `application/octet-stream` or as any `image/*` type. The server ignores the type of the request and decides from the bytes. It removes the metadata and applies the orientation before it stores the picture. A WebP that must be turned is stored as JPEG, or as PNG when it has transparency. Answers `503` with `pictures_off` when the server runs without an object store. Uploads are limited per owner, and one picture at a time is turned. Past the limit, or when the wait for the turn is too long, the answer is `429 rate_limited` with `Retry-After`.
          */
         put: operations["setWishPicture"];
         post?: never;
@@ -1958,6 +1958,7 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
         };
     };
