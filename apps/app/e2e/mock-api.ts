@@ -328,7 +328,6 @@ function handle(
     if (!shared[2]) {
       return {
         status: 200,
-        cookies,
         body: {
           title: list.title,
           occasion: list.occasion,

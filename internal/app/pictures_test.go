@@ -5,6 +5,7 @@ package app_test
 import (
 	"bytes"
 	"errors"
+	"image/jpeg"
 	"net/http"
 	"reflect"
 	"slices"
@@ -430,10 +431,51 @@ func TestGuestPictureLeavesNoTrace(t *testing.T) {
 	if len(guest.cookies) != 0 {
 		t.Errorf("the picture minted cookies: %v", guest.cookies)
 	}
-	// A guest key is still made by the list, as before.
-	guest.get("/shared/" + g.token)
-	if _, ok := guest.cookies["wishlist_guest"]; !ok {
-		t.Error("the list no longer mints the guest key")
+	// The list sets no cookie either.
+	if res := guest.get("/shared/" + g.token); res.Status != http.StatusOK || len(res.Header.Values("Set-Cookie")) != 0 {
+		t.Errorf("the list = %d, Set-Cookie %v", res.Status, res.Header.Values("Set-Cookie"))
+	}
+}
+
+func TestAnUploadedPictureIsStoredWithoutMetadataAndTurned(t *testing.T) {
+	t.Parallel()
+	f := newPictures(t)
+	f.upload(t, picturetest.JPEGWith(picturetest.CornersJPEG(64, 32), picturetest.JPEGExif(6)))
+	token := f.owner.share(f.list)
+
+	keys := f.store.Keys()
+	if len(keys) != 1 {
+		t.Fatalf("keys = %v", keys)
+	}
+	object, err := f.store.Get(t.Context(), keys[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	guest := f.env.client().get("/shared/" + token + "/wishes/" + f.wish.Id.String() + "/picture")
+	for name, body := range map[string][]byte{"store": object.Body, "owner": f.owner.get(f.path()).Body, "guest": guest.Body} {
+		if bytes.Contains(body, []byte("Exif")) || bytes.Contains(body, []byte(picturetest.Marker)) {
+			t.Errorf("%s: the picture still holds its metadata", name)
+		}
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(body))
+		if err != nil || cfg.Width != 32 || cfg.Height != 64 {
+			t.Errorf("%s: size = %dx%d, %v, want 32x64", name, cfg.Width, cfg.Height, err)
+		}
+	}
+}
+
+func TestAPictureThatCannotBeTurnedIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newPictures(t)
+	whole := picturetest.JPEGWith(picturetest.CornersJPEG(64, 32), picturetest.JPEGExif(6))
+	res := f.owner.putRaw(f.path(), octet, whole[:len(whole)-40])
+	if res.Status != http.StatusBadRequest {
+		t.Fatalf("upload = %d %s", res.Status, res.Body)
+	}
+	if _, field, code := fieldOf(t, res); field != "picture" || code != gen.InvalidFormat {
+		t.Errorf("field error = %q %q: %s", field, code, res.Body)
+	}
+	if keys := f.store.Keys(); len(keys) != 0 {
+		t.Errorf("a refused upload left objects: %v", keys)
 	}
 }
 
@@ -648,4 +690,28 @@ func TestAnUploadReplacesThePictureOfAShopLink(t *testing.T) {
 	if got := len(store.Keys()); got != 0 {
 		t.Errorf("objects in the store = %d, want 0", got)
 	}
+}
+
+func TestUploadsAreLimitedPerOwner(t *testing.T) {
+	t.Parallel()
+	f := newPictures(t)
+	png := picturetest.PNG(3, 2)
+	for range 30 {
+		f.upload(t, png)
+	}
+
+	res := f.owner.putRaw(f.path(), octet, png)
+	if res.Status != http.StatusTooManyRequests || res.code(t) != gen.RateLimited || res.Header.Get("Retry-After") == "" {
+		t.Fatalf("31st upload = %d %v %s, want 429 rate_limited with Retry-After", res.Status, res.Header, res.Body)
+	}
+
+	other := f.env.client()
+	other.signup("grace@example.com")
+	wish := other.createWish(other.createList("Wedding"), map[string]any{"title": "Vase"})
+	if res := other.putRaw("/wishes/"+wish.Id.String()+"/picture", octet, png); res.Status != http.StatusOK {
+		t.Errorf("upload of another owner = %d %s", res.Status, res.Body)
+	}
+
+	f.env.clock.Advance(10 * time.Minute)
+	f.upload(t, png)
 }

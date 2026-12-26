@@ -69,26 +69,111 @@ func find(t *testing.T, l gen.SharedList, id gen.Wish) gen.SharedWish {
 	return gen.SharedWish{}
 }
 
-func TestGuestMintsAKeyOnTheFirstVisit(t *testing.T) {
+func TestOpeningASharedListSetsNoCookie(t *testing.T) {
 	t.Parallel()
 	f := newShared(t)
 	g := f.env.client()
-	l := f.view(t, g)
-	if l.Title != "Birthday" || len(l.Wishes) != 2 || !l.ReserveOpen {
-		t.Errorf("shared list = %+v", l)
+	for range 2 {
+		l := f.view(t, g)
+		if l.Title != "Birthday" || len(l.Wishes) != 2 || !l.ReserveOpen {
+			t.Errorf("shared list = %+v", l)
+		}
+		if w := find(t, l, f.triple); w.Available != 3 || w.Mine != nil {
+			t.Errorf("a fresh wish = %+v", w)
+		}
 	}
-	key, ok := g.cookies["wishlist_guest"]
-	if !ok || !key.HttpOnly || key.SameSite != http.SameSiteLaxMode {
-		t.Fatalf("guest cookie = %+v, want one that is HttpOnly and SameSite=Lax", key)
+	if len(g.cookies) != 0 {
+		t.Errorf("cookies after opening the list: %v", g.cookies)
 	}
-	// A second visit keeps the key.
-	first := key.Value
-	f.view(t, g)
-	if g.cookies["wishlist_guest"].Value != first {
-		t.Error("the key changed on the second visit")
+}
+
+func TestTheFirstSavedActionOfAGuestSetsTheCookie(t *testing.T) {
+	t.Parallel()
+	f := newShared(t)
+	wish := "/shared/" + f.token + "/wishes/" + f.triple.Id.String()
+	priced := f.owner.createWish(f.list, map[string]any{"title": "Bike", "price_cents": 10000})
+	actions := map[string]struct {
+		act   func(*client) response
+		wish  gen.Wish
+		shown func(gen.SharedWish) bool
+	}{
+		"reservation": {
+			act:   func(c *client) response { return c.put(wish+"/reservation", map[string]any{}) },
+			wish:  f.triple,
+			shown: func(w gen.SharedWish) bool { return w.Mine != nil },
+		},
+		"comment": {
+			act:   func(c *client) response { return c.post(wish+"/comments", map[string]any{"body": "Which color?"}) },
+			wish:  f.triple,
+			shown: func(w gen.SharedWish) bool { return len(w.Comments) > 0 },
+		},
+		"pledge": {
+			act: func(c *client) response {
+				return c.put("/shared/"+f.token+"/wishes/"+priced.Id.String()+"/pledge", map[string]any{"amount_cents": 100})
+			},
+			wish:  priced,
+			shown: func(w gen.SharedWish) bool { return len(w.Pledges) > 0 && w.Pledges[0].Mine },
+		},
 	}
-	if w := find(t, l, f.triple); w.Available != 3 || w.Mine != nil {
-		t.Errorf("a fresh wish = %+v", w)
+	for name, a := range actions {
+		t.Run(name, func(t *testing.T) {
+			g := f.env.client()
+			res := a.act(g)
+			if res.Status != http.StatusOK && res.Status != http.StatusCreated {
+				t.Fatalf("first action = %d %s", res.Status, res.Body)
+			}
+			key, ok := g.cookies["wishlist_guest"]
+			if !ok || !key.HttpOnly || key.SameSite != http.SameSiteLaxMode || key.Path != "/" || key.MaxAge != 365*24*60*60 {
+				t.Fatalf("guest cookie = %+v, want one for 365 days that is HttpOnly and SameSite=Lax", key)
+			}
+			// A second action keeps the key.
+			first := key.Value
+			if res := a.act(g); len(res.Header.Values("Set-Cookie")) != 0 {
+				t.Errorf("a second action sets a cookie: %v", res.Header.Values("Set-Cookie"))
+			}
+			if g.cookies["wishlist_guest"].Value != first {
+				t.Error("the key changed")
+			}
+			if w := find(t, f.view(t, g), a.wish); !a.shown(w) {
+				t.Errorf("the list does not show the entry as the guest's: %+v", w)
+			}
+		})
+	}
+}
+
+func TestARefusedActionSetsNoCookie(t *testing.T) {
+	t.Parallel()
+	f := newShared(t)
+	if res := f.env.client().put(f.path(f.single), map[string]any{}); res.Status != http.StatusOK {
+		t.Fatalf("take the book = %d %s", res.Status, res.Body)
+	}
+	g := f.env.client()
+	base := "/shared/" + f.token + "/wishes/"
+	unknown := base + uuid.NewString()
+	check := func(name string, want int, res response) {
+		t.Helper()
+		if res.Status != want {
+			t.Errorf("%s = %d %s, want %d", name, res.Status, res.Body, want)
+		}
+		if len(res.Header.Values("Set-Cookie")) != 0 {
+			t.Errorf("%s sets a cookie: %v", name, res.Header.Values("Set-Cookie"))
+		}
+	}
+	check("a taken wish", http.StatusConflict, g.put(f.path(f.single), map[string]any{}))
+	check("an unknown wish", http.StatusNotFound, g.put(unknown+"/reservation", map[string]any{}))
+	check("an unknown wish for a pledge", http.StatusNotFound, g.put(unknown+"/pledge", map[string]any{"amount_cents": 1}))
+	check("an unknown wish for a comment", http.StatusNotFound, g.post(unknown+"/comments", map[string]any{"body": "?"}))
+	check("an invalid reservation", http.StatusBadRequest, g.put(f.path(f.triple), map[string]any{"quantity": 0}))
+	check("an invalid pledge", http.StatusBadRequest, g.put(base+f.triple.Id.String()+"/pledge", map[string]any{"amount_cents": 0}))
+	check("an empty comment", http.StatusBadRequest, g.post(base+f.triple.Id.String()+"/comments", map[string]any{"body": " "}))
+	check("a release without a key", http.StatusNotFound, g.delete(f.path(f.single)))
+	if res := f.owner.patch("/lists/"+f.list.Id.String(), map[string]any{"reserve_open": false}); res.Status != http.StatusOK {
+		t.Fatalf("close = %d", res.Status)
+	}
+	check("a closed list", http.StatusForbidden, g.put(f.path(f.triple), map[string]any{}))
+	check("a closed list for a pledge", http.StatusForbidden, g.put(base+f.triple.Id.String()+"/pledge", map[string]any{"amount_cents": 1}))
+	if len(g.cookies) != 0 {
+		t.Errorf("cookies after refused actions: %v", g.cookies)
 	}
 }
 

@@ -44,7 +44,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'pictures',
       title: 'Bilder und Shop-Links',
       paragraphs: [
-        'Ein Bild, das Sie hochladen, speichern wir unverändert, auch mit Angaben in der Datei wie dem Aufnahmeort. Gäste können es sehen, solange die Liste geteilt ist. Wenn Sie das Bild ersetzen, entfernen oder den Wunsch, die Liste oder das Konto löschen, löscht der Server auch die Datei. Gelingt ihm das nicht, bleibt die Datei im Speicher, ist über die App aber nicht mehr abrufbar.',
+        'Ein Bild, das Sie hochladen, speichern wir ohne die Angaben, die in der Datei stehen können, etwa Aufnahmeort, Gerät und Zeitpunkt. Der Server entfernt sie beim Hochladen. Gäste können es sehen, solange die Liste geteilt ist. Wenn Sie das Bild ersetzen, entfernen oder den Wunsch, die Liste oder das Konto löschen, löscht der Server auch die Datei. Gelingt ihm das nicht, bleibt die Datei im Speicher, ist über die App aber nicht mehr abrufbar.',
         'Wenn Sie einen Wunsch aus einem Shop-Link ausfüllen lassen, ruft unser Server die Seite des Shops und ihr Bild ab. Der Shop erhält dabei die Adresse unseres Servers und die Spracheinstellung Ihres Browsers, aber nicht Ihre IP-Adresse. Das Bild speichern wir. Benutzt kein Wunsch es, löscht der Server es nach 24 Stunden. Schlägt der Abruf fehl, steht der Name des Shop-Servers in unserem Protokoll.',
       ],
     },
@@ -86,7 +86,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Cookies',
       paragraphs: [
         'Die Startseite setzt keine Cookies. Die App setzt diese Cookies: „__Host-wishlist_session“ hält Sie angemeldet, und „__Host-wishlist_csrf“ schützt Ihre Eingaben vor Anfragen fremder Seiten. Beide setzt der Server bei der Anmeldung. Sie gelten so lange wie die Sitzung und werden beim Abmelden gelöscht. „__Host-wishlist_oidc“ gilt höchstens 10 Minuten und merkt sich während der Anmeldung über einen Anmeldedienst, zu welcher Anfrage die Antwort gehört.',
-        '„__Host-wishlist_guest“ enthält den zufälligen Schlüssel, an dem die App Ihre Einträge als Gast wiedererkennt. Der Server setzt es, wenn Sie eine geteilte Liste öffnen. Es gilt 365 Tage. Diese Cookies sind für die Funktionen nötig, die Sie aufrufen (§ 25 Abs. 2 Nr. 2 TDDDG).',
+        '„__Host-wishlist_guest“ enthält den zufälligen Schlüssel, an dem die App Ihre Einträge als Gast wiedererkennt. Der Server setzt es, wenn Sie zum ersten Mal einen Wunsch übernehmen, Geld zusagen oder einen Kommentar schreiben. Das Öffnen einer Liste setzt es nicht. Es gilt 365 Tage. Diese Cookies sind für die Funktionen nötig, die Sie aufrufen (§ 25 Abs. 2 Nr. 2 TDDDG).',
         'Die API-Referenz der Dokumentation setzt zwei Cookies, die ein Jahr gelten, wenn Sie dort eine Auswahl treffen: „duxt-request-sample“ für die Programmiersprache der Beispiele und „duxt-request-body-view“ für die Ansicht der Eingabe. Sie können alle Cookies in den Einstellungen Ihres Browsers löschen.',
       ],
     },
@@ -123,7 +123,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'pictures',
       title: 'Pictures and shop links',
       paragraphs: [
-        'We store a picture you upload unchanged, including information in the file such as the place where it was taken. Guests can see it while the list is shared. If you replace or remove the picture, or delete the wish, the list or the account, the server also deletes the file. If that fails, the file stays in the storage, but it can no longer be opened through the app.',
+        'We store a picture you upload without the information the file can hold, such as the place, the device and the time. The server removes it during the upload. Guests can see it while the list is shared. If you replace or remove the picture, or delete the wish, the list or the account, the server also deletes the file. If that fails, the file stays in the storage, but it can no longer be opened through the app.',
         "If you have a wish filled in from a shop link, our server fetches the page of the shop and its picture. The shop receives the address of our server and the language setting of your browser, but not your IP address. We store the picture. If no wish uses it, the server deletes it after 24 hours. If the fetch fails, the name of the shop's server is in our log.",
       ],
     },
@@ -165,7 +165,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Cookies',
       paragraphs: [
         'The start page sets no cookies. The app sets these cookies: "__Host-wishlist_session" keeps you signed in, and "__Host-wishlist_csrf" protects your entries against requests of other sites. The server sets both when you sign in. They last as long as the session and are deleted when you sign out. "__Host-wishlist_oidc" lasts at most 10 minutes and remembers, during a sign-in through a sign-in service, which request the answer belongs to.',
-        '"__Host-wishlist_guest" holds the random key by which the app recognizes your entries as a guest. The server sets it when you open a shared list. It lasts 365 days. These cookies are necessary for the functions you call up (Section 25(2) no. 2 TDDDG).',
+        '"__Host-wishlist_guest" holds the random key by which the app recognizes your entries as a guest. The server sets it when you take a wish, pledge money or write a comment for the first time. Opening a list does not set it. It lasts 365 days. These cookies are necessary for the functions you call up (Section 25(2) no. 2 TDDDG).',
         'The API reference of the documentation sets two cookies that last one year when you make a choice there: "duxt-request-sample" for the programming language of the examples and "duxt-request-body-view" for the view of the input. You can delete all cookies in the settings of your browser.',
       ],
     },

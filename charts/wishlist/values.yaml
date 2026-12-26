@@ -150,7 +150,7 @@ api:
     name: ""
     # -- Annotations of the ServiceAccount.
     annotations: {}
-  # -- Resources of the API container. Empty by default. Example: `{requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 256Mi}}`.
+  # -- Resources of the API container. Empty by default. Example: `{requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}`, because turning a large photo needs the memory. A `GOMEMLIMIT` of `450MiB` in `extraEnv` makes Go free memory before this limit is reached.
   resources: {}
   # -- More environment variables of the API container, in the form of a container `env` list. An entry may use `valueFrom`.
   extraEnv: []

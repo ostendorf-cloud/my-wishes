@@ -34,12 +34,20 @@ test('a guest takes a wish and gives it back, and the owner sees nothing of it',
   await expect(guest.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
   await expectAccessible(guest)
 
+  // Opening the list sets no cookie, also not a second time. Taking a wish does.
+  const guestCookie = async () => (await guestContext.cookies()).find((c) => c.name === 'wishlist_guest')
+  expect(await guestCookie()).toBeUndefined()
+  await guest.reload()
+  await expect(guest.getByText('2 still open')).toBeVisible()
+  expect(await guestCookie()).toBeUndefined()
+
   await guest.getByRole('button', { name: 'Take this wish: Espresso machine' }).click()
   await guest.getByLabel('How many do you take?').fill('1')
   await guest.getByLabel('Your name').fill('Grandma')
   await guest.getByRole('button', { name: 'Take this wish' }).click()
   await expect(guest.getByText('You took 1 of this wish')).toBeVisible()
   await expect(guest.getByText('1 still open')).toBeVisible()
+  expect(await guestCookie()).toBeDefined()
 
   // The same guest after a reload still knows what they took: the browser carries the guest cookie.
   await guest.reload()
@@ -172,6 +180,55 @@ test('a guest cannot cancel a comment that is being sent', async ({ browser, pag
   release()
   await expect(field).toHaveCount(0)
   await expect(guest.getByText('Does it come in red?')).toBeVisible()
+})
+
+// Two first actions at once would get two keys, and one of the entries could not be taken back.
+test('a guest without a cookie cannot send a comment while the wish is being taken', async ({
+  browser,
+  page,
+}) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+  const context = await browser.newContext()
+  const guest = await context.newPage()
+  await guest.goto(link)
+
+  const field = guest.getByLabel('Comment', { exact: true })
+  const name = guest.getByLabel('Name for this comment')
+  const send = guest.getByRole('button', { name: 'Send comment' })
+  await guest.getByRole('button', { name: 'Write a comment: Espresso machine' }).click()
+  await field.fill('Does it come in red?')
+  await name.fill('Ottilie')
+
+  // The answer of the reservation waits until the test has tried to send the comment.
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  await guest.route('**/reservation', async (route) => {
+    await released
+    await route.continue()
+  })
+  const comments: string[] = []
+  guest.on('request', (sent) => {
+    if (sent.method() === 'POST' && sent.url().endsWith('/comments')) comments.push(sent.url())
+  })
+  await guest.getByRole('button', { name: 'Take this wish: Espresso machine' }).click()
+  await guest.getByRole('button', { name: 'Take this wish', exact: true }).click()
+  await expect(send).toBeDisabled()
+  await name.press('Enter')
+  await expect(field).toHaveValue('Does it come in red?')
+  expect(comments).toEqual([])
+  expect(await context.cookies()).toEqual([])
+
+  release()
+  await expect(guest.getByText('You took 1 of this wish')).toBeVisible()
+  await send.click()
+  await expect(field).toHaveCount(0)
+  expect(comments).toHaveLength(1)
+
+  await guest.reload()
+  await expect(guest.getByText('You took 1 of this wish')).toBeVisible()
+  await expect(guest.getByText('Does it come in red?')).toBeVisible()
+  await context.close()
 })
 
 test('a guest cannot send an empty comment', async ({ browser, page }) => {

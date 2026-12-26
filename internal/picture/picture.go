@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package picture checks the pictures of wishes and serves them from the API.
+// Package picture checks and cleans the pictures of wishes and serves them from the API.
 //
 // A picture comes from an upload, which is the only input: the server never fetches an address a
 // person typed to get one, so no outbound request is made here. What a person sends is untrusted
 // bytes. Inspect decides what they are from the bytes alone: the type is sniffed, the size and the
 // dimensions are bounded, and neither a client filename nor a client content type is looked at.
-// The object key is random and made on the server (NewKey).
+// Clean removes their metadata and applies their orientation. The object key is random and made on
+// the server (NewKey).
 //
-// Serve answers a request for a picture. The package imports only the standard library and the
-// object store client, so it can never reach the tables of lists, wishes or reservations: which
-// key a request may read comes from the access lookup of the caller (boundary_test.go).
+// Serve answers a request for a picture. The package imports only the standard library, the WebP
+// decoder and the object store client, so it can never reach the tables of lists, wishes or
+// reservations: which key a request may read comes from the access lookup of the caller
+// (boundary_test.go).
 package picture
 
 import (
@@ -24,11 +26,9 @@ import (
 	"io"
 	"net/http"
 
-	// The decoders register their formats with image.DecodeConfig. Only the
-	// headers are read, a picture is never decoded in full here.
+	// The decoders register their formats with image.DecodeConfig. Inspect reads
+	// only the headers. Only Clean decodes a picture in full, to turn it.
 	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 )
 
 const (
@@ -52,6 +52,8 @@ var (
 	ErrUnreadable = errors.New("picture cannot be read")
 	// ErrDimensions is returned for an image with a size over the limits.
 	ErrDimensions = errors.New("picture dimensions are not acceptable")
+	// ErrBusy is returned for a picture that waited for its turn to be turned and gave up.
+	ErrBusy = errors.New("too many pictures wait to be turned")
 )
 
 // Accepted image types, the only values Image.Type and the response content
@@ -87,21 +89,14 @@ func Inspect(r io.Reader) (Image, error) {
 		return Image{}, ErrTooLarge
 	}
 	typ := http.DetectContentType(data)
-	var w, h int
 	switch typ {
-	case TypeJPEG, TypePNG, TypeGIF:
-		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-		if err != nil {
-			return Image{}, fmt.Errorf("%w: %w", ErrUnreadable, err)
-		}
-		w, h = cfg.Width, cfg.Height
-	case TypeWebP:
-		w, h, err = webpSize(data)
-		if err != nil {
-			return Image{}, fmt.Errorf("%w: %w", ErrUnreadable, err)
-		}
+	case TypeJPEG, TypePNG, TypeGIF, TypeWebP:
 	default:
 		return Image{}, ErrUnsupported
+	}
+	w, h, err := size(typ, data)
+	if err != nil {
+		return Image{}, fmt.Errorf("%w: %w", ErrUnreadable, err)
 	}
 	if w < 1 || h < 1 || w > MaxSide || h > MaxSide || w*h > MaxPixels {
 		return Image{}, ErrDimensions
@@ -109,9 +104,21 @@ func Inspect(r io.Reader) (Image, error) {
 	return Image{Type: typ, Width: w, Height: h, Data: data}, nil
 }
 
+// size reads the width and the height from the header of a picture of an accepted type.
+func size(typ string, data []byte) (width, height int, err error) {
+	if typ == TypeWebP {
+		return webpSize(data)
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return 0, 0, fmt.Errorf("read header: %w", err)
+	}
+	return cfg.Width, cfg.Height, nil
+}
+
 // webpSize reads the canvas size from the first chunk of a WebP file: lossy
 // (VP8), lossless (VP8L) or extended (VP8X). The standard library has no WebP
-// decoder, and the size is all that is needed.
+// decoder, and Inspect needs the size only.
 func webpSize(b []byte) (width, height int, err error) {
 	if len(b) < 20 || string(b[0:4]) != "RIFF" || string(b[8:12]) != "WEBP" {
 		return 0, 0, errors.New("not a webp container")

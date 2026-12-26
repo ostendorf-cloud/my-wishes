@@ -72,7 +72,7 @@ func (s *Service) CommentWish(ctx context.Context, req gen.CommentWishRequestObj
 	if err != nil {
 		return nil, err
 	}
-	guestKey, err := s.identity(ctx, true)
+	guestKey, newKey, err := s.identityForWrite(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -111,6 +111,8 @@ func (s *Service) CommentWish(ctx context.Context, req gen.CommentWishRequestObj
 	if err != nil {
 		return nil, err
 	}
+	// Before the view: the entry is saved, so the guest needs the key even when the view fails.
+	s.keepKey(ctx, newKey)
 	view, err := s.view(ctx, req.Token, req.WishId, guestKey)
 	if err != nil {
 		return nil, err
@@ -124,10 +126,7 @@ func (s *Service) DeleteMyComment(ctx context.Context, req gen.DeleteMyCommentRe
 	if err := s.limit(ctx, req.Token); err != nil {
 		return nil, err
 	}
-	guestKey, err := s.identity(ctx, false)
-	if err != nil {
-		return nil, err
-	}
+	guestKey := s.identity(ctx)
 	if _, err := s.q.SharedWishInList(ctx, sqlcgen.SharedWishInListParams{WishID: req.WishId, ShareToken: ptr(req.Token)}); db.IsNoRows(err) {
 		return nil, problem.ErrNotFound
 	} else if err != nil {
