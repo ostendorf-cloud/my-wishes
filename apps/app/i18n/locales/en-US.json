@@ -191,6 +191,8 @@
     "linkButton": "Fill from link",
     "linkReading": "Reading the page",
     "linkDone": "The fields are filled from the link. Check them before you save.",
+    "linkPartial": "The page does not name everything. Still missing: {fields}. Check the fields and add what is missing.",
+    "linkUnreadable": "This shop does not allow its page to be read. The link is in the form. Check the title and add the other details yourself.",
     "imageRemove": "Remove picture",
     "replaceTitle": "Replace what you typed?",
     "replaceText": "The link has other values for fields that you already filled in. Replace them?",

@@ -23,7 +23,7 @@ const emit = defineEmits<{
     picture: PictureChange,
   ]
 }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { $settings } = useNuxtApp()
 
 const title = ref(props.wish?.title ?? '')
@@ -45,12 +45,23 @@ const imageSrc = useImageUrl()
 const { mutateAsync: readLink, isLoading: reading } = useWishPreview()
 const link = ref('')
 const linkFailure = ref<Failure | null>(null)
-const linkDone = ref(false)
+// The preview whose values are in the form.
+const filled = ref<Schemas['WishPreview'] | null>(null)
+const linkMessage = computed(() => {
+  if (!filled.value) return null
+  if (filled.value.unreadable) return t('wishForm.linkUnreadable')
+  const missing = missingFields(filled.value)
+  if (missing.length === 0) return t('wishForm.linkDone')
+  const labels = new Intl.ListFormat(locale.value).format(missing.map((field) => t(`fields.${field}`)))
+  return t('wishForm.linkPartial', { fields: labels })
+})
 const confirmOpen = ref(false)
-let pending: { fields: Partial<FillFields>; image: string | null } | null = null
+let pending: { fields: Partial<FillFields>; preview: Schemas['WishPreview'] } | null = null
 
-function apply(fields: Partial<FillFields>, image: string | null) {
-  imageId.value = image
+function apply(fields: Partial<FillFields>, preview: Schemas['WishPreview']) {
+  const image = preview.image_id
+  // An unreadable shop says nothing about the picture, so the one in the form stays.
+  if (!preview.unreadable) imageId.value = image
   // A picture of the page takes the place of an uploaded one, and so does a file chosen below.
   if (image !== null && props.wish?.has_picture) removeCurrent.value = true
   title.value = fields.title ?? title.value
@@ -59,16 +70,17 @@ function apply(fields: Partial<FillFields>, image: string | null) {
   price.value = fields.price ?? price.value
   currency.value = fields.currency ?? currency.value
   priceInvalid.value = false
-  linkDone.value = true
+  filled.value = preview
 }
 
 async function fillFromLink() {
   if (reading.value || link.value.trim() === '') return
   linkFailure.value = null
-  linkDone.value = false
+  filled.value = null
+  const asked = link.value.trim()
   try {
-    const preview = await readLink(link.value.trim())
-    const fields = previewFields(preview)
+    const preview = await readLink(asked)
+    const fields = previewFields(preview, title.value)
     const current = {
       title: title.value,
       shop: shop.value,
@@ -77,17 +89,19 @@ async function fillFromLink() {
       currency: currency.value,
     }
     if (replacesInput(current, fields)) {
-      pending = { fields, image: preview.image_id }
+      pending = { fields, preview }
       confirmOpen.value = true
     } else {
-      apply(fields, preview.image_id)
+      apply(fields, preview)
     }
   } catch (error) {
     linkFailure.value = describeFailure(error)
+    // The wish can still keep the link.
+    if (linkFailure.value.code === 'preview_failed' && url.value.trim() === '') url.value = asked
   }
 }
 function confirmReplace() {
-  if (pending) apply(pending.fields, pending.image)
+  if (pending) apply(pending.fields, pending.preview)
   pending = null
 }
 
@@ -176,7 +190,7 @@ function failure_(failure: Failure | null, field: string): string | undefined {
       <UiAlert v-if="linkFailure" variant="destructive" role="alert">
         <UiAlertDescription>{{ t(linkFailure.messageKey) }}</UiAlertDescription>
       </UiAlert>
-      <p v-else-if="linkDone" class="text-sm" role="status">{{ t('wishForm.linkDone') }}</p>
+      <p v-else-if="linkMessage" class="text-sm" role="status">{{ linkMessage }}</p>
       <div class="flex flex-col gap-3 sm:flex-row sm:items-start">
         <div class="flex-1" @keydown.enter.prevent="fillFromLink">
           <TextField

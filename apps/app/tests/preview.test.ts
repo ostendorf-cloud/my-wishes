@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from 'vitest'
-import { imageChange, imageUrl, previewFields, replacesInput } from '../app/utils/preview'
+import { imageChange, imageUrl, missingFields, previewFields, replacesInput } from '../app/utils/preview'
 
 const preview = (over: Partial<Schemas['WishPreview']> = {}): Schemas['WishPreview'] => ({
+  unreadable: false,
   url: 'https://shop.example/p/1',
   title: 'Headphones',
   shop: 'Example Shop',
@@ -33,6 +34,29 @@ describe('previewFields', () => {
   })
   it('does not take a currency without a price', () => {
     expect(previewFields(preview({ price_cents: null, currency: 'USD' })).currency).toBeUndefined()
+  })
+})
+
+describe('previewFields of an unreadable preview', () => {
+  const unreadable = preview({ unreadable: true, title: 'Blue Desk Lamp', price_cents: null, currency: null })
+  it('takes the title from the address for an empty title field', () => {
+    expect(previewFields(unreadable, ' ').title).toBe('Blue Desk Lamp')
+  })
+  it('keeps a typed title', () => {
+    expect(previewFields(unreadable, 'My lamp').title).toBeUndefined()
+  })
+  it('replaces a typed title with the one of a readable page', () => {
+    expect(previewFields(preview(), 'My headphones').title).toBe('Headphones')
+  })
+})
+
+describe('missingFields', () => {
+  it('is empty when title, price and picture are there', () => {
+    expect(missingFields(preview({ image_id: 'a1' }))).toEqual([])
+  })
+  it('names what the page left open, in the order of the form', () => {
+    expect(missingFields(preview({ title: ' ', price_cents: null }))).toEqual(['title', 'price', 'picture'])
+    expect(missingFields(preview())).toEqual(['picture'])
   })
 })
 
