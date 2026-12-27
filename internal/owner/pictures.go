@@ -116,7 +116,8 @@ func (s *Service) SetWishPictureFromLink(ctx context.Context, req gen.SetWishPic
 	switch {
 	case errors.Is(err, picture.ErrBusy):
 		return nil, problem.RateLimited(busyRetry)
-	case errors.Is(err, picture.ErrUnsupported), errors.Is(err, picture.ErrUnreadable), errors.Is(err, picture.ErrDimensions):
+	case errors.Is(err, picture.ErrUnsupported), errors.Is(err, picture.ErrUnreadable), errors.Is(err, picture.ErrDimensions),
+		errors.Is(err, picture.ErrTooLarge):
 		return nil, s.pictureLinkError(ctx, link, err)
 	case errors.Is(err, errClean):
 		return nil, problem.ErrInternal.WithCause(err)

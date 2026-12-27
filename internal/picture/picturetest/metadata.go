@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"math/rand/v2"
 	"slices"
 )
 
@@ -23,6 +24,28 @@ var (
 	Blue  = color.RGBA{B: 255, A: 255}
 	White = color.RGBA{R: 255, G: 255, B: 255, A: 255}
 )
+
+// GrowsWhenTurned returns a PNG within the limits of an upload whose turned copy is over the limit
+// of the object store: noise in 256 colors with transparency takes one byte per pixel before the
+// turn and four after it.
+func GrowsWhenTurned() []byte {
+	palette := make(color.Palette, 256)
+	noise := rand.NewChaCha8([32]byte{})
+	for i := range palette {
+		v := noise.Uint64()
+		// Values around the middle make the encoder filter the rows of the turned copy, and the
+		// differences of noise do not repeat.
+		mid := func(shift int) byte { return 96 + byte(v>>shift&63) }
+		palette[i] = color.NRGBA{R: mid(0), G: mid(8), B: mid(16), A: mid(24)}
+	}
+	img := image.NewPaletted(image.Rect(0, 0, 2560, 2040), palette)
+	_, _ = noise.Read(img.Pix) // never fails
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		panic(err)
+	}
+	return PNGWith(buf.Bytes(), PNGChunk("eXIf", EXIF(binary.BigEndian, 6)))
+}
 
 // Corners returns a picture with a color of its own in each quadrant, so a turn or a mirror shows.
 func Corners(w, h int) *image.RGBA {

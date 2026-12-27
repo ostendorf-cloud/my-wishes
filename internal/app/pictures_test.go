@@ -806,6 +806,7 @@ func TestAFailedPictureLinkKeepsTheOldPicture(t *testing.T) {
 		{name: "cannot be turned", data: turned[:len(turned)-40]},
 		{name: "too wide", data: picturetest.WebPLossless(picture.MaxSide+1, 1)},
 		{name: "too many pixels", data: picturetest.WebPExtended(6000, 4001)},
+		{name: "too large once turned", data: picturetest.GrowsWhenTurned()},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
