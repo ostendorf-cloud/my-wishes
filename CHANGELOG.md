@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.4.0](https://github.com/ostendorf-cloud/my-wishes/compare/v0.3.1...v0.4.0) (2026-12-27)
+
+### Breaking Changes
+
+- call the product My Wishes and use my-wishes in technical names ([#41](https://github.com/ostendorf-cloud/my-wishes/pull/41))
+
+### Features
+
+- **landing:** show how long Hetzner keeps copies on the privacy page ([#42](https://github.com/ostendorf-cloud/my-wishes/pull/42))
+- read large shop pages when a wish is filled from a link ([#40](https://github.com/ostendorf-cloud/my-wishes/pull/40))
+- add picture links, a docs link and clearer list texts ([#39](https://github.com/ostendorf-cloud/my-wishes/pull/39))
+- **web:** share one color scheme with a lighter light theme ([#37](https://github.com/ostendorf-cloud/my-wishes/pull/37))
+
 ## [v0.3.1](https://github.com/ostendorf-cloud/wishlist/compare/v0.3.0...v0.3.1) (2026-12-26)
 
 ### Bug Fixes
