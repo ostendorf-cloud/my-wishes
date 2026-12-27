@@ -50,6 +50,51 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://legal.example.com/imprint" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://legal.example.com/privacy" } }
 
+  - it: links no documentation by default
+    template: templates/deployment-app.yaml
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_DOCS_URL }, any: true }
+
+  - it: links the docs of the chart
+    template: templates/deployment-app.yaml
+    set:
+      docs.enabled: true
+      docs.host: docs.example.com
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_DOCS_URL, value: "https://docs.example.com" } }
+
+  - it: links the docs of the chart below their path
+    template: templates/deployment-app.yaml
+    set:
+      docs.enabled: true
+      docs.host: docs.example.com
+      docs.path: /docs/
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_DOCS_URL, value: "https://docs.example.com/docs" } }
+
+  - it: links no docs that are off
+    template: templates/deployment-app.yaml
+    set:
+      docs.host: docs.example.com
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_DOCS_URL }, any: true }
+
+  - it: links no docs without a host
+    template: templates/deployment-app.yaml
+    set:
+      docs.enabled: true
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_DOCS_URL }, any: true }
+
+  - it: lets app.docsUrl win over the docs of the chart
+    template: templates/deployment-app.yaml
+    set:
+      app.docsUrl: https://help.example.com
+      docs.enabled: true
+      docs.host: docs.example.com
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_DOCS_URL, value: "https://help.example.com" } }
+
   - it: keeps the operator and the privacy switches from the app
     template: templates/deployment-app.yaml
     set:

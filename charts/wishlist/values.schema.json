@@ -378,6 +378,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "docsUrl": {
+          "type": "string",
+          "pattern": "^(https?://[^\\s\"'<>;,#]+)?$"
+        },
         "image": {
           "type": "object",
           "additionalProperties": false,

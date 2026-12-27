@@ -91,6 +91,7 @@ With `docs.enabled` the chart runs the image `wishlist-docs`, the user documenta
 - `ingress.enabled`, `ingress.className`, `httpRoute.enabled` and `httpRoute.parentRefs` apply to the docs too. The annotations and the TLS blocks of the docs Ingress are `docs.ingress.annotations` and `docs.ingress.tls`.
 - `docs.path` serves the site below a path, for example `/docs`. No route rewrites it.
 - `legal.imprintUrl` and `legal.privacyUrl` are the footer links of the docs too.
+- The footer of the app links the docs in the language of the page. With `docs.enabled` and `docs.host` it links these docs. `app.docsUrl` names another address and wins.
 - `docs.apiUrl` is the origin the "try it" page of the API reference may call. It is empty by default, so the content security policy of the docs allows no API origin. The CORS rules of the API allow only the origin of the app, so a call from the docs host fails in the browser even with the value set.
 
 ```sh
@@ -112,7 +113,7 @@ With the values of `legal.operator` the two pages show their text. It needs `nam
 
 ## Network policies
 
-With `networkPolicyEnabled` (default `true`) the API, the app and the docs accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link. The API refuses internal addresses itself. Set the list empty to turn the preview off.
+With `networkPolicyEnabled` (default `true`) the API, the app and the docs accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link and to download a picture link. The API refuses internal addresses itself. Set the list empty to turn both off.
 
 ## Test
 
@@ -165,6 +166,7 @@ Kubernetes: `>=1.30.0-0`
 | apiPath | string | `"/api"` | Path of the API on the host. The API serves everything below `/api` itself, so the route does not rewrite it. Change it only with an image that serves another path. |
 | app.affinity | object | `{}` | Affinity of the app pods. |
 | app.behindTlsProxy | bool | `true` | Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
+| app.docsUrl | string | `""` | Address of the documentation that the footer of the app links, an absolute `https` or `http` address (`STATIC_SERVER_VAR_DOCS_URL`). The app appends the language of the page. Empty means the docs of this chart when `docs.enabled` is on and `docs.host` is set, else no link. |
 | app.extraEnv | list | `[]` | More environment variables of the app container, in the form of a container `env` list. An entry may use `valueFrom`. |
 | app.hardeningEnabled | bool | `true` | Harden the app pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it. |
 | app.image.digest | string | `""` | Digest of the app image, for example `sha256:...`. It replaces the tag. |
@@ -285,7 +287,7 @@ Kubernetes: `>=1.30.0-0`
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics ports, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the ports, so no source may reach them. |
 | networkPolicyObjectStoreTo | list | `[{"namespaceSelector":{}}]` | Peers the API may reach on the port of `objectStore.endpoint`, in the form of `NetworkPolicy` `to` entries, for example the namespace of the store or an `ipBlock` for a store outside the cluster. The default is every pod of the cluster. Used only when the endpoint is set. |
 | networkPolicyOidcTo | list | `[]` | Peers the API may reach on port 443 for the provider of `oidc`, in the form of `NetworkPolicy` `to` entries, for example an `ipBlock`. Used only with `oidc` set. The default is every destination, because the address of a provider is rarely stable. |
-| networkPolicyPreviewTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0"}},{"ipBlock":{"cidr":"::/0"}}]` | Peers the API may reach on ports 80 and 443 to read a shop page for the preview of a wish, in the form of `NetworkPolicy` `to` entries. The default is every address. The API refuses internal addresses itself. Narrow the list, or set it empty to turn the fetch off: every preview then answers `preview_failed`. |
+| networkPolicyPreviewTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0"}},{"ipBlock":{"cidr":"::/0"}}]` | Peers the API may reach on ports 80 and 443 to read a shop page for the preview of a wish and to download a picture link, in the form of `NetworkPolicy` `to` entries. The default is every address. The API refuses internal addresses itself. Narrow the list, or set it empty to turn the fetch off: every preview then answers `preview_failed` and every picture link `picture_link_failed`. |
 | objectStore.accessKeyKey | string | `"access-key"` | Key of the access key in that Secret. |
 | objectStore.bucket | string | `""` | Bucket of the pictures (`WISHLIST_OBJECT_STORE_BUCKET`). Required with an endpoint. It must exist. |
 | objectStore.endpoint | string | `""` | Address of the S3 compatible object store of the wish pictures (`WISHLIST_OBJECT_STORE_ENDPOINT`), an `http` or `https` URL such as `http://seaweedfs:8333`. Empty turns pictures off: every picture request answers 503. The chart does not install a store. |
