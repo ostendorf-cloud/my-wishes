@@ -12,9 +12,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/config"
-	"github.com/ostendorf-cloud/wishlist/internal/preview"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/config"
+	"github.com/ostendorf-cloud/my-wishes/internal/preview"
 )
 
 func TestListsAndWishesLifecycle(t *testing.T) {
@@ -85,10 +85,10 @@ func TestListsAndWishesLifecycle(t *testing.T) {
 	if res := c.get("/wishes/" + wish.Id.String()); res.Status != http.StatusNotFound {
 		t.Errorf("a wish of a deleted list = %d, want 404", res.Status)
 	}
-	if got := e.counter("wishlist_lists_created_total"); got != 1 {
+	if got := e.counter("my_wishes_lists_created_total"); got != 1 {
 		t.Errorf("lists counter = %v", got)
 	}
-	if got := e.counter("wishlist_wishes_created_total"); got != 2 {
+	if got := e.counter("my_wishes_wishes_created_total"); got != 2 {
 		t.Errorf("wishes counter = %v", got)
 	}
 }
@@ -228,7 +228,7 @@ func TestShareSetRotateOff(t *testing.T) {
 	if res := guest.get("/shared/" + second); res.Status != http.StatusNotFound {
 		t.Errorf("the token of a list that is off = %d, want 404", res.Status)
 	}
-	if got := e.counter("wishlist_share_tokens_set_total"); got != 2 {
+	if got := e.counter("my_wishes_share_tokens_set_total"); got != 2 {
 		t.Errorf("share counter = %v, want 2", got)
 	}
 }
@@ -308,7 +308,7 @@ func TestPreviewStoresThePictureAndCreatesNoWish(t *testing.T) {
 	if img.Header.Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(img.Header.Get("Content-Security-Policy"), "default-src 'none'") {
 		t.Errorf("the image lost its security headers: %v", img.Header)
 	}
-	if got := e.labeled("wishlist_wish_previews_total", "result", "ok"); got != 1 {
+	if got := e.labeled("my_wishes_wish_previews_total", "result", "ok"); got != 1 {
 		t.Errorf("ok previews = %v, want 1", got)
 	}
 }
@@ -347,10 +347,10 @@ func TestPreviewUnreadable(t *testing.T) {
 		p.PriceCents != nil || p.Currency != nil || p.ImageId != nil {
 		t.Errorf("preview = %+v", p)
 	}
-	if got := e.labeled("wishlist_wish_previews_total", "result", "unreadable"); got != 1 {
+	if got := e.labeled("my_wishes_wish_previews_total", "result", "unreadable"); got != 1 {
 		t.Errorf("unreadable previews = %v, want 1", got)
 	}
-	if got := e.labeled("wishlist_wish_previews_total", "result", "ok"); got != 0 {
+	if got := e.labeled("my_wishes_wish_previews_total", "result", "ok"); got != 0 {
 		t.Errorf("ok previews = %v, want 0", got)
 	}
 }
@@ -384,10 +384,10 @@ func TestPreviewErrors(t *testing.T) {
 	if contains(res.Body, "blocked", "169.254") {
 		t.Errorf("the answer names the cause: %s", res.Body)
 	}
-	if got := e.labeled("wishlist_wish_previews_total", "result", "failed"); got != 1 {
+	if got := e.labeled("my_wishes_wish_previews_total", "result", "failed"); got != 1 {
 		t.Errorf("failed previews = %v, want 1", got)
 	}
-	if got := e.labeled("wishlist_wish_previews_total", "result", "invalid"); got != 6 {
+	if got := e.labeled("my_wishes_wish_previews_total", "result", "invalid"); got != 6 {
 		t.Errorf("invalid previews = %v, want 6", got)
 	}
 	// An unreachable shop and a blocked address give the same answer.

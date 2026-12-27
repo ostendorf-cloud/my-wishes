@@ -13,8 +13,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/ostendorf-cloud/wishlist/internal/db"
-	"github.com/ostendorf-cloud/wishlist/internal/db/dbtest"
+	"github.com/ostendorf-cloud/my-wishes/internal/db"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/dbtest"
 )
 
 func TestMain(m *testing.M) {

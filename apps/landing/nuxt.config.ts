@@ -4,7 +4,7 @@ import { defaultLocale, readSettings } from './shared/settings'
 
 // The addresses are build-time settings, read in one place: shared/settings.ts.
 const settings = readSettings(process.env)
-// The landing page of my-wishes. A static site: every page is rendered to HTML at build time.
+// The landing page of My Wishes. A static site: every page is rendered to HTML at build time.
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   devtools: { enabled: false },
@@ -17,7 +17,7 @@ export default defineNuxtConfig({
 
   // The color tokens of the product, loaded after the layer. They override the defaults of the
   // library. Then the layout rules of this page.
-  css: ['@wishlist/theme/tokens.css', '~/assets/css/landing.css'],
+  css: ['@my-wishes/theme/tokens.css', '~/assets/css/landing.css'],
 
   typescript: { strict: true, typeCheck: false },
 

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostendorf-cloud/wishlist/internal/auth"
+	"github.com/ostendorf-cloud/my-wishes/internal/auth"
 )
 
 // rfcSecret is the seed of the test vectors of RFC 6238, which is the ASCII string below.
@@ -80,14 +80,28 @@ func TestMatchStepWrongSecret(t *testing.T) {
 
 func TestProvisioningURI(t *testing.T) {
 	t.Parallel()
-	got := auth.ProvisioningURI("wishlist", "ada+x@example.com", rfcSecret)
-	want := "otpauth://totp/wishlist:ada+x@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ" +
-		"&issuer=wishlist&algorithm=SHA1&digits=6&period=30"
+	got := auth.ProvisioningURI("my-wishes", "ada+x@example.com", rfcSecret)
+	want := "otpauth://totp/my-wishes:ada+x@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ" +
+		"&issuer=my-wishes&algorithm=SHA1&digits=6&period=30"
 	if got != want {
 		t.Errorf("URI = %s\nwant %s", got, want)
 	}
-	if got := auth.ProvisioningURI("wishlist", "a b@example.com", rfcSecret); !strings.HasPrefix(got, "otpauth://totp/wishlist:a%20b@example.com?") {
+	if got := auth.ProvisioningURI("my-wishes", "a b@example.com", rfcSecret); !strings.HasPrefix(got, "otpauth://totp/my-wishes:a%20b@example.com?") {
 		t.Errorf("a space is not escaped: %s", got)
+	}
+}
+
+// A space in the issuer is %20 in both places: some authenticator apps show a + as it stands.
+func TestProvisioningURIOfTheProductName(t *testing.T) {
+	t.Parallel()
+	got := auth.ProvisioningURI("My Wishes", "ada@example.com", rfcSecret)
+	for _, part := range []string{"otpauth://totp/My%20Wishes:ada@example.com?", "&issuer=My%20Wishes&"} {
+		if !strings.Contains(got, part) {
+			t.Errorf("URI = %s, want it to hold %s", got, part)
+		}
+	}
+	if strings.Contains(got, "+") {
+		t.Errorf("URI = %s, a space is a +", got)
 	}
 }
 

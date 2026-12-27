@@ -10,8 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ostendorf-cloud/wishlist/internal/db"
-	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/db"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
 )
 
 // resetPasswordGroups makes a generated password of 100 bits.

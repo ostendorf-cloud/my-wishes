@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// A small stand-in for the wishlist API, in memory, for the browser tests. It keeps the rules the app
+// A small stand-in for the My Wishes API, in memory, for the browser tests. It keeps the rules the app
 // depends on: a session cookie for the owner, the CSRF header on every change, a guest cookie, and an
 // owner view that holds nothing a guest did. POST /__mock/reset starts again from empty data.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -432,7 +432,7 @@ function handle(
       status: 200,
       body: {
         secret: mockSecret,
-        uri: `otpauth://totp/wishlist:${owner.email}?secret=${mockSecret}&issuer=wishlist&algorithm=SHA1&digits=6&period=30`,
+        uri: `otpauth://totp/My%20Wishes:${owner.email}?secret=${mockSecret}&issuer=My%20Wishes&algorithm=SHA1&digits=6&period=30`,
       },
     }
   }

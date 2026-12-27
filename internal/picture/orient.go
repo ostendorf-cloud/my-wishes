@@ -19,7 +19,7 @@ import (
 
 	"golang.org/x/image/webp"
 
-	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
+	"github.com/ostendorf-cloud/my-wishes/internal/objectstore"
 )
 
 // jpegQuality is the quality of a JPEG that was turned.

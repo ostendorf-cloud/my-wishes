@@ -12,9 +12,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/config"
-	"github.com/ostendorf-cloud/wishlist/internal/picture/picturetest"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/config"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture/picturetest"
 )
 
 // ownerTables are all tables that hold something of an owner.

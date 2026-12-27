@@ -6,10 +6,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/db"
-	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
-	"github.com/ostendorf-cloud/wishlist/internal/problem"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/db"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/problem"
 )
 
 // ChangePassword replaces the password of the owner. It needs the current one, and a code or a

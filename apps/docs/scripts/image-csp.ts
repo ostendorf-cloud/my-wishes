@@ -44,16 +44,20 @@ try {
     }
   })
 
-  // The root of the site and of each language leads to the first page of Getting started.
-  const roots: Record<string, string> = {
-    '/': '/en-US/getting-started/what-is-wishlist',
-    '/en-US': '/en-US/getting-started/what-is-wishlist',
-    '/de-DE': '/de-DE/getting-started/what-is-wishlist',
+  // The root of the site and of each language leads to the first page of Getting started, and so
+  // does the old address of that page.
+  const oldPage = '/en-US/getting-started/what-is-wishlist' // name-ok: the old address, which redirects
+  const redirects: Record<string, string> = {
+    '/': '/en-US/getting-started/what-is-my-wishes',
+    '/en-US': '/en-US/getting-started/what-is-my-wishes',
+    '/de-DE': '/de-DE/getting-started/what-is-my-wishes',
+    [oldPage]: '/en-US/getting-started/what-is-my-wishes',
   }
   for (const path of [
     '/',
     '/en-US',
     '/de-DE',
+    oldPage,
     '/en-US/guides/share-a-guest-link',
     '/de-DE/concepts/the-owner-never-sees-what-guests-took',
     '/en-US/api/auth/login',
@@ -61,8 +65,8 @@ try {
     const response = await page.goto(at(path), { waitUntil: 'networkidle' })
     if (response?.status() !== 200) problems.push(`${path} answered ${response?.status()}`)
     const header = response?.headers()['content-security-policy'] ?? ''
-    const target = roots[path]
-    // A page has hashes for its inline scripts. The redirect page has no script at all.
+    const target = redirects[path]
+    // A page has hashes for its inline scripts. A redirect page has no script at all.
     const wanted = target
       ? "script-src 'self' 'wasm-unsafe-eval'"
       : "script-src 'self' 'wasm-unsafe-eval' 'sha256-"

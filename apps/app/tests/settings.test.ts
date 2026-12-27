@@ -22,7 +22,7 @@ describe('parseSettings', () => {
   it.each([
     ['https://docs.example.com', 'https://docs.example.com'],
     ['https://docs.example.com/', 'https://docs.example.com'],
-    ['https://example.com/wishlist/docs/', 'https://example.com/wishlist/docs'],
+    ['https://example.com/my-wishes/docs/', 'https://example.com/my-wishes/docs'],
     ['', null],
   ])('reads the address of the documentation %s', (docs_url, expected) => {
     expect(parseSettings({ docs_url }).docs_url).toBe(expected)

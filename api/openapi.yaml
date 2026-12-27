@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 openapi: 3.0.3
 info:
-  title: wishlist API
+  title: My Wishes API
   version: 1.0.0
   license:
     name: Apache License 2.0
     url: https://www.apache.org/licenses/LICENSE-2.0
   description: |
-    The API of the wishlist. Owners have an account, made through an OpenID Connect provider or,
+    The API of My Wishes. Owners have an account, made through an OpenID Connect provider or,
     when the operator opened sign-up, with an email address and a password. They manage lists
     and wishes. Guests open a share link and reserve or release wishes, and write comments, without
     an account.

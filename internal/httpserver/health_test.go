@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostendorf-cloud/wishlist/internal/httpserver"
+	"github.com/ostendorf-cloud/my-wishes/internal/httpserver"
 )
 
 type pinger struct{ err error }

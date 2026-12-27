@@ -1,0 +1,219 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: network policies
+templates:
+  - templates/networkpolicy-api.yaml
+  - templates/networkpolicy-app.yaml
+  - templates/networkpolicy-docs.yaml
+  - templates/networkpolicy-landing.yaml
+  - templates/networkpolicy-migrate.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: wk
+chart:
+  version: 9.9.9
+  appVersion: 9.9.9
+tests:
+  - it: creates the three policies by default
+    asserts:
+      - hasDocuments: { count: 1 }
+        template: templates/networkpolicy-api.yaml
+      - hasDocuments: { count: 1 }
+        template: templates/networkpolicy-app.yaml
+      - hasDocuments: { count: 1 }
+        template: templates/networkpolicy-migrate.yaml
+
+  - it: creates the policy of the docs only with the docs on
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/networkpolicy-docs.yaml
+
+  - it: creates none when switched off
+    set:
+      networkPolicyEnabled: false
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/networkpolicy-docs.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/networkpolicy-api.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/networkpolicy-app.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/networkpolicy-migrate.yaml
+
+  - it: selects the pods of the API and limits ingress and egress
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
+      - equal: { path: spec.podSelector.matchLabels, value: { app.kubernetes.io/name: my-wishes, app.kubernetes.io/instance: wk, app.kubernetes.io/component: api } }
+
+  - it: lets the test pod and every source reach the HTTP port, and no source the metrics port
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - lengthEqual: { path: spec.ingress, count: 2 }
+      - equal: { path: 'spec.ingress[0].from[0].podSelector.matchLabels["app.kubernetes.io/component"]', value: test }
+      - equal: { path: 'spec.ingress[1].ports[0].port', value: http }
+      - notExists: { path: 'spec.ingress[1].from' }
+
+  - it: limits the HTTP port and opens the metrics port to the named peers
+    set:
+      networkPolicyHttpFrom:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress } }
+      networkPolicyMetricsFrom:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+    asserts:
+      - lengthEqual: { path: spec.ingress, count: 3 }
+        template: templates/networkpolicy-api.yaml
+      - equal: { path: 'spec.ingress[1].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]', value: ingress }
+        template: templates/networkpolicy-api.yaml
+      - equal: { path: 'spec.ingress[2].ports[0].port', value: metrics }
+        template: templates/networkpolicy-api.yaml
+      - equal: { path: 'spec.ingress[2].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]', value: monitoring }
+        template: templates/networkpolicy-api.yaml
+      - lengthEqual: { path: spec.ingress, count: 3 }
+        template: templates/networkpolicy-app.yaml
+      - equal: { path: 'spec.ingress[2].ports[0].port', value: metrics }
+        template: templates/networkpolicy-app.yaml
+
+  - it: limits the app to ingress
+    template: templates/networkpolicy-app.yaml
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress] }
+      - notExists: { path: spec.egress }
+
+  - it: lets the API and the migration reach the name server and PostgreSQL
+    asserts:
+      - equal: { path: 'spec.egress[0].ports', value: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }] }
+        template: templates/networkpolicy-api.yaml
+      - equal: { path: 'spec.egress[1].ports', value: [{ port: 5432, protocol: TCP }] }
+        template: templates/networkpolicy-api.yaml
+      - equal: { path: 'spec.egress[1].to', value: [{ namespaceSelector: {} }] }
+        template: templates/networkpolicy-api.yaml
+      - equal: { path: 'spec.egress[1].ports', value: [{ port: 5432, protocol: TCP }] }
+        template: templates/networkpolicy-migrate.yaml
+      - equal: { path: 'spec.egress[1].to', value: [{ namespaceSelector: {} }] }
+        template: templates/networkpolicy-migrate.yaml
+
+  - it: takes the peers of the database
+    set:
+      networkPolicyDatabaseTo:
+        - ipBlock: { cidr: 10.0.0.0/24 }
+    asserts:
+      - equal: { path: 'spec.egress[1].to', value: [{ ipBlock: { cidr: 10.0.0.0/24 } }] }
+        template: templates/networkpolicy-api.yaml
+      - equal: { path: 'spec.egress[1].to', value: [{ ipBlock: { cidr: 10.0.0.0/24 } }] }
+        template: templates/networkpolicy-migrate.yaml
+
+  - it: lets the API read shop pages on ports 80 and 443
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 3 }
+      - equal: { path: 'spec.egress[2].ports', value: [{ port: 80, protocol: TCP }, { port: 443, protocol: TCP }] }
+      - equal: { path: 'spec.egress[2].to', value: [{ ipBlock: { cidr: 0.0.0.0/0 } }, { ipBlock: { cidr: "::/0" } }] }
+
+  - it: takes the peers of the preview, and none turns it off
+    template: templates/networkpolicy-api.yaml
+    set:
+      networkPolicyPreviewTo:
+        - ipBlock: { cidr: 203.0.113.0/24 }
+    asserts:
+      - equal: { path: 'spec.egress[2].to', value: [{ ipBlock: { cidr: 203.0.113.0/24 } }] }
+
+  - it: opens no shop port when the peers are empty
+    template: templates/networkpolicy-api.yaml
+    set:
+      networkPolicyPreviewTo: []
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 2 }
+
+  - it: creates a policy for the landing page only when it is enabled
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/networkpolicy-landing.yaml
+
+  - it: selects the pods of the landing page, limits ingress and lets the test pod reach the HTTP port
+    template: templates/networkpolicy-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress] }
+      - equal: { path: spec.podSelector.matchLabels, value: { app.kubernetes.io/name: my-wishes, app.kubernetes.io/instance: wk, app.kubernetes.io/component: landing } }
+      - equal: { path: 'spec.ingress[0].from[0].podSelector.matchLabels["app.kubernetes.io/component"]', value: test }
+      - equal: { path: 'spec.ingress[1].ports[0].port', value: http }
+      - notExists: { path: 'spec.ingress[1].from' }
+
+  - it: creates no policy for the landing page when the policies are off
+    template: templates/networkpolicy-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      networkPolicyEnabled: false
+    asserts:
+      - hasDocuments: { count: 0 }
+
+  - it: limits the HTTP port of the landing page and opens its metrics port to the named peers
+    template: templates/networkpolicy-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      networkPolicyHttpFrom: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress } } }]
+      networkPolicyMetricsFrom: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
+    asserts:
+      - equal: { path: 'spec.ingress[1].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]', value: ingress }
+      - equal: { path: 'spec.ingress[2].ports[0].port', value: metrics }
+      - equal: { path: 'spec.ingress[2].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]', value: monitoring }
+
+  - it: has no object store rule by default
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 3 }
+
+  - it: lets the API reach the port of the endpoint, by default on every pod
+    template: templates/networkpolicy-api.yaml
+    set:
+      objectStore: { endpoint: "http://seaweedfs:8333", bucket: pictures, existingSecret: s }
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 4 }
+      - equal: { path: 'spec.egress[2].ports', value: [{ port: 8333, protocol: TCP }] }
+      - equal: { path: 'spec.egress[2].to', value: [{ namespaceSelector: {} }] }
+      - equal: { path: 'spec.egress[3].ports', value: [{ port: 80, protocol: TCP }, { port: 443, protocol: TCP }] }
+
+  - it: uses 443 for https without a port
+    template: templates/networkpolicy-api.yaml
+    set:
+      objectStore: { endpoint: "https://s3.example.com", bucket: pictures, existingSecret: s }
+    asserts:
+      - equal: { path: 'spec.egress[2].ports', value: [{ port: 443, protocol: TCP }] }
+
+  - it: uses 80 for http without a port
+    template: templates/networkpolicy-api.yaml
+    set:
+      objectStore: { endpoint: "http://minio.storage", bucket: pictures, existingSecret: s }
+    asserts:
+      - equal: { path: 'spec.egress[2].ports', value: [{ port: 80, protocol: TCP }] }
+
+  - it: takes the peers of the object store
+    template: templates/networkpolicy-api.yaml
+    set:
+      objectStore: { endpoint: "http://seaweedfs:8333", bucket: pictures, existingSecret: s }
+      networkPolicyObjectStoreTo:
+        - ipBlock: { cidr: 10.1.0.0/16 }
+    asserts:
+      - equal: { path: 'spec.egress[2].to', value: [{ ipBlock: { cidr: 10.1.0.0/16 } }] }
+
+  - it: allows every peer on the port when the peers are empty
+    template: templates/networkpolicy-api.yaml
+    set:
+      objectStore: { endpoint: "http://seaweedfs:8333", bucket: pictures, existingSecret: s }
+      networkPolicyObjectStoreTo: []
+    asserts:
+      - equal: { path: 'spec.egress[2].ports', value: [{ port: 8333, protocol: TCP }] }
+      - notExists: { path: 'spec.egress[2].to' }
+
+  - it: gives the migration no object store rule
+    template: templates/networkpolicy-migrate.yaml
+    set:
+      objectStore: { endpoint: "http://seaweedfs:8333", bucket: pictures, existingSecret: s }
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 2 }

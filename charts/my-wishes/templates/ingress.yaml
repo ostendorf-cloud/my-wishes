@@ -1,0 +1,53 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- if .Values.ingress.enabled }}
+{{- $ctx := dict "root" . "component" "app" }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "my-wishes.fullname" . }}
+  labels:
+    {{- include "my-wishes.labels" $ctx | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ include "my-wishes.host" . | quote }}
+      http:
+        paths:
+          - path: {{ include "my-wishes.apiPath" . }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "my-wishes.componentName" (dict "root" . "component" "api") }}
+                port:
+                  name: http
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "my-wishes.componentName" $ctx }}
+                port:
+                  name: http
+    {{- if .Values.landing.enabled }}
+    # The landing page has a host of its own, never the host of the app and the API.
+    - host: {{ include "my-wishes.landingHost" . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "my-wishes.componentName" (dict "root" . "component" "landing") }}
+                port:
+                  name: http
+    {{- end }}
+{{- end }}

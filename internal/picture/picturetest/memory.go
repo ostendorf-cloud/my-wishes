@@ -9,7 +9,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
+	"github.com/ostendorf-cloud/my-wishes/internal/objectstore"
 )
 
 // Memory is a concurrency safe in memory object store. Like the real client it

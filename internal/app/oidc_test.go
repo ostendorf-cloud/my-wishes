@@ -19,11 +19,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/config"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/config"
 )
 
-const oidcClientID = "wishlist"
+const oidcClientID = "my-wishes"
 
 // fakeProvider is an OpenID Connect provider written by hand. A test decides which claims the ID
 // token of a sign-in carries.
@@ -250,7 +250,7 @@ func TestOIDCCreatesAnOwner(t *testing.T) {
 	if owner.Email != "Ada@Example.com" {
 		t.Errorf("email = %q", owner.Email)
 	}
-	if got := e.counter("wishlist_accounts_created_total"); got != 1 {
+	if got := e.counter("my_wishes_accounts_created_total"); got != 1 {
 		t.Errorf("accounts counter = %v, want 1", got)
 	}
 	// The owner API cannot tell how the owner came in.
@@ -571,23 +571,23 @@ func TestOIDCRequiredValue(t *testing.T) {
 		claims  map[string]any
 		allowed bool
 	}{
-		{"list with the value", "groups", map[string]any{"groups": []any{"Family", "Wishlist"}}, true},
-		{"text with the value", "groups", map[string]any{"groups": "Wishlist"}, true},
-		{"another claim name", "roles", map[string]any{"roles": []any{"Wishlist"}}, true},
-		{"the value in another claim", "roles", map[string]any{"groups": []any{"Wishlist"}}, false},
+		{"list with the value", "groups", map[string]any{"groups": []any{"Family", "Wishes"}}, true},
+		{"text with the value", "groups", map[string]any{"groups": "Wishes"}, true},
+		{"another claim name", "roles", map[string]any{"roles": []any{"Wishes"}}, true},
+		{"the value in another claim", "roles", map[string]any{"groups": []any{"Wishes"}}, false},
 		{"list without the value", "groups", map[string]any{"groups": []any{"Family"}}, false},
 		{"empty list", "groups", map[string]any{"groups": []any{}}, false},
 		{"missing claim", "groups", nil, false},
-		{"another case", "groups", map[string]any{"groups": []any{"wishlist"}}, false},
-		{"text that only contains the value", "groups", map[string]any{"groups": "Family Wishlist"}, false},
-		{"wrong type", "groups", map[string]any{"groups": map[string]any{"Wishlist": true}}, false},
-		{"list of another type", "groups", map[string]any{"groups": []any{map[string]any{"name": "Wishlist"}}}, false},
+		{"another case", "groups", map[string]any{"groups": []any{"wishes"}}, false},
+		{"text that only contains the value", "groups", map[string]any{"groups": "Family Wishes"}, false},
+		{"wrong type", "groups", map[string]any{"groups": map[string]any{"Wishes": true}}, false},
+		{"list of another type", "groups", map[string]any{"groups": []any{map[string]any{"name": "Wishes"}}}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := newFakeProvider(t)
-			e := newEnv(t, withOIDC(p), withRequired(tt.claim, "Wishlist"))
+			e := newEnv(t, withOIDC(p), withRequired(tt.claim, "Wishes"))
 			c := e.client()
 			res := signIn{sub: "sub-1", email: "ada@example.com", verified: true, claims: func(c map[string]any) {
 				maps.Copy(c, tt.claims)
@@ -613,8 +613,8 @@ func TestOIDCRequiredValue(t *testing.T) {
 func TestOIDCKnownIdentityThatLostTheGroup(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p), withRequired("groups", "Wishlist"))
-	member := func(c map[string]any) { c["groups"] = []any{"Wishlist"} }
+	e := newEnv(t, withOIDC(p), withRequired("groups", "Wishes"))
+	member := func(c map[string]any) { c["groups"] = []any{"Wishes"} }
 	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true, claims: member}.run(t, p, e.client()), origin+"/en-US/")
 
 	c := e.client()
@@ -630,7 +630,7 @@ func TestOIDCKnownIdentityThatLostTheGroup(t *testing.T) {
 func TestOIDCDoesNotLinkWithoutTheGroup(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p), withRequired("groups", "Wishlist"))
+	e := newEnv(t, withOIDC(p), withRequired("groups", "Wishes"))
 	owner := e.client()
 	owner.signup("ada@example.com")
 

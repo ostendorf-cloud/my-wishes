@@ -24,9 +24,9 @@ FROM scratch
 ARG VERSION=dev
 ARG REVISION=unknown
 
-LABEL org.opencontainers.image.title="wishlist api" \
-      org.opencontainers.image.description="The wishlist server" \
-      org.opencontainers.image.source="https://github.com/ostendorf-cloud/wishlist" \
+LABEL org.opencontainers.image.title="My Wishes api" \
+      org.opencontainers.image.description="The My Wishes server" \
+      org.opencontainers.image.source="https://github.com/ostendorf-cloud/my-wishes" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}"

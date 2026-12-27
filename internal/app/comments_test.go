@@ -12,7 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
 )
 
 func (f sharedFixture) commentsPath(w gen.Wish) string {

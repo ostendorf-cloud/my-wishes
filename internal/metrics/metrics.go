@@ -7,7 +7,7 @@ package metrics
 
 import "github.com/prometheus/client_golang/prometheus"
 
-// Domain holds the counters of the wishlist.
+// Domain holds the counters of My Wishes.
 type Domain struct {
 	AccountsCreated prometheus.Counter
 	ListsCreated    prometheus.Counter
@@ -29,7 +29,7 @@ func New(reg prometheus.Registerer) *Domain {
 		return c
 	}
 	previews := prometheus.NewCounterVec(prometheus.CounterOpts{
-		Name: "wishlist_wish_previews_total", Help: "Previews of shop links by result.",
+		Name: "my_wishes_wish_previews_total", Help: "Previews of shop links by result.",
 	}, []string{"result"})
 	reg.MustRegister(previews)
 	for _, r := range []string{"ok", "unreadable", "invalid", "failed", "limited"} {
@@ -37,13 +37,13 @@ func New(reg prometheus.Registerer) *Domain {
 	}
 	return &Domain{
 		WishPreviews:    previews,
-		AccountsCreated: counter("wishlist_accounts_created_total", "Accounts created by signup."),
-		ListsCreated:    counter("wishlist_lists_created_total", "Lists created."),
-		WishesCreated:   counter("wishlist_wishes_created_total", "Wishes created."),
-		ShareTokensSet:  counter("wishlist_share_tokens_set_total", "Share tokens set or rotated."),
-		WishesReserved:  counter("wishlist_wishes_reserved_total", "Wishes reserved or bought by a guest."),
-		APITokens:       counter("wishlist_api_tokens_created_total", "API tokens created."),
-		McpRefusals:     counter("wishlist_mcp_refusals_total", "MCP calls refused for a valid token."),
-		McpAuthFailures: counter("wishlist_mcp_auth_failures_total", "MCP requests with a missing, unknown or revoked token."),
+		AccountsCreated: counter("my_wishes_accounts_created_total", "Accounts created by signup."),
+		ListsCreated:    counter("my_wishes_lists_created_total", "Lists created."),
+		WishesCreated:   counter("my_wishes_wishes_created_total", "Wishes created."),
+		ShareTokensSet:  counter("my_wishes_share_tokens_set_total", "Share tokens set or rotated."),
+		WishesReserved:  counter("my_wishes_wishes_reserved_total", "Wishes reserved or bought by a guest."),
+		APITokens:       counter("my_wishes_api_tokens_created_total", "API tokens created."),
+		McpRefusals:     counter("my_wishes_mcp_refusals_total", "MCP calls refused for a valid token."),
+		McpAuthFailures: counter("my_wishes_mcp_auth_failures_total", "MCP requests with a missing, unknown or revoked token."),
 	}
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package app wires the services of the wishlist into one HTTP handler.
+// Package app wires the services of My Wishes into one HTTP handler.
 package app
 
 import (
@@ -11,17 +11,17 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/auth"
-	"github.com/ostendorf-cloud/wishlist/internal/config"
-	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
-	"github.com/ostendorf-cloud/wishlist/internal/guest"
-	"github.com/ostendorf-cloud/wishlist/internal/httpserver"
-	"github.com/ostendorf-cloud/wishlist/internal/mcp"
-	"github.com/ostendorf-cloud/wishlist/internal/metrics"
-	"github.com/ostendorf-cloud/wishlist/internal/owner"
-	"github.com/ostendorf-cloud/wishlist/internal/picture"
-	"github.com/ostendorf-cloud/wishlist/internal/preview"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/auth"
+	"github.com/ostendorf-cloud/my-wishes/internal/config"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/guest"
+	"github.com/ostendorf-cloud/my-wishes/internal/httpserver"
+	"github.com/ostendorf-cloud/my-wishes/internal/mcp"
+	"github.com/ostendorf-cloud/my-wishes/internal/metrics"
+	"github.com/ostendorf-cloud/my-wishes/internal/owner"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture"
+	"github.com/ostendorf-cloud/my-wishes/internal/preview"
 )
 
 // The three services are all called Service in their package, and an embedded field takes the name of

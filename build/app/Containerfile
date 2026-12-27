@@ -20,7 +20,7 @@ COPY packages ./packages
 # is not part of the build: static-server generates /config.json from its settings.
 ENV NUXT_APP_BASE_URL=/__ss_base__/
 # The result is in apps/app/.output/public.
-RUN pnpm --filter @wishlist/app exec nuxt generate
+RUN pnpm --filter @my-wishes/app exec nuxt generate
 
 # The base image of the sibling project static-server, pinned by its digest.
 FROM ghcr.io/ostendorf-cloud/static-server:0.2.0@sha256:69f3a0e6c6db4a06445c52e0c62b2e328491bbfd7e4af2a6fedc4cf519808a26
@@ -28,9 +28,9 @@ FROM ghcr.io/ostendorf-cloud/static-server:0.2.0@sha256:69f3a0e6c6db4a06445c52e0
 ARG VERSION=dev
 ARG REVISION=unknown
 
-LABEL org.opencontainers.image.title="wishlist app" \
-      org.opencontainers.image.description="The wishlist web app, served by static-server" \
-      org.opencontainers.image.source="https://github.com/ostendorf-cloud/wishlist" \
+LABEL org.opencontainers.image.title="My Wishes app" \
+      org.opencontainers.image.description="The My Wishes web app, served by static-server" \
+      org.opencontainers.image.source="https://github.com/ostendorf-cloud/my-wishes" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}"

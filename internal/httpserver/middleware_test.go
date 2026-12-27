@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/ostendorf-cloud/wishlist/internal/picture"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture"
 )
 
 func TestBodyLimit(t *testing.T) {

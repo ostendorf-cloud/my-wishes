@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
+	"github.com/ostendorf-cloud/my-wishes/internal/objectstore"
 )
 
 // Store is the object store as far as pictures use it. *objectstore.Client satisfies it, and

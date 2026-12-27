@@ -18,11 +18,11 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
-	"github.com/ostendorf-cloud/wishlist/internal/owner"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/owner"
 )
 
-const serverName = "wishlist"
+const serverName = "my-wishes"
 
 // Options configures a Server.
 type Options struct {
@@ -37,7 +37,7 @@ type Options struct {
 	Now func() time.Time
 }
 
-// Server is the MCP server of the wishlist. It holds no state of a client: every request is served on
+// Server is the MCP server of My Wishes. It holds no state of a client: every request is served on
 // its own, so any replica can answer any request.
 type Server struct {
 	opts Options
@@ -58,7 +58,7 @@ func NewServer(opts Options) *Server {
 		opts.Version = "dev"
 	}
 	s := &Server{opts: opts, writeTools: map[string]bool{}}
-	s.sdk = sdk.NewServer(&sdk.Implementation{Name: serverName, Version: opts.Version}, &sdk.ServerOptions{
+	s.sdk = sdk.NewServer(&sdk.Implementation{Name: serverName, Title: "My Wishes", Version: opts.Version}, &sdk.ServerOptions{
 		Instructions: "Reads and changes the lists and wishes of one owner. A token of the scope read has the read tools only.",
 	})
 	s.registerTools()

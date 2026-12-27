@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { EyeOff, Gift, Layers, Link, MessageCircle, ShieldCheck } from '@lucide/vue'
 
-// The six things my-wishes does. The keys are written out, so the check for unused keys sees them.
+// The six things My Wishes does. The keys are written out, so the check for unused keys sees them.
 const { t } = useI18n()
 const features = [
   { icon: Gift, title: 'features.wishes.title', text: 'features.wishes.text' },

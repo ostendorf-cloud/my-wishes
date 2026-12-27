@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import chart_install  # noqa: E402
 
-FIXTURE = (ROOT / "charts" / "wishlist" / "ci" / "postgres-fixture.yaml").read_text()
+FIXTURE = (ROOT / "charts" / "my-wishes" / "ci" / "postgres-fixture.yaml").read_text()
 
 
 class Recorder:
@@ -90,7 +90,7 @@ class ClusterTest(unittest.TestCase):
 
     def test_the_database_sits_in_its_own_namespace_behind_a_policy(self) -> None:
         self.assertIn("kind: NetworkPolicy", FIXTURE)
-        self.assertIn("kubernetes.io/metadata.name: wishlist", FIXTURE)
+        self.assertIn("kubernetes.io/metadata.name: my-wishes", FIXTURE)
         self.assertIn("port: 5432", FIXTURE)
         self.assertNotIn("namespace:", FIXTURE)
 
@@ -98,10 +98,10 @@ class ClusterTest(unittest.TestCase):
 class InstallArgumentsTest(unittest.TestCase):
     def test_points_the_chart_at_the_local_images_and_never_pulls(self) -> None:
         joined = " ".join(chart_install.install_arguments())
-        self.assertIn("api.image.repository=localhost/wishlist-api", joined)
-        self.assertIn("app.image.repository=localhost/wishlist-app", joined)
-        self.assertIn("docs.image.repository=localhost/wishlist-docs", joined)
-        self.assertIn("landing.image.repository=localhost/wishlist-landing", joined)
+        self.assertIn("api.image.repository=localhost/my-wishes-api", joined)
+        self.assertIn("app.image.repository=localhost/my-wishes-app", joined)
+        self.assertIn("docs.image.repository=localhost/my-wishes-docs", joined)
+        self.assertIn("landing.image.repository=localhost/my-wishes-landing", joined)
         self.assertEqual(joined.count("image.pullPolicy=Never"), 4)
 
     def test_switches_the_landing_page_on_with_a_host_of_its_own(self) -> None:
@@ -123,12 +123,12 @@ class InstallArgumentsTest(unittest.TestCase):
 
     def test_reads_the_database_from_a_secret_by_name(self) -> None:
         joined = " ".join(chart_install.install_arguments())
-        self.assertIn("database.existingSecret=wishlist-database", joined)
+        self.assertIn("database.existingSecret=my-wishes-database", joined)
         self.assertNotIn("postgres://", joined)
 
     def test_reads_the_second_factor_key_from_a_secret_by_name(self) -> None:
         joined = " ".join(chart_install.install_arguments())
-        self.assertIn("totp.existingSecret=wishlist-totp", joined)
+        self.assertIn("totp.existingSecret=my-wishes-totp", joined)
 
 
 class RunInstallTest(unittest.TestCase):
@@ -216,7 +216,7 @@ class AddressesTest(unittest.TestCase):
         loads = [c for c in run.flat() if "get --raw" in c]
         self.assertEqual(len(loads), len(chart_install.ADDRESSES))
         for service in ("app:http", "docs:http", "api-metrics:metrics"):
-            self.assertTrue(any(f"services/wishlist-{service}/proxy" in c for c in loads))
+            self.assertTrue(any(f"services/my-wishes-{service}/proxy" in c for c in loads))
 
     def test_a_page_without_the_address_fails_the_check(self) -> None:
         class Silent(Recorder):
@@ -251,15 +251,15 @@ class SecretsTest(unittest.TestCase):
         password = next(c for c in flat if "generic postgres-credentials" in c).split("password=")[
             1
         ]
-        secret = next(c for c in flat if "generic wishlist-database" in c)
-        self.assertIn(f"--from-literal=database-url=postgres://wishlist:{password}@", secret)
+        secret = next(c for c in flat if "generic my-wishes-database" in c)
+        self.assertIn(f"--from-literal=database-url=postgres://my_wishes:{password}@", secret)
 
     def test_the_second_factor_key_is_32_random_bytes_in_base64(self) -> None:
         keys = []
         for _ in range(2):
             run = Recorder()
             run.go()
-            secret = next(c for c in run.flat() if "generic wishlist-totp" in c)
+            secret = next(c for c in run.flat() if "generic my-wishes-totp" in c)
             keys.append(secret.split("--from-literal=totp-key=")[1])
         for key in keys:
             self.assertEqual(len(base64.b64decode(key, validate=True)), 32)
@@ -268,7 +268,7 @@ class SecretsTest(unittest.TestCase):
     def test_the_fixture_reads_the_password_from_the_secret(self) -> None:
         self.assertIn("name: postgres-credentials", FIXTURE)
         self.assertNotIn(
-            "value: wishlist\n", FIXTURE.split("POSTGRES_PASSWORD")[1].split("POSTGRES_DB")[0]
+            "value: my_wishes\n", FIXTURE.split("POSTGRES_PASSWORD")[1].split("POSTGRES_DB")[0]
         )
 
 

@@ -13,9 +13,9 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/auth"
-	"github.com/ostendorf-cloud/wishlist/internal/reqctx"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/auth"
+	"github.com/ostendorf-cloud/my-wishes/internal/reqctx"
 )
 
 const (

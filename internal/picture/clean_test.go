@@ -19,8 +19,8 @@ import (
 
 	"golang.org/x/image/webp"
 
-	"github.com/ostendorf-cloud/wishlist/internal/picture"
-	"github.com/ostendorf-cloud/wishlist/internal/picture/picturetest"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture/picturetest"
 )
 
 const secret = picturetest.Marker

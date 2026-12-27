@@ -4,7 +4,7 @@ import { PiniaColada } from '@pinia/colada'
 
 // Server data goes through Pinia Colada. Pinia holds client state only.
 export default defineNuxtPlugin({
-  name: 'wishlist-colada',
+  name: 'my-wishes-colada',
   dependsOn: ['pinia'],
   setup(nuxtApp) {
     nuxtApp.vueApp.use(PiniaColada, {

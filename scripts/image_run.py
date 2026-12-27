@@ -124,10 +124,13 @@ DOCS_PAGES = (
     # The root leads to a language, and a language to the first page. The prerendered page names
     # the target in its refresh and its link.
     ("/", 200, "en-US/"),
-    ("/en-US", 200, "/en-US/getting-started/what-is-wishlist"),
-    ("/de-DE", 200, "/de-DE/getting-started/what-is-wishlist"),
+    ("/en-US", 200, "/en-US/getting-started/what-is-my-wishes"),
+    ("/de-DE", 200, "/de-DE/getting-started/what-is-my-wishes"),
+    # The old address of the first page leads to the new one.
+    ("/en-US/getting-started/what-is-wishlist/", 200, "../what-is-my-wishes/"),  # name-ok: old link
+    ("/de-DE/getting-started/what-is-wishlist/", 200, "../what-is-my-wishes/"),  # name-ok: old link
     ("/en-US/guides/share-a-guest-link", 200, "guest link"),
-    ("/llms.txt", 200, "wishlist"),
+    ("/llms.txt", 200, "My Wishes"),
     ("/no-such-page", 404, ""),
 )
 DOCS_HEADERS = (
@@ -170,7 +173,7 @@ LANDING_PAGES = (
 # The settings of the running landing image that the check sets, besides the legal addresses.
 LANDING_SETTINGS = {
     **LEGAL_SETTINGS,
-    "repository_url": "https://git.example.test/org/wishlist",
+    "repository_url": "https://git.example.test/org/my-wishes",
 }
 
 
@@ -358,7 +361,7 @@ def check_image(
 
 def real_steps(compose: str) -> Steps:
     """The steps against a real container engine, on free ports."""
-    base = compose_command(compose, f"wishlist-image-run-{os.getpid()}")
+    base = compose_command(compose, f"my-wishes-image-run-{os.getpid()}")
     ports = free_ports()
     api_port, app_port, metrics_port = ports["API_PORT"], ports["APP_PORT"], ports["METRICS_PORT"]
     docs_port, landing_port = ports["DOCS_PORT"], ports["LANDING_PORT"]
@@ -412,7 +415,7 @@ def real_steps(compose: str) -> Steps:
     def docs_browser() -> bool:
         # Chromium loads the site, searches it and reports policy violations and other origins.
         command = [
-            "pnpm", "--filter", "@wishlist/docs", "exec",
+            "pnpm", "--filter", "@my-wishes/docs", "exec",
             "node", "scripts/image-csp.ts", f"http://localhost:{docs_port}",
         ]  # fmt: skip
         return subprocess.run(command, check=False, env=env).returncode == 0
@@ -453,7 +456,7 @@ def real_steps(compose: str) -> Steps:
         # Chromium loads both languages, switches the language and the theme, and reports policy
         # violations and requests to other origins.
         command = [
-            "pnpm", "--filter", "@wishlist/landing", "exec",
+            "pnpm", "--filter", "@my-wishes/landing", "exec",
             "node", "scripts/image-csp.ts", f"http://localhost:{landing_port}",
         ]  # fmt: skip
         landing_env = {**env, "APP_URL": f"http://localhost:{app_port}"}
@@ -477,7 +480,7 @@ def real_steps(compose: str) -> Steps:
     def browser() -> bool:
         # Chromium loads the login page and reports policy violations and console errors.
         command = [
-            "pnpm", "--filter", "@wishlist/app", "exec",
+            "pnpm", "--filter", "@my-wishes/app", "exec",
             "node", "e2e/image-csp.ts", f"http://localhost:{app_port}",
         ]  # fmt: skip
         return subprocess.run(command, check=False, env=env).returncode == 0

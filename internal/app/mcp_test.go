@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/config"
-	"github.com/ostendorf-cloud/wishlist/internal/picture/picturetest"
-	"github.com/ostendorf-cloud/wishlist/internal/preview"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/config"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture/picturetest"
+	"github.com/ostendorf-cloud/my-wishes/internal/preview"
 )
 
 // createToken makes a token over the REST API and returns it with its secret.
@@ -269,7 +269,7 @@ func TestMCPNeedsAValidToken(t *testing.T) {
 			t.Errorf("%s: %d %s %v, want 401 unauthenticated with WWW-Authenticate: Bearer", name, res.Status, res.Body, res.Header)
 		}
 	}
-	if got := e.counter("wishlist_mcp_auth_failures_total"); got != 4 {
+	if got := e.counter("my_wishes_mcp_auth_failures_total"); got != 4 {
 		t.Errorf("auth failures counter = %v, want 4", got)
 	}
 	// They have no owner to show them to.
@@ -362,7 +362,7 @@ func TestMCPReadTokenReadsAndIsRefusedWrites(t *testing.T) {
 		refusals[0].TokenName != "Reader" || refusals[0].TokenId == nil || *refusals[0].TokenId != tok.Id {
 		t.Fatalf("refusals = %+v, want one with the reason scope", refusals)
 	}
-	if got := e.counter("wishlist_mcp_refusals_total"); got != 1 {
+	if got := e.counter("my_wishes_mcp_refusals_total"); got != 1 {
 		t.Errorf("refusals counter = %v", got)
 	}
 	raw, _ := json.Marshal(refusals)
@@ -714,5 +714,30 @@ func TestMCPSetsAPictureFromALink(t *testing.T) {
 	raw, err := json.Marshal(refusals)
 	if err != nil || contains(raw, "shop.example", "secret") {
 		t.Errorf("the audit holds the address: %s, %v", raw, err)
+	}
+}
+
+func TestMCPNamesTheServer(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	owner := e.client()
+	owner.signup("ada@example.com")
+	tok := owner.createToken("Reader", "read")
+
+	var hello struct {
+		Result struct {
+			ServerInfo struct {
+				Name  string `json:"name"`
+				Title string `json:"title"`
+			} `json:"serverInfo"`
+		} `json:"result"`
+	}
+	e.rpc(tok.Token, "initialize", map[string]any{
+		"protocolVersion": "2025-06-18",
+		"capabilities":    map[string]any{},
+		"clientInfo":      map[string]any{"name": "test", "version": "0"},
+	}).decode(t, &hello)
+	if got := hello.Result.ServerInfo; got.Name != "my-wishes" || got.Title != "My Wishes" {
+		t.Errorf("server info = %+v, want the name my-wishes and the title My Wishes", got)
 	}
 }

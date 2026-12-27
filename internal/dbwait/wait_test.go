@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/ostendorf-cloud/wishlist/internal/dbwait"
+	"github.com/ostendorf-cloud/my-wishes/internal/dbwait"
 )
 
 var errRefused = errors.New("connection refused")

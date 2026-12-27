@@ -15,8 +15,8 @@ import (
 // The package serves raw bytes. It stays safe because it cannot reach the database: it may import
 // the standard library, the object store client and the WebP decoder only.
 var allowedModuleImports = map[string]bool{
-	"github.com/ostendorf-cloud/wishlist/internal/objectstore": true,
-	"golang.org/x/image/webp":                                  true,
+	"github.com/ostendorf-cloud/my-wishes/internal/objectstore": true,
+	"golang.org/x/image/webp":                                   true,
 }
 
 func TestThePackageImportsNothingThatReachesTheDatabase(t *testing.T) {

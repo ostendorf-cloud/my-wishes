@@ -5,9 +5,9 @@
 // logo are set in nuxt.config.ts, because their address carries the base path of the site.
 export default defineAppConfig({
   duxt: {
-    title: 'wishlist',
-    organization: { name: 'wishlist', url: 'https://my-wishes.de' },
-    logo: { alt: 'wishlist' },
+    title: 'My Wishes',
+    organization: { name: 'My Wishes', url: 'https://my-wishes.de' },
+    logo: { alt: 'My Wishes' },
     locales: ['en-US', 'de-DE'],
     sourceOptions: { defaultLocale: 'en-US' },
     sources: [

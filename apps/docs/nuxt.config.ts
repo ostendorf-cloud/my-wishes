@@ -7,7 +7,7 @@ import { legalUrls, siteUrl } from './site'
 // which the file server replaces when it starts. The favicon link uses it too.
 const basePath = (process.env.NUXT_APP_BASE_URL ?? '').replace(/\/+$/, '')
 
-// The documentation site of wishlist. It extends the duxt layer and reads its pages from the
+// The documentation site of My Wishes. It extends the duxt layer and reads its pages from the
 // docs folder at the root of the repository.
 export default defineNuxtConfig({
   appConfig: {
@@ -21,7 +21,7 @@ export default defineNuxtConfig({
   telemetry: false,
 
   // The color tokens of the product, loaded after the layer.
-  css: ['@wishlist/theme/tokens.css'],
+  css: ['@my-wishes/theme/tokens.css'],
 
   devServer: {
     host: '127.0.0.1',

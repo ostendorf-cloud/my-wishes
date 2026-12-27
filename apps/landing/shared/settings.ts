@@ -28,7 +28,7 @@ export interface Settings {
 const defaults: Settings = {
   siteUrl: 'https://my-wishes.de',
   appUrl: 'https://app.my-wishes.de',
-  repositoryUrl: 'https://github.com/ostendorf-cloud/wishlist',
+  repositoryUrl: 'https://github.com/ostendorf-cloud/my-wishes',
   imprintUrl: '',
   privacyUrl: '',
   basePath: '',
@@ -36,12 +36,12 @@ const defaults: Settings = {
 
 // The environment variable of each setting.
 export const variables: Record<keyof Settings, string> = {
-  siteUrl: 'WISHLIST_LANDING_URL',
-  appUrl: 'WISHLIST_APP_URL',
-  repositoryUrl: 'WISHLIST_REPOSITORY_URL',
-  imprintUrl: 'WISHLIST_IMPRINT_URL',
-  privacyUrl: 'WISHLIST_PRIVACY_URL',
-  basePath: 'WISHLIST_LANDING_BASE',
+  siteUrl: 'MY_WISHES_LANDING_URL',
+  appUrl: 'MY_WISHES_APP_URL',
+  repositoryUrl: 'MY_WISHES_REPOSITORY_URL',
+  imprintUrl: 'MY_WISHES_IMPRINT_URL',
+  privacyUrl: 'MY_WISHES_PRIVACY_URL',
+  basePath: 'MY_WISHES_LANDING_BASE',
 }
 
 // A setting that may be empty, and a setting that is a plain value and no address.

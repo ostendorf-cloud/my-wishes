@@ -2,7 +2,7 @@
 
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { ApiError } from '@wishlist/api-client'
+import { ApiError } from '@my-wishes/api-client'
 
 // Client state of the session. Filled from GET /me.
 export const useSessionStore = defineStore('session', () => {

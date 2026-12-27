@@ -18,7 +18,7 @@ import release  # noqa: E402
 DIGEST = "sha256:" + "a" * 64
 REVISION = "b" * 40
 NOW = datetime(2026, 12, 17, 12, 0, 0, tzinfo=UTC)
-REPO = "Owner/wishlist"
+REPO = "Owner/my-wishes"
 
 
 class Recorder:
@@ -92,8 +92,8 @@ class WorkflowGuardTest(unittest.TestCase):
 
     def test_the_identity_names_the_workflow_on_main(self) -> None:
         self.assertEqual(
-            release.signer_identity("ostendorf-cloud/wishlist"),
-            "https://github.com/ostendorf-cloud/wishlist/.github/workflows/release.yaml@refs/heads/main",
+            release.signer_identity("ostendorf-cloud/my-wishes"),
+            "https://github.com/ostendorf-cloud/my-wishes/.github/workflows/release.yaml@refs/heads/main",
         )
         with self.assertRaises(ValueError):
             release.signer_identity("no-slash")
@@ -102,14 +102,14 @@ class WorkflowGuardTest(unittest.TestCase):
 class RegistryTest(unittest.TestCase):
     def test_paths_are_lower_case(self) -> None:
         self.assertEqual(
-            release.registry_path("Ostendorf-Cloud", "wishlist-api"),
-            "ghcr.io/ostendorf-cloud/wishlist-api",
+            release.registry_path("Ostendorf-Cloud", "my-wishes-api"),
+            "ghcr.io/ostendorf-cloud/my-wishes-api",
         )
 
     def test_the_chart_has_a_lower_case_path_below_charts(self) -> None:
         self.assertEqual(
-            release.registry_path("Ostendorf-Cloud", "charts", "wishlist"),
-            "ghcr.io/ostendorf-cloud/charts/wishlist",
+            release.registry_path("Ostendorf-Cloud", "charts", "my-wishes"),
+            "ghcr.io/ostendorf-cloud/charts/my-wishes",
         )
 
     def test_an_empty_owner_is_refused(self) -> None:
@@ -131,8 +131,8 @@ class BuildCommandTest(unittest.TestCase):
         self.assertIn("--build-arg VERSION=1.0.0", joined)
         self.assertIn(f"--build-arg REVISION={REVISION}", joined)
         self.assertIn("--label org.opencontainers.image.created=now", joined)
-        self.assertIn("--tag ghcr.io/owner/wishlist-api:1.0.0", joined)
-        self.assertIn("--tag ghcr.io/owner/wishlist-api:latest", joined)
+        self.assertIn("--tag ghcr.io/owner/my-wishes-api:1.0.0", joined)
+        self.assertIn("--tag ghcr.io/owner/my-wishes-api:latest", joined)
         self.assertIn("--sbom generator=docker/buildkit-syft-scanner:1.9.0@sha256:", joined)
         self.assertIn("--push", command)
         self.assertEqual(command[-1], ".")
@@ -170,10 +170,10 @@ class DigestTest(unittest.TestCase):
 class LookupTest(unittest.TestCase):
     def test_only_not_found_counts_as_absent(self) -> None:
         for output in (
-            "ERROR: ghcr.io/ostendorf-cloud/wishlist-api:0.1.0: not found",
-            "ERROR: ghcr.io/o/wishlist-api:1.0.0-rc.1: not found",
+            "ERROR: ghcr.io/ostendorf-cloud/my-wishes-api:0.1.0: not found",
+            "ERROR: ghcr.io/o/my-wishes-api:1.0.0-rc.1: not found",
             'Error: failed to perform "FetchReference" on source: '
-            "ghcr.io/ostendorf-cloud/charts/wishlist:0.1.0: not found",
+            "ghcr.io/ostendorf-cloud/charts/my-wishes:0.1.0: not found",
             "gh: Package not found. (HTTP 404)",
             "MANIFEST_UNKNOWN: manifest unknown",
             "name unknown",
@@ -186,20 +186,20 @@ class LookupTest(unittest.TestCase):
             "connection refused",
             "x509: certificate",
             "503",
-            "ERROR: ghcr.io/o/wishlist-api:1.2.404: connection reset by peer",
+            "ERROR: ghcr.io/o/my-wishes-api:1.2.404: connection reset by peer",
             'exec: "docker-credential-x": executable file not found in $PATH',
             "sh: docker: not found",
-            f"ERROR: ghcr.io/o/wishlist-api@{DIGEST}: not found",
+            f"ERROR: ghcr.io/o/my-wishes-api@{DIGEST}: not found",
         ):
             with self.subTest(output=output), self.assertRaises(subprocess.CalledProcessError):
                 release.lookup(Recorder(fail={"x": output}), ["x"])
 
     def test_an_image_lookup_returns_none_only_when_not_found(self) -> None:
         run = Recorder(fail=ABSENT)
-        self.assertIsNone(release.published_digest(run, "o", "wishlist-api", "1.0.0"))
+        self.assertIsNone(release.published_digest(run, "o", "my-wishes-api", "1.0.0"))
         run = Recorder(fail={"docker buildx imagetools": "connection reset"})
         with self.assertRaises(subprocess.CalledProcessError):
-            release.published_digest(run, "o", "wishlist-api", "1.0.0")
+            release.published_digest(run, "o", "my-wishes-api", "1.0.0")
 
 
 class DeniedLookupTest(unittest.TestCase):
@@ -225,10 +225,10 @@ class DeniedLookupTest(unittest.TestCase):
 
     def test_the_package_is_asked_of_the_github_api(self) -> None:
         run = Recorder()
-        self.assertTrue(release.package_exists(run, "Owner", "wishlist-api"))
+        self.assertTrue(release.package_exists(run, "Owner", "my-wishes-api"))
         self.assertEqual(
             run.commands[0],
-            ["gh", "api", "orgs/owner/packages/container/wishlist-api", "--silent"],
+            ["gh", "api", "orgs/owner/packages/container/my-wishes-api", "--silent"],
         )
         self.assertFalse(
             release.package_exists(Recorder(fail={"gh api": "HTTP 404: Not Found"}), "o", "p")
@@ -273,7 +273,7 @@ class ReleaseImageTest(unittest.TestCase):
         lines = run.lines()
         build = next(c for c in run.commands if c[:3] == ["docker", "buildx", "build"])
         self.assertIn("--push", build)
-        self.assertEqual(lines[-1], f"cosign sign --yes ghcr.io/owner/wishlist-api@{DIGEST}")
+        self.assertEqual(lines[-1], f"cosign sign --yes ghcr.io/owner/my-wishes-api@{DIGEST}")
 
     def test_an_image_that_exists_is_signed_not_built_again(self) -> None:
         run = Recorder(
@@ -281,7 +281,7 @@ class ReleaseImageTest(unittest.TestCase):
         )
         release.release_image(run, "api", "v1.0.0", "Owner", REPO, REVISION, True, NOW)
         self.assertFalse(any(c[:3] == ["docker", "buildx", "build"] for c in run.commands))
-        self.assertEqual(run.lines()[-1], f"cosign sign --yes ghcr.io/owner/wishlist-api@{DIGEST}")
+        self.assertEqual(run.lines()[-1], f"cosign sign --yes ghcr.io/owner/my-wishes-api@{DIGEST}")
 
     def test_a_lookup_without_exactly_one_digest_builds_nothing(self) -> None:
         for output in (
@@ -317,7 +317,7 @@ class ReleaseImageTest(unittest.TestCase):
 
 
 class ChartVersionTest(unittest.TestCase):
-    CHART = 'apiVersion: v2\nname: wishlist\nversion: 1.0.0\nappVersion: "1.0.0"\n'
+    CHART = 'apiVersion: v2\nname: my-wishes\nversion: 1.0.0\nappVersion: "1.0.0"\n'
 
     def test_reads_both_versions(self) -> None:
         self.assertEqual(release.chart_versions(self.CHART), ("1.0.0", "1.0.0"))
@@ -423,7 +423,7 @@ class ReleaseChartTest(unittest.TestCase):
         lines = run.lines()
         push = next(line for line in lines if line.startswith("helm push"))
         self.assertTrue(push.endswith("oci://ghcr.io/owner/charts"))
-        self.assertEqual(lines[-1], f"cosign sign --yes ghcr.io/owner/charts/wishlist@{DIGEST}")
+        self.assertEqual(lines[-1], f"cosign sign --yes ghcr.io/owner/charts/my-wishes@{DIGEST}")
 
     def test_the_login_of_the_docker_action_is_used_and_no_token_is_handled(self) -> None:
         run = Recorder({"helm push": f"Digest: {DIGEST}\n"}, ABSENT)
@@ -447,7 +447,7 @@ class ReleaseChartTest(unittest.TestCase):
         self.run_chart(run, True)
         self.assertFalse(any(c[:2] == ["helm", "push"] for c in run.commands))
         self.assertEqual(
-            run.lines()[-1], f"cosign sign --yes ghcr.io/owner/charts/wishlist@{DIGEST}"
+            run.lines()[-1], f"cosign sign --yes ghcr.io/owner/charts/my-wishes@{DIGEST}"
         )
 
     def test_a_chart_that_is_signed_needs_nothing(self) -> None:
@@ -467,7 +467,7 @@ class ReleaseChartTest(unittest.TestCase):
         self.assertEqual(len([c for c in run.commands if c[:2] == ["helm", "push"]]), 2)
         self.assertEqual(self.sleeps, [release.CHART_PUSH_WAIT_SECONDS])
         self.assertEqual(
-            run.lines()[-1], f"cosign sign --yes ghcr.io/owner/charts/wishlist@{DIGEST}"
+            run.lines()[-1], f"cosign sign --yes ghcr.io/owner/charts/my-wishes@{DIGEST}"
         )
 
     def test_a_push_that_is_refused_every_time_fails_the_run(self) -> None:

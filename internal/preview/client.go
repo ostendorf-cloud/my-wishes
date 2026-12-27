@@ -33,7 +33,7 @@ const (
 	// and pictures of all owners take together.
 	maxConcurrent = 4
 
-	userAgent = "wishlist-preview"
+	userAgent = "my-wishes-preview"
 )
 
 var (

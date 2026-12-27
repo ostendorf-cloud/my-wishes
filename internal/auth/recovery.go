@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ostendorf-cloud/wishlist/internal/token"
+	"github.com/ostendorf-cloud/my-wishes/internal/token"
 )
 
 const (

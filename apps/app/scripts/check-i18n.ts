@@ -4,7 +4,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import * as contract from '@wishlist/api-client/enums'
+import * as contract from '@my-wishes/api-client/enums'
 import {
   checkFamilies,
   compareLocales,

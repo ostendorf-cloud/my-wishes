@@ -27,15 +27,15 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ostendorf-cloud/wishlist/internal/db"
+	"github.com/ostendorf-cloud/my-wishes/internal/db"
 )
 
 const (
 	startTimeout = 90 * time.Second
 	stopTimeout  = 60 * time.Second
 
-	projectPrefix  = "wishlist-test-"
-	templatePrefix = "wishlist_template_"
+	projectPrefix  = "my-wishes-test-"
+	templatePrefix = "my_wishes_template_"
 )
 
 // instance is a running PostgreSQL started through Compose.
@@ -55,7 +55,7 @@ type instance struct {
 // EnvURL names the environment variable that points the tests at a PostgreSQL that is already
 // running, for a machine without a container engine. The role needs the right to create databases.
 // Every test still gets a database of its own.
-const EnvURL = "WISHLIST_TEST_POSTGRES_URL"
+const EnvURL = "MY_WISHES_TEST_POSTGRES_URL"
 
 // shared is the PostgreSQL of Run. It is set before the tests start and read
 // by them, never changed while they run.
@@ -98,7 +98,7 @@ func New(t *testing.T) string {
 	if inst.admin != nil {
 		return inst.newDatabase(t, "")
 	}
-	return inst.url("wishlist")
+	return inst.url("my_wishes")
 }
 
 // NewMigrated returns the URL of a database with every migration applied. It
@@ -152,7 +152,7 @@ func start(ctx context.Context) (*instance, error) {
 		inst.stop(ctx)
 		return nil, err
 	}
-	if err := waitReady(ctx, inst.url("wishlist")); err != nil {
+	if err := waitReady(ctx, inst.url("my_wishes")); err != nil {
 		inst.stop(ctx)
 		return nil, err
 	}
@@ -193,7 +193,7 @@ func (i *instance) adminDB() string {
 	if i.admin != nil {
 		return "postgres"
 	}
-	return "wishlist"
+	return "my_wishes"
 }
 
 func (i *instance) url(database string) string {
@@ -202,7 +202,7 @@ func (i *instance) url(database string) string {
 		u.Path = "/" + database
 		return u.String()
 	}
-	return "postgres://wishlist:wishlist@127.0.0.1:" + strconv.Itoa(i.port) + "/" + database + "?sslmode=disable"
+	return "postgres://my_wishes:my_wishes@127.0.0.1:" + strconv.Itoa(i.port) + "/" + database + "?sslmode=disable"
 }
 
 // createTemplate migrates a database that later tests copy.

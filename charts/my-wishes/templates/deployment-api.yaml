@@ -1,0 +1,131 @@
+{{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{- $ctx := dict "root" . "component" "api" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "my-wishes.componentName" $ctx }}
+  labels:
+    {{- include "my-wishes.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "my-wishes.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.api.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "my-wishes.labels" $ctx | nindent 8 }}
+        {{- with .Values.api.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "my-wishes.serviceAccountName" (dict "root" . "component" "api" "values" .Values.api) }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ add 30 (int .Values.api.shutdownDrainDelay) }}
+      {{- with include "my-wishes.podSecurityContext" .Values.api }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: api
+          image: {{ include "my-wishes.image" (dict "root" . "image" .Values.api.image) | quote }}
+          imagePullPolicy: {{ .Values.api.image.pullPolicy }}
+          {{- with include "my-wishes.securityContext" .Values.api }}
+          securityContext:
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: metrics
+              containerPort: 9090
+              protocol: TCP
+          env:
+            - name: MY_WISHES_LISTEN_ADDR
+              value: ":8080"
+            - name: MY_WISHES_METRICS_ADDR
+              value: ":9090"
+            {{- include "my-wishes.databaseEnv" . | nindent 12 }}
+            {{- include "my-wishes.totpEnv" . | nindent 12 }}
+            {{- include "my-wishes.objectStoreEnv" . | nindent 12 }}
+            - name: MY_WISHES_ALLOWED_ORIGINS
+              value: {{ printf "https://%s" (include "my-wishes.host" .) | quote }}
+            - name: MY_WISHES_ALLOWED_HOSTS
+              value: {{ include "my-wishes.host" . | quote }}
+            - name: MY_WISHES_LOG_LEVEL
+              value: {{ .Values.api.logLevel | quote }}
+            - name: MY_WISHES_SIGNUP_ENABLED
+              value: {{ .Values.api.signupEnabled | quote }}
+            {{- with .Values.api.sessionTtl }}
+            - name: MY_WISHES_SESSION_TTL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.authAttempts }}
+            - name: MY_WISHES_AUTH_ATTEMPTS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.authWindow }}
+            - name: MY_WISHES_AUTH_WINDOW
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.guestWrites }}
+            - name: MY_WISHES_GUEST_WRITES
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.guestWindow }}
+            - name: MY_WISHES_GUEST_WINDOW
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.clientIpHeader }}
+            - name: MY_WISHES_CLIENT_IP_HEADER
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.databaseWait }}
+            - name: MY_WISHES_DATABASE_WAIT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- include "my-wishes.oidcEnv" . | nindent 12 }}
+            - name: MY_WISHES_SHUTDOWN_DRAIN_DELAY
+              value: {{ printf "%ds" (int .Values.api.shutdownDrainDelay) | quote }}
+            {{- with .Values.api.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: metrics
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- with .Values.api.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.api.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.api.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.api.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

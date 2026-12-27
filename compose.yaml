@@ -10,22 +10,22 @@
 # them for any other address.
 
 x-api-environment: &api-environment
-  WISHLIST_DATABASE_URL: postgres://wishlist:wishlist@postgres:5432/wishlist?sslmode=disable
-  WISHLIST_LISTEN_ADDR: ":8080"
-  WISHLIST_METRICS_ADDR: ":9090"
-  WISHLIST_ALLOWED_ORIGINS: http://localhost:${APP_PORT:-3000}
-  WISHLIST_ALLOWED_HOSTS: localhost,127.0.0.1
-  WISHLIST_LOG_LEVEL: info
-  WISHLIST_INSECURE_COOKIES: "true"
+  MY_WISHES_DATABASE_URL: postgres://my_wishes:my_wishes@postgres:5432/my_wishes?sslmode=disable
+  MY_WISHES_LISTEN_ADDR: ":8080"
+  MY_WISHES_METRICS_ADDR: ":9090"
+  MY_WISHES_ALLOWED_ORIGINS: http://localhost:${APP_PORT:-3000}
+  MY_WISHES_ALLOWED_HOSTS: localhost,127.0.0.1
+  MY_WISHES_LOG_LEVEL: info
+  MY_WISHES_INSECURE_COOKIES: "true"
   # Sign-up is closed by default. The quick start needs it to make an account.
-  WISHLIST_SIGNUP_ENABLED: "true"
+  MY_WISHES_SIGNUP_ENABLED: "true"
   # The key of the TOTP secrets: base64 of 32 bytes. A fixed development key, never use it in production.
-  WISHLIST_TOTP_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+  MY_WISHES_TOTP_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
   # The object store of the wish pictures. Local keys, the same as in build/seaweedfs/s3.json.
-  WISHLIST_OBJECT_STORE_ENDPOINT: http://seaweedfs:8333
-  WISHLIST_OBJECT_STORE_BUCKET: wishlist
-  WISHLIST_OBJECT_STORE_ACCESS_KEY: wishlist
-  WISHLIST_OBJECT_STORE_SECRET_KEY: wishlist-local-secret
+  MY_WISHES_OBJECT_STORE_ENDPOINT: http://seaweedfs:8333
+  MY_WISHES_OBJECT_STORE_BUCKET: my-wishes
+  MY_WISHES_OBJECT_STORE_ACCESS_KEY: my-wishes
+  MY_WISHES_OBJECT_STORE_SECRET_KEY: my-wishes-local-secret
 
 x-seaweedfs-image: &seaweedfs-image chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
 
@@ -40,15 +40,15 @@ services:
   postgres:
     image: postgres:18.7-alpine3.25@sha256:5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d
     environment:
-      POSTGRES_USER: wishlist
-      POSTGRES_PASSWORD: wishlist
-      POSTGRES_DB: wishlist
+      POSTGRES_USER: my_wishes
+      POSTGRES_PASSWORD: my_wishes
+      POSTGRES_DB: my_wishes
     ports:
       - "127.0.0.1:${POSTGRES_PORT-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U wishlist -d wishlist"]
+      test: ["CMD-SHELL", "pg_isready -U my_wishes -d my_wishes"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -77,11 +77,11 @@ services:
       - |
         shell() { echo "$$1" | weed shell -master=seaweedfs:9333 -filer=seaweedfs:8888; }
         for attempt in $$(seq 1 30); do
-          if shell "s3.bucket.list" 2>/dev/null | grep -q wishlist; then exit 0; fi
-          shell "s3.bucket.create -name wishlist" >/dev/null 2>&1 || true
+          if shell "s3.bucket.list" 2>/dev/null | grep -q my-wishes; then exit 0; fi
+          shell "s3.bucket.create -name my-wishes" >/dev/null 2>&1 || true
           sleep 2
         done
-        echo "the bucket wishlist was not created" >&2
+        echo "the bucket my-wishes was not created" >&2
         exit 1
     restart: "no"
     depends_on:
@@ -89,7 +89,7 @@ services:
         condition: service_healthy
 
   migrate:
-    image: wishlist-api:local
+    image: my-wishes-api:local
     build: *api-build
     command: ["migrate"]
     environment: *api-environment
@@ -101,7 +101,7 @@ services:
 
   api:
     profiles: [app]
-    image: wishlist-api:local
+    image: my-wishes-api:local
     build: *api-build
     environment: *api-environment
     read_only: true
@@ -123,7 +123,7 @@ services:
 
   app:
     profiles: [app]
-    image: wishlist-app:local
+    image: my-wishes-app:local
     build:
       context: .
       dockerfile: build/app/Containerfile
@@ -154,7 +154,7 @@ services:
 
   docs:
     profiles: [app]
-    image: wishlist-docs:local
+    image: my-wishes-docs:local
     build:
       context: .
       dockerfile: build/docs/Containerfile
@@ -179,7 +179,7 @@ services:
 
   landing:
     profiles: [app]
-    image: wishlist-landing:local
+    image: my-wishes-landing:local
     build:
       context: .
       dockerfile: build/landing/Containerfile
@@ -192,7 +192,7 @@ services:
       # published ports. Empty means no link.
       STATIC_SERVER_PUBLIC_URL: http://localhost:${LANDING_PORT:-3001}
       STATIC_SERVER_VAR_APP_URL: http://localhost:${APP_PORT:-3000}
-      STATIC_SERVER_VAR_REPOSITORY_URL: ${REPOSITORY_URL:-https://github.com/ostendorf-cloud/wishlist}
+      STATIC_SERVER_VAR_REPOSITORY_URL: ${REPOSITORY_URL:-https://github.com/ostendorf-cloud/my-wishes}
       # The links to the imprint and the privacy policy. Empty means no link.
       STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-}
       STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-}

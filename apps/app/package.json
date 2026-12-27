@@ -1,5 +1,5 @@
 {
-  "name": "@wishlist/app",
+  "name": "@my-wishes/app",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,8 +10,8 @@
     "@ostendorf-cloud/ui": "0.5.2",
     "@pinia/colada": "2.0.3",
     "@pinia/nuxt": "1.0.4",
-    "@wishlist/api-client": "workspace:*",
-    "@wishlist/theme": "workspace:*",
+    "@my-wishes/api-client": "workspace:*",
+    "@my-wishes/theme": "workspace:*",
     "nuxt": "4.7.1",
     "pinia": "4.1.1",
     "uqr": "0.1.2",

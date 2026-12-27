@@ -21,7 +21,7 @@ import (
 )
 
 // Prefix is the prefix of every environment variable of the server.
-const Prefix = "WISHLIST_"
+const Prefix = "MY_WISHES_"
 
 const (
 	// MaxDrainDelay is the longest drain delay the server accepts.

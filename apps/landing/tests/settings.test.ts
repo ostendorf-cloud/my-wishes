@@ -8,7 +8,7 @@ describe('readSettings', () => {
     expect(readSettings({})).toEqual({
       siteUrl: 'https://my-wishes.de',
       appUrl: 'https://app.my-wishes.de',
-      repositoryUrl: 'https://github.com/ostendorf-cloud/wishlist',
+      repositoryUrl: 'https://github.com/ostendorf-cloud/my-wishes',
       imprintUrl: '',
       privacyUrl: '',
       basePath: '',
@@ -19,7 +19,7 @@ describe('readSettings', () => {
     const settings = readSettings({
       [variables.siteUrl]: 'https://example.com/',
       [variables.appUrl]: 'https://app.example.com',
-      [variables.repositoryUrl]: 'https://git.example.com/org/wishlist///',
+      [variables.repositoryUrl]: 'https://git.example.com/org/my-wishes///',
       [variables.imprintUrl]: 'https://example.com/imprint',
       [variables.privacyUrl]: 'https://example.com/privacy',
       [variables.basePath]: '/site',
@@ -27,7 +27,7 @@ describe('readSettings', () => {
     expect(settings).toEqual({
       siteUrl: 'https://example.com',
       appUrl: 'https://app.example.com',
-      repositoryUrl: 'https://git.example.com/org/wishlist',
+      repositoryUrl: 'https://git.example.com/org/my-wishes',
       imprintUrl: 'https://example.com/imprint',
       privacyUrl: 'https://example.com/privacy',
       basePath: '/site',
@@ -36,12 +36,12 @@ describe('readSettings', () => {
 
   it('reads the variables the build and the image document', () => {
     expect(variables).toEqual({
-      siteUrl: 'WISHLIST_LANDING_URL',
-      appUrl: 'WISHLIST_APP_URL',
-      repositoryUrl: 'WISHLIST_REPOSITORY_URL',
-      imprintUrl: 'WISHLIST_IMPRINT_URL',
-      privacyUrl: 'WISHLIST_PRIVACY_URL',
-      basePath: 'WISHLIST_LANDING_BASE',
+      siteUrl: 'MY_WISHES_LANDING_URL',
+      appUrl: 'MY_WISHES_APP_URL',
+      repositoryUrl: 'MY_WISHES_REPOSITORY_URL',
+      imprintUrl: 'MY_WISHES_IMPRINT_URL',
+      privacyUrl: 'MY_WISHES_PRIVACY_URL',
+      basePath: 'MY_WISHES_LANDING_BASE',
     })
   })
 
@@ -58,7 +58,7 @@ describe('readSettings', () => {
   })
 
   it('refuses a value that is no http address and names the variable', () => {
-    expect(() => readSettings({ [variables.appUrl]: 'app.example.com' })).toThrow(/WISHLIST_APP_URL/)
+    expect(() => readSettings({ [variables.appUrl]: 'app.example.com' })).toThrow(/MY_WISHES_APP_URL/)
     expect(() => readSettings({ [variables.repositoryUrl]: 'ftp://example.com' })).toThrow(/http/)
   })
 })

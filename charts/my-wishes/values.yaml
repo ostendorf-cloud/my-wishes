@@ -1,0 +1,416 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# -- Replaces the chart name in resource names.
+nameOverride: ""
+# -- Replaces the whole resource name prefix.
+fullnameOverride: ""
+# -- Names of existing image pull Secrets, for example `[{name: registry-pull}]`.
+imagePullSecrets: []
+
+testImage:
+  # -- Repository of the image of `helm test`, a small image with `curl`. The test requests the app and the API through their Services.
+  repository: curlimages/curl
+  # -- Tag of the test image.
+  tag: "8.24.0"
+  # -- Digest of the test image. The default pins the tag. Renovate keeps all three values current.
+  digest: "sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
+
+# -- The one host name of the app and the API, for example `wishes.example.com`. The session cookies are `__Host-` cookies, so the browser must reach the app and the API on the same host over HTTPS. The API allows this host and the origin `https://` plus this host. Required.
+host: ""
+# -- Path of the API on the host. The API serves everything below `/api` itself, so the route does not rewrite it. Change it only with an image that serves another path.
+apiPath: "/api"
+
+legal:
+  # -- Address of the imprint, an absolute `https` or `http` address (`STATIC_SERVER_VAR_IMPRINT_URL`). Empty means no link. The landing page has this page itself at `/imprint`.
+  imprintUrl: ""
+  # -- Address of the privacy policy, an absolute `https` or `http` address (`STATIC_SERVER_VAR_PRIVACY_URL`). Empty means no link. The landing page has this page itself at `/privacy`.
+  privacyUrl: ""
+
+  # -- The privacy page of the landing page says that the site runs on your own hardware. Set it to `true` for own hardware in Germany. With `privacyHetznerHosting` on too, that one wins.
+  privacySelfHosting: false
+  # -- The privacy page says that the site runs on a server that you rent. Set it to `true` for a server rented in the European Union.
+  privacyHetznerHosting: false
+  # -- The privacy page names Cloudflare. Set it to `true` when the host name goes through the proxy of Cloudflare and Cloudflare connects to the server with TLS. Leave it `false` when Cloudflare only answers DNS queries.
+  privacyCloudflare: false
+  # -- The privacy page says where mail to you is processed. Set it to `true` when you run your mail server on a server rented from Hetzner.
+  privacyHetznerMail: false
+
+  # The operator of the site: the person the imprint names and the controller of the privacy policy of
+  # the landing page. The values are never in the repository. The deployment sets them. The legal pages
+  # show their text only when name, street, postal code, city and email are set. Each value is plain
+  # ASCII text of at most 200 characters: letters, digits, space and `- _ . , : @ / + ( ) ! ? # ~ *`,
+  # so write `ae`, `oe`, `ue` and `ss` for umlauts and `und` for `&`. This is a rule of static-server,
+  # which writes them into the pages.
+  operator:
+    # -- Name of the operator.
+    name: ""
+    # -- Street and number.
+    street: ""
+    # -- Postal code.
+    postalCode: ""
+    # -- City.
+    city: ""
+    # -- Email address. The imprint links it.
+    email: ""
+    # -- Country. Optional: an empty value removes the line. The German text shows no country.
+    country: ""
+    # -- Phone number. Optional: an empty value removes the line.
+    phone: ""
+    # -- Representative. Optional: an empty value removes the line.
+    representative: ""
+    # -- Register entry. Optional: an empty value removes the section.
+    register: ""
+    # -- VAT identification number. Optional: an empty value removes the section.
+    vatId: ""
+    # -- Person responsible for the content in the sense of Section 18(2) MStV, when it is not the operator. Optional: an empty value removes the line.
+    contentResponsible: ""
+    # -- Contact for questions about data protection, shown in the privacy policy. Optional: an empty value removes the line.
+    dataProtection: ""
+
+oidc:
+  # -- URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`MY_WISHES_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider. A first sign-in creates an account, also while `api.signupEnabled` is `false`. The chart refuses a partial setting. Register the redirect URL `https://<host><apiPath>/auth/oidc/callback` at the provider, which `helm install` prints. An owner is linked or created only when the provider says the email address is verified. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`.
+  issuer: ""
+  # -- Client ID the provider gave to the API (`MY_WISHES_OIDC_CLIENT_ID`).
+  clientId: ""
+  # -- Name on the sign-in button (`MY_WISHES_OIDC_NAME`). Empty uses the host of the issuer.
+  name: ""
+  # -- Name of an existing Secret that holds the client secret (`MY_WISHES_OIDC_CLIENT_SECRET`). The chart does not create it.
+  existingSecret: ""
+  # -- Key in that Secret.
+  secretKey: "client-secret"
+  # -- Group, or other value, that the claim `requiredClaim` of the ID token must hold for every sign-in through the provider (`MY_WISHES_OIDC_REQUIRED_VALUE`). The comparison is exact, with upper and lower case. Empty means no limit. Needs the provider.
+  requiredValue: ""
+  # -- Name of the claim of the ID token that holds `requiredValue` (`MY_WISHES_OIDC_REQUIRED_CLAIM`). Empty means `groups`. Set it only with `requiredValue`.
+  requiredClaim: ""
+
+database:
+  # -- Name of an existing Secret that holds the PostgreSQL connection string (`MY_WISHES_DATABASE_URL`). Required. The chart does not create it.
+  existingSecret: ""
+  # -- Key in that Secret.
+  secretKey: "database-url"
+
+totp:
+  # -- Name of an existing Secret that holds the key of the second factor secrets (`MY_WISHES_TOTP_KEY`): the base64 of 32 random bytes, for example from `openssl rand -base64 32`. Required. The chart does not create it. The API reads it only. Losing or changing the key makes every enabled second factor unusable.
+  existingSecret: ""
+  # -- Key in that Secret.
+  secretKey: "totp-key"
+
+objectStore:
+  # -- Address of the S3 compatible object store of the wish pictures (`MY_WISHES_OBJECT_STORE_ENDPOINT`), an `http` or `https` URL such as `http://seaweedfs:8333`. Empty turns pictures off: every picture request answers 503. The chart does not install a store.
+  endpoint: ""
+  # -- Region of the store (`MY_WISHES_OBJECT_STORE_REGION`). Empty uses the server default `us-east-1`.
+  region: ""
+  # -- Bucket of the pictures (`MY_WISHES_OBJECT_STORE_BUCKET`). Required with an endpoint. It must exist.
+  bucket: ""
+  # -- Name of an existing Secret that holds the access key and the secret key of the store (`MY_WISHES_OBJECT_STORE_ACCESS_KEY`, `MY_WISHES_OBJECT_STORE_SECRET_KEY`). Required with an endpoint. The chart does not create it.
+  existingSecret: ""
+  # -- Key of the access key in that Secret.
+  accessKeyKey: "access-key"
+  # -- Key of the secret key in that Secret.
+  secretKeyKey: "secret-key"
+
+api:
+  image:
+    # -- Repository of the API image.
+    repository: "ghcr.io/ostendorf-cloud/my-wishes-api"
+    # -- Tag of the API image. Empty means the `appVersion` of the chart.
+    tag: ""
+    # -- Digest of the API image, for example `sha256:...`. It replaces the tag.
+    digest: ""
+    # -- Pull policy of the API image.
+    pullPolicy: "IfNotPresent"
+  # -- Number of API pods. The server keeps its state in PostgreSQL, but the rate limits of the sign-in and of the guest writes count per pod.
+  replicaCount: 1
+  # -- Log level: `debug`, `info`, `warn` or `error` (`MY_WISHES_LOG_LEVEL`).
+  logLevel: "info"
+  # -- Let anyone who reaches the app create an account with an email address and a password (`MY_WISHES_SIGNUP_ENABLED`). With `false` the app shows no sign-up and the API refuses it.
+  signupEnabled: false
+  # -- Lifetime of a session (`MY_WISHES_SESSION_TTL`), for example `720h`. Empty uses the default of the server.
+  sessionTtl: ""
+  # -- Signups and logins one client may try in `authWindow` (`MY_WISHES_AUTH_ATTEMPTS`). Empty uses the default of the server.
+  authAttempts: ""
+  # -- Window of `authAttempts` (`MY_WISHES_AUTH_WINDOW`), for example `15m`. Empty uses the default of the server.
+  authWindow: ""
+  # -- Writes one guest address may make on one list in `guestWindow` (`MY_WISHES_GUEST_WRITES`). Behind a proxy without `clientIpHeader`, all guests share the address of the proxy and so one budget per list. Empty uses the default of the server.
+  guestWrites: ""
+  # -- Window of `guestWrites` (`MY_WISHES_GUEST_WINDOW`), for example `10m`. Empty uses the default of the server.
+  guestWindow: ""
+  # -- Header a trusted proxy sets to the client address, for example `CF-Connecting-IP` (`MY_WISHES_CLIENT_IP_HEADER`). The rate limits of the sign-in and of the guest writes key on the client address, so set it when a proxy sits in front. Empty uses the address of the connection.
+  clientIpHeader: ""
+  # -- How long a start waits for the database (`MY_WISHES_DATABASE_WAIT`), for example `60s`. Empty uses the default of the server.
+  databaseWait: ""
+  # -- Seconds the server waits between failing `/readyz` and closing the listener (`MY_WISHES_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop.
+  shutdownDrainDelay: 5
+
+  # -- Create a ServiceAccount for the API.
+  serviceAccount:
+    # -- Create the ServiceAccount.
+    create: true
+    # -- Name of the ServiceAccount. Empty means the name of the component.
+    name: ""
+    # -- Annotations of the ServiceAccount.
+    annotations: {}
+  # -- Resources of the API container. Empty by default. Example: `{requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 512Mi}}`, because turning a large photo needs the memory. A `GOMEMLIMIT` of `450MiB` in `extraEnv` makes Go free memory before this limit is reached.
+  resources: {}
+  # -- More environment variables of the API container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+  # -- Annotations of the API pods.
+  podAnnotations: {}
+  # -- Labels of the API pods.
+  podLabels: {}
+  # -- Harden the API pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The migration Job and the test pod follow it.
+  hardeningEnabled: true
+  # -- Security context of the API pod. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Security context of the API container. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+  # -- Node selector of the API pods.
+  nodeSelector: {}
+  # -- Tolerations of the API pods.
+  tolerations: []
+  # -- Affinity of the API pods.
+  affinity: {}
+  # -- PodDisruptionBudget of the API.
+  pdb:
+    # -- Create a PodDisruptionBudget.
+    enabled: false
+    # -- Pods that may be unavailable during a voluntary disruption.
+    maxUnavailable: 1
+
+app:
+  # -- Address of the documentation that the footer of the app links, an absolute `https` or `http` address (`STATIC_SERVER_VAR_DOCS_URL`). The app appends the language of the page. Empty means the docs of this chart when `docs.enabled` is on and `docs.host` is set, else no link.
+  docsUrl: ""
+  image:
+    # -- Repository of the app image.
+    repository: "ghcr.io/ostendorf-cloud/my-wishes-app"
+    # -- Tag of the app image. Empty means the `appVersion` of the chart.
+    tag: ""
+    # -- Digest of the app image, for example `sha256:...`. It replaces the tag.
+    digest: ""
+    # -- Pull policy of the app image.
+    pullPolicy: "IfNotPresent"
+  # -- Number of app pods. The app is stateless.
+  replicaCount: 1
+  # -- Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+  # -- Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`).
+  logLevel: "info"
+
+  # -- Create a ServiceAccount for the app.
+  serviceAccount:
+    # -- Create the ServiceAccount.
+    create: true
+    # -- Name of the ServiceAccount. Empty means the name of the component.
+    name: ""
+    # -- Annotations of the ServiceAccount.
+    annotations: {}
+  # -- Resources of the app container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`.
+  resources: {}
+  # -- More environment variables of the app container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+  # -- Annotations of the app pods.
+  podAnnotations: {}
+  # -- Labels of the app pods.
+  podLabels: {}
+  # -- Harden the app pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it.
+  hardeningEnabled: true
+  # -- Security context of the app pod. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Security context of the app container. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+  # -- Node selector of the app pods.
+  nodeSelector: {}
+  # -- Tolerations of the app pods.
+  tolerations: []
+  # -- Affinity of the app pods.
+  affinity: {}
+  # -- PodDisruptionBudget of the app.
+  pdb:
+    # -- Create a PodDisruptionBudget.
+    enabled: false
+    # -- Pods that may be unavailable during a voluntary disruption.
+    maxUnavailable: 1
+
+docs:
+  # -- Deploy the documentation site. It is the docs image, built on static-server. Off by default.
+  enabled: false
+  # -- Host of the docs Ingress and HTTPRoute, for example `docs.example.com`. The docs live on a host of their own, not on `host`. Empty creates no Ingress and no HTTPRoute, and the docs pod gets no public address.
+  host: ""
+  # -- Path prefix of the docs on their host, for example `/docs`. Empty means the root. The site serves itself below this path, so no route rewrites it.
+  path: ""
+  # -- Public origin of the API as the browser reaches it (`STATIC_SERVER_VAR_API_URL`), for example `https://wishes.example.com`. The "try it" page of the API reference calls it, so the content security policy of the docs allows it. Empty means no API origin in the policy. The API allows only the origin of the app in its CORS rules, so a call from the docs host fails in the browser even when this is set.
+  apiUrl: ""
+  image:
+    # -- Repository of the docs image.
+    repository: "ghcr.io/ostendorf-cloud/my-wishes-docs"
+    # -- Tag of the docs image. Empty means the `appVersion` of the chart.
+    tag: ""
+    # -- Digest of the docs image, for example `sha256:...`. It replaces the tag.
+    digest: ""
+    # -- Pull policy of the docs image.
+    pullPolicy: "IfNotPresent"
+  # -- Number of docs pods. The site is stateless.
+  replicaCount: 1
+  # -- Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+  # -- Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`).
+  logLevel: "info"
+
+  ingress:
+    # -- Annotations of the docs Ingress.
+    annotations: {}
+    # -- TLS blocks of the docs Ingress, for example `[{secretName: docs-tls, hosts: [docs.example.com]}]`. Empty adds none.
+    tls: []
+
+  # -- Create a ServiceAccount for the docs.
+  serviceAccount:
+    # -- Create the ServiceAccount.
+    create: true
+    # -- Name of the ServiceAccount. Empty means the name of the component.
+    name: ""
+    # -- Annotations of the ServiceAccount.
+    annotations: {}
+  # -- Resources of the docs container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`.
+  resources: {}
+  # -- More environment variables of the docs container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+  # -- Annotations of the docs pods.
+  podAnnotations: {}
+  # -- Labels of the docs pods.
+  podLabels: {}
+  # -- Harden the docs pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The test pod follows it.
+  hardeningEnabled: true
+  # -- Security context of the docs pod. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Security context of the docs container. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+  # -- Node selector of the docs pods.
+  nodeSelector: {}
+  # -- Tolerations of the docs pods.
+  tolerations: []
+  # -- Affinity of the docs pods.
+  affinity: {}
+  # -- PodDisruptionBudget of the docs.
+  pdb:
+    # -- Create a PodDisruptionBudget.
+    enabled: false
+    # -- Pods that may be unavailable during a voluntary disruption.
+    maxUnavailable: 1
+
+landing:
+  # -- Run the landing page of the product, a static site on its own host. It needs `host` of its own, `landing.host`.
+  enabled: false
+  # -- The own host name of the landing page, for example `my-wishes.de` (`STATIC_SERVER_PUBLIC_URL` is `https://` plus this host). The landing page is never served on `host`, the `__Host-` cookies of the app belong to that host. Required when the landing page is enabled, and it must differ from `host`.
+  host: ""
+  # -- Address the buttons of the landing page open, for example `https://app.my-wishes.de` (`STATIC_SERVER_VAR_APP_URL`). Empty means `https://` plus `host` when `host` is set, else the default of the image.
+  appUrl: ""
+  # -- Address of the source repository (`STATIC_SERVER_VAR_REPOSITORY_URL`). Empty keeps the default of the image.
+  repositoryUrl: ""
+  image:
+    # -- Repository of the landing image.
+    repository: "ghcr.io/ostendorf-cloud/my-wishes-landing"
+    # -- Tag of the landing image. Empty means the `appVersion` of the chart.
+    tag: ""
+    # -- Digest of the landing image, for example `sha256:...`. It replaces the tag.
+    digest: ""
+    # -- Pull policy of the landing image.
+    pullPolicy: "IfNotPresent"
+  # -- Number of landing pods. The landing page is stateless.
+  replicaCount: 1
+  # -- Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+  # -- Log level: `debug`, `info`, `warn` or `error` (`STATIC_SERVER_LOG_LEVEL`).
+  logLevel: "info"
+
+  # -- Create a ServiceAccount for the landing page.
+  serviceAccount:
+    # -- Create the ServiceAccount.
+    create: true
+    # -- Name of the ServiceAccount. Empty means the name of the component.
+    name: ""
+    # -- Annotations of the ServiceAccount.
+    annotations: {}
+  # -- Resources of the landing container. Empty by default. Example: `{requests: {cpu: 20m, memory: 32Mi}, limits: {memory: 64Mi}}`.
+  resources: {}
+  # -- More environment variables of the landing container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+  # -- Annotations of the landing pods.
+  podAnnotations: {}
+  # -- Labels of the landing pods.
+  podLabels: {}
+  # -- Harden the landing pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`.
+  hardeningEnabled: true
+  # -- Security context of the landing pod. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Security context of the landing container. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+  # -- Node selector of the landing pods.
+  nodeSelector: {}
+  # -- Tolerations of the landing pods.
+  tolerations: []
+  # -- Affinity of the landing pods.
+  affinity: {}
+  # -- PodDisruptionBudget of the landing page.
+  pdb:
+    # -- Create a PodDisruptionBudget.
+    enabled: false
+    # -- Pods that may be unavailable during a voluntary disruption.
+    maxUnavailable: 1
+
+migrate:
+  # -- Resources of the migration container. Empty by default. Example: `{requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 128Mi}}`.
+  resources: {}
+  # -- Times the migration Job retries before it fails.
+  backoffLimit: 2
+  # -- Seconds the migration Job may run. Keep it below the timeout of `helm install --wait`, which is 5 minutes by default.
+  activeDeadlineSeconds: 240
+# The migration Job uses the image, the Secret, the hardening and the scheduling of `api`.
+
+service:
+  # -- Service type of the two Services that carry the HTTP ports. The metrics ports have Services of their own, always of type ClusterIP.
+  type: "ClusterIP"
+
+ingress:
+  # -- Create an Ingress for the host: `apiPath` goes to the API, `/` to the app. It also creates the Ingress of `docs.host` when the docs are on. With the landing page enabled, a second rule sends `/` on `landing.host` to the landing page.
+  enabled: false
+  # -- Ingress class, for example `nginx` or `traefik`. Empty uses the default class.
+  className: ""
+  # -- Annotations of the Ingress.
+  annotations: {}
+  # -- TLS blocks of the Ingress, for example `[{secretName: my-wishes-tls, hosts: [wishes.example.com]}]`. Empty adds none.
+  tls: []
+
+httpRoute:
+  # -- Create a Gateway API HTTPRoute for the host: `apiPath` goes to the API, `/` to the app. It also creates the HTTPRoute of `docs.host` when the docs are on. With the landing page enabled, a second HTTPRoute sends `/` on `landing.host` to the landing page. The chart does not create the Gateway.
+  enabled: false
+  # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+  parentRefs: []
+  # -- Annotations of the HTTPRoute.
+  annotations: {}
+
+# -- Create a NetworkPolicy for the API, the app, the docs, the landing page and the migration. The policies of the app, the docs and the landing page limit ingress. The policies of the API and the migration limit ingress and egress.
+networkPolicyEnabled: true
+# -- Peers that may reach the HTTP ports, in the form of `NetworkPolicy` `from` entries, for example the namespace of the ingress controller. Empty allows every source.
+networkPolicyHttpFrom: []
+# -- Peers that may reach the metrics ports, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the ports, so no source may reach them.
+networkPolicyMetricsFrom: []
+# -- Peers the API and the migration may reach on port 5432, in the form of `NetworkPolicy` `to` entries, for example the namespace of PostgreSQL or an `ipBlock` for a database outside the cluster. The default is every pod of the cluster. DNS is always allowed.
+networkPolicyDatabaseTo:
+  - namespaceSelector: {}
+# -- Peers the API may reach on the port of `objectStore.endpoint`, in the form of `NetworkPolicy` `to` entries, for example the namespace of the store or an `ipBlock` for a store outside the cluster. The default is every pod of the cluster. Used only when the endpoint is set.
+networkPolicyObjectStoreTo:
+  - namespaceSelector: {}
+# -- Peers the API may reach on ports 80 and 443 to read a shop page for the preview of a wish and to download a picture link, in the form of `NetworkPolicy` `to` entries. The default is every address. The API refuses internal addresses itself. Narrow the list, or set it empty to turn the fetch off: every preview then answers `preview_failed` and every picture link `picture_link_failed`.
+networkPolicyPreviewTo:
+  - ipBlock: { cidr: 0.0.0.0/0 }
+  - ipBlock: { cidr: "::/0" }
+
+# -- Peers the API may reach on port 443 for the provider of `oidc`, in the form of `NetworkPolicy` `to` entries, for example an `ipBlock`. Used only with `oidc` set. The default is every destination, because the address of a provider is rarely stable.
+networkPolicyOidcTo: []
+
+# -- Create a ServiceMonitor for the API, the app, the docs and the landing page. It needs the CRD of the Prometheus Operator.
+serviceMonitorEnabled: false
+# -- Scrape interval.
+serviceMonitorInterval: "30s"
+# -- Extra labels of the ServiceMonitors, for example the release label the operator selects on.
+serviceMonitorLabels: {}
