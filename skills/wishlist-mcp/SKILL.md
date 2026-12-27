@@ -18,7 +18,8 @@ license: Apache-2.0
 ## Tools
 
 - Read scope: `list_lists`, `get_list` (the list with its wishes).
-- Write scope adds `create_list`, `update_list`, `create_wish`, `update_wish`, `delete_wish`.
+- Write scope adds `create_list`, `update_list`, `create_wish`, `update_wish`, `set_wish_picture`, `delete_wish`.
+- The `picture_url` of `set_wish_picture` leads straight to a picture file, not to a page.
 - A token with the scope read sees only the read tools. A write tool called with it is refused and the owner sees the refusal.
 - A date is `YYYY-MM-DD`. A price is in cents. A priority is 0, 1 or 2.
 - `update_*` changes only the fields you send.
