@@ -243,6 +243,9 @@ class LandingProblemsTest(unittest.TestCase):
             for path in (f"/{page}/", f"/en-US/{page}/", f"/de-DE/{page}/"):
                 self.assertIn(path, paths)
 
+    def test_copies_are_checked_in_both_languages(self) -> None:
+        self.assertEqual(set(image_run.PRIVACY_PAGES), {"/de-DE/privacy/", "/en-US/privacy/"})
+
     def test_the_operator_of_the_check_is_complete_and_invented(self) -> None:
         compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
         for name in image_run.OPERATOR_SETTINGS:

@@ -111,6 +111,8 @@ The text of the two pages describes the sites of their author. When you run My W
 
 With the values of `legal.operator` the two pages show their text. It needs `name`, `street`, `postalCode`, `city` and `email`. The switches `legal.privacySelfHosting`, `legal.privacyHetznerHosting`, `legal.privacyCloudflare` and `legal.privacyHetznerMail` choose what the privacy page says about the server, the proxy and the mail. These values reach the landing page only.
 
+The privacy page shows how long Hetzner keeps database backups (`legal.privacyHetznerDatabaseBackupDays`) and copies of wish pictures that expire (`legal.privacyHetznerFileBackupDays`), and how long it locks copies of pictures (`legal.privacyHetznerFileLockDays`). Set each value in whole days or leave it at `0` to omit that text.
+
 ## Network policies
 
 With `networkPolicyEnabled` (default `true`) the API, the app and the docs accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link and to download a picture link. The API refuses internal addresses itself. Set the list empty to turn both off.
@@ -273,6 +275,9 @@ Kubernetes: `>=1.30.0-0`
 | legal.operator.street | string | `""` | Street and number. |
 | legal.operator.vatId | string | `""` | VAT identification number. Optional: an empty value removes the section. |
 | legal.privacyCloudflare | bool | `false` | The privacy page names Cloudflare. Set it to `true` when the host name goes through the proxy of Cloudflare and Cloudflare connects to the server with TLS. Leave it `false` when Cloudflare only answers DNS queries. |
+| legal.privacyHetznerDatabaseBackupDays | int | `0` | Maximum days a deleted record stays in database backups at Hetzner Online GmbH in Germany. Add the interval between backups to the retention period. 0 shows no text. |
+| legal.privacyHetznerFileBackupDays | int | `0` | Maximum days a deleted or replaced wish picture stays in copies that expire automatically at Hetzner Online GmbH in Germany. Add the interval between backups to the retention period. 0 shows no text. |
+| legal.privacyHetznerFileLockDays | int | `0` | Days each copy of a wish picture at Hetzner Online GmbH in Germany is locked, counted from the time of copying. Use this when copies stay until someone deletes them. 0 shows no text. |
 | legal.privacyHetznerHosting | bool | `false` | The privacy page says that the site runs on a server that you rent. Set it to `true` for a server rented in the European Union. |
 | legal.privacyHetznerMail | bool | `false` | The privacy page says where mail to you is processed. Set it to `true` when you run your mail server on a server rented from Hetzner. |
 | legal.privacySelfHosting | bool | `false` | The privacy page of the landing page says that the site runs on your own hardware. Set it to `true` for own hardware in Germany. With `privacyHetznerHosting` on too, that one wins. |

@@ -274,14 +274,20 @@ empty gives no variable, and every site then shows no link.
 {{- end }}
 
 {{/*
-The switches of the privacy page and the operator of the legal pages, for static-server of the landing page only. A switch gives a
-variable only when it is on, because the image takes every text as on, also "false". An empty operator value gives no variable.
+The switches and days of the privacy page and the operator of the legal pages, for static-server of the landing page only. A switch gives a
+variable only when it is on, because the image takes every text as on, also "false". Zero days or an empty operator value gives no variable.
 */}}
 {{- define "my-wishes.landingLegalEnv" -}}
 {{- range $key := list "privacySelfHosting" "privacyHetznerHosting" "privacyCloudflare" "privacyHetznerMail" }}
 {{- if index $.Values.legal $key }}
 - name: STATIC_SERVER_VAR_{{ $key | snakecase | upper }}
   value: "true"
+{{- end }}
+{{- end }}
+{{- range $key := list "privacyHetznerDatabaseBackupDays" "privacyHetznerFileBackupDays" "privacyHetznerFileLockDays" }}
+{{- with index $.Values.legal $key }}
+- name: STATIC_SERVER_VAR_{{ $key | snakecase | upper }}
+  value: {{ . | int | quote }}
 {{- end }}
 {{- end }}
 {{- range $key, $value := .Values.legal.operator }}

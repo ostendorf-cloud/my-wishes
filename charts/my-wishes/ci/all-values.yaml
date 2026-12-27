@@ -9,6 +9,9 @@ legal:
   privacyUrl: "https://legal.example.com/privacy"
   privacySelfHosting: true
   privacyCloudflare: true
+  privacyHetznerDatabaseBackupDays: 15
+  privacyHetznerFileBackupDays: 37
+  privacyHetznerFileLockDays: 45
   operator:
     name: "Erika Mustermann"
     street: "Musterweg 1"
