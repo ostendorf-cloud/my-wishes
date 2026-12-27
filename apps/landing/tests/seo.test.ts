@@ -72,7 +72,7 @@ describe('structured data', () => {
     })
     expect(software).toMatchObject({
       '@type': 'SoftwareApplication',
-      name: 'my-wishes',
+      name: 'My Wishes',
       description: 'Beschreibung',
       url: 'https://my-wishes.de/de-DE/',
       image: image.url,
@@ -100,7 +100,7 @@ describe('structured data', () => {
   })
 
   it('follows the base path of the site', () => {
-    const below = readSettings({ WISHLIST_LANDING_URL: 'https://example.com/site' })
+    const below = readSettings({ MY_WISHES_LANDING_URL: 'https://example.com/site' })
     expect(structuredData({ ...input, settings: below })).toContain('"url":"https://example.com/site/de-DE/"')
   })
 
@@ -133,7 +133,7 @@ describe('robotsTxt and sitemapXml', () => {
   })
 
   it('follows another address of the site', () => {
-    const other = readSettings({ WISHLIST_LANDING_URL: 'https://example.com' })
+    const other = readSettings({ MY_WISHES_LANDING_URL: 'https://example.com' })
     expect(sitemapXml(other)).toContain('<loc>https://example.com/en-US/</loc>')
   })
 })

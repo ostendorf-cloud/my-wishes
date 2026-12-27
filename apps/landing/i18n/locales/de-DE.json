@@ -1,16 +1,16 @@
 {
   "app": {
-    "name": "my-wishes"
+    "name": "My Wishes"
   },
   "a11y": {
     "skip": "Zum Inhalt springen"
   },
   "meta": {
-    "title": "my-wishes: Wunschlisten, bei denen Geschenke eine Überraschung bleiben",
+    "title": "My Wishes: Wunschlisten, bei denen Geschenke eine Überraschung bleiben",
     "description": "Lege eine Wunschliste an und schicke deinen Gästen den Link. Sie übernehmen Wünsche oder geben Geld dazu, und du siehst nichts davon. So bleibt die Überraschung."
   },
   "nav": {
-    "home": "my-wishes, Startseite",
+    "home": "My Wishes, Startseite",
     "label": "Hauptnavigation",
     "app": "Zur App"
   },
@@ -38,7 +38,7 @@
     "steps": {
       "list": {
         "title": "Liste anlegen",
-        "text": "Gib jedem Wunsch einen Titel und, wenn du magst, Link, Shop, Preis, Anzahl und Wichtigkeit. Fügst du den Link zu einem Produkt ein, trägt my-wishes ein, was es auf der Seite findet."
+        "text": "Gib jedem Wunsch einen Titel und, wenn du magst, Link, Shop, Preis, Anzahl und Wichtigkeit. Fügst du den Link zu einem Produkt ein, trägt My Wishes ein, was es auf der Seite findet."
       },
       "share": {
         "title": "Link teilen",
@@ -52,7 +52,7 @@
   },
   "features": {
     "eyebrow": "Funktionen",
-    "title": "Was my-wishes kann",
+    "title": "Was My Wishes kann",
     "intro": "Alles, was du hier liest, funktioniert heute schon.",
     "wishes": {
       "title": "Wünsche genau beschreiben",
@@ -60,7 +60,7 @@
     },
     "link": {
       "title": "Wunsch per Shop-Link ausfüllen",
-      "text": "Wenn du die Adresse einer Produktseite einfügst, liest my-wishes Titel, Shop, Preis und Bild aus. Vor dem Speichern kannst du alles noch ändern."
+      "text": "Wenn du die Adresse einer Produktseite einfügst, liest My Wishes Titel, Shop, Preis und Bild aus. Vor dem Speichern kannst du alles noch ändern."
     },
     "take": {
       "title": "Allein schenken oder zusammenlegen",
@@ -99,11 +99,11 @@
   },
   "imprint": {
     "title": "Impressum",
-    "description": "Wer my-wishes betreibt und wie du Kontakt aufnimmst."
+    "description": "Wer My Wishes betreibt und wie du Kontakt aufnimmst."
   },
   "privacy": {
     "title": "Datenschutzerklärung",
-    "description": "Welche Daten my-wishes speichert, wofür, wer sie sieht und wann sie gelöscht werden."
+    "description": "Welche Daten My Wishes speichert, wofür, wer sie sieht und wann sie gelöscht werden."
   },
   "legal": {
     "missing": "Für diese Installation sind keine Angaben zum Betrieb hinterlegt."

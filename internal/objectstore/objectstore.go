@@ -4,7 +4,7 @@
 // store. It speaks only the three requests the service needs, PUT, GET and
 // DELETE of one object, path style and signed with AWS SigV4: an SDK would
 // drag a few hundred dependencies into the image for that. The store the
-// wishlist runs against is SeaweedFS' S3 gateway.
+// My Wishes runs against is SeaweedFS' S3 gateway.
 package objectstore
 
 import (

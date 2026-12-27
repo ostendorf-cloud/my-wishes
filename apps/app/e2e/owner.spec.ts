@@ -423,7 +423,9 @@ test.describe('the language without a language in the address', () => {
     await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
     await expect(page).toHaveURL(/\/de-DE\/signup$/)
     expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe('de-DE')
-    expect((await context.cookies()).map((cookie) => cookie.name)).not.toContain('wishlist_locale')
+    expect(
+      (await context.cookies()).map((cookie) => cookie.name).filter((name) => name.includes('locale')),
+    ).toEqual([])
 
     // The browser of the test is English, so German comes from the stored choice.
     await page.goto('/')
@@ -445,7 +447,9 @@ test.describe('the language without a language in the address', () => {
         await page.goto('/s/not-a-token')
         await expect(page).toHaveURL(new RegExp(`/${target}/s/not-a-token$`))
         expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBeNull()
-        expect((await context.cookies()).map((cookie) => cookie.name)).not.toContain('wishlist_locale')
+        expect(
+          (await context.cookies()).map((cookie) => cookie.name).filter((name) => name.includes('locale')),
+        ).toEqual([])
       })
     })
   }
@@ -732,7 +736,7 @@ test.describe('an unknown address', () => {
     await signUp(page)
     await page.goto('/de-DE/nothing-here')
     await expect(page.getByRole('link', { name: 'Zurück zu deinen Listen' })).toBeVisible()
-    await expect(page).toHaveTitle('Seite nicht gefunden - Wunschliste')
+    await expect(page).toHaveTitle('Seite nicht gefunden - My Wishes')
     await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE')
     await expectAccessible(page)
 

@@ -29,7 +29,7 @@ func TestSignupLoginLogoutSession(t *testing.T) {
 	if ck := c.cookies["wishlist_csrf"]; ck.HttpOnly {
 		t.Error("the CSRF cookie must be readable by the page")
 	}
-	if got := e.counter("wishlist_accounts_created_total"); got != 1 {
+	if got := e.counter("my_wishes_accounts_created_total"); got != 1 {
 		t.Errorf("accounts counter = %v, want 1", got)
 	}
 

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { ApiError } from '@wishlist/api-client'
+import { ApiError } from '@my-wishes/api-client'
 
 // The page of a guest, behind the secret token in the link. It needs no account.
 definePageMeta({ layout: 'blank' })

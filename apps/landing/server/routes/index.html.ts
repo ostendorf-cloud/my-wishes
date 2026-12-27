@@ -1,3 +1,3 @@
 // SPDX-License-Identifier: Apache-2.0
 
-export default defineEventHandler((event) => languageStartPage(event, 'my-wishes', '/'))
+export default defineEventHandler((event) => languageStartPage(event, 'My Wishes', '/'))

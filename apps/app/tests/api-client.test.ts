@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, createApiClient, readCsrfToken, toApiError } from '@wishlist/api-client'
+import { ApiError, createApiClient, readCsrfToken, toApiError } from '@my-wishes/api-client'
 
 describe('readCsrfToken', () => {
   it.each([

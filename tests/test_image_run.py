@@ -167,10 +167,12 @@ def good_docs_fetch(path: str) -> tuple[int, dict[str, str], str]:
     bodies = {
         "/healthz": '{"status":"ok"}',
         "/": '<a href="en-US/">',
-        "/en-US": '<a href="/en-US/getting-started/what-is-wishlist">',
-        "/de-DE": '<a href="/de-DE/getting-started/what-is-wishlist">',
+        "/en-US": '<a href="/en-US/getting-started/what-is-my-wishes">',
+        "/de-DE": '<a href="/de-DE/getting-started/what-is-my-wishes">',
+        "/en-US/getting-started/what-is-wishlist/": "url=../what-is-my-wishes/",  # name-ok: old
+        "/de-DE/getting-started/what-is-wishlist/": "url=../what-is-my-wishes/",  # name-ok: old
         "/en-US/guides/share-a-guest-link": "the guest link",
-        "/llms.txt": "# wishlist",
+        "/llms.txt": "# My Wishes",
         "/no-such-page": "not found",
     }
     return (404 if path == "/no-such-page" else 200), headers, bodies[path]

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Schemas } from '@wishlist/api-client'
+import type { Schemas } from '@my-wishes/api-client'
 
 export type Owner = Schemas['Owner']
 

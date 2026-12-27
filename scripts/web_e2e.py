@@ -39,12 +39,12 @@ def main(argv: list[str]) -> int:
     if arguments[:1] == ["--landing"]:
         env = landing_env(os.environ)
         print(f"landing e2e: landing page on port {env['E2E_LANDING_PORT']}", flush=True)
-        workspace, arguments = "@wishlist/landing", arguments[1:]
+        workspace, arguments = "@my-wishes/landing", arguments[1:]
     else:
         env = e2e_env(os.environ)
         api, app = env["E2E_API_PORT"], env["E2E_APP_PORT"]
         print(f"web e2e: mock API on port {api}, app on port {app}", flush=True)
-        workspace = "@wishlist/app"
+        workspace = "@my-wishes/app"
     command = ["pnpm", "--filter", workspace, "exec", "playwright", "test", *arguments]
     return subprocess.run(command, check=False, env=env).returncode
 

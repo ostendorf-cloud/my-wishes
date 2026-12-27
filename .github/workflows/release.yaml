@@ -13,9 +13,9 @@
 # Needs the variable GH_APP_RELEASE_CLIENT_ID and the secret GH_APP_RELEASE_PRIVATE_KEY of a GitHub App that is
 # installed on this repository with write access to contents, pull requests and issues.
 #
-# The images are ghcr.io/ostendorf-cloud/wishlist-api, wishlist-app, wishlist-docs and wishlist-landing, the
-# chart is ghcr.io/ostendorf-cloud/charts/wishlist. After the first release make the packages wishlist-api,
-# wishlist-app, wishlist-docs, wishlist-landing and charts/wishlist public in the settings of GitHub.
+# The images are ghcr.io/ostendorf-cloud/my-wishes-api, my-wishes-app, my-wishes-docs and my-wishes-landing, the
+# chart is ghcr.io/ostendorf-cloud/charts/my-wishes. After the first release make the packages my-wishes-api,
+# my-wishes-app, my-wishes-docs, my-wishes-landing and charts/my-wishes public in the settings of GitHub.
 name: release
 
 on:

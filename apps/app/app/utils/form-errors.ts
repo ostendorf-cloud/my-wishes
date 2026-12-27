@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { ApiError, fieldErrorCodes } from '@wishlist/api-client'
+import { ApiError, fieldErrorCodes } from '@my-wishes/api-client'
 import { errorMessageKey } from './error-code'
 
 const knownFieldCodes: readonly string[] = fieldErrorCodes

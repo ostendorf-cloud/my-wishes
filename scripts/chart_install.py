@@ -7,7 +7,7 @@ kube-router lets it through a policy. The default network of kind (kindnet) enfo
 all, so a start-up that fails in that gap passes on kind and fails in production.
 
 The check loads the images that `task image` built, starts a PostgreSQL pod from a fixture in the
-namespace `wishlist-database` behind a NetworkPolicy that allows only the namespace `wishlist`,
+namespace `my-wishes-database` behind a NetworkPolicy that allows only the namespace `my-wishes`,
 proves that the policy blocks a pod of another namespace, creates the Secret the chart reads, and
 installs the chart with the NetworkPolicy, the Ingress, the docs and the landing page on. The
 install runs with `--wait`, `--wait-for-jobs` and `--rollback-on-failure` (the new name of
@@ -43,10 +43,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CHART = ROOT / "charts" / "wishlist"
-NAMESPACE = "wishlist"
-DATABASE_NAMESPACE = "wishlist-database"
-RELEASE = "wishlist"
+CHART = ROOT / "charts" / "my-wishes"
+NAMESPACE = "my-wishes"
+DATABASE_NAMESPACE = "my-wishes-database"
+RELEASE = "my-wishes"
 # The cluster image, by tag and digest. The tag is the Kubernetes version of `kubectl` in mise.toml.
 K3S_IMAGE = (
     "rancher/k3s:v1.37.4-k3s1@sha256:"
@@ -55,12 +55,12 @@ K3S_IMAGE = (
 # Compose builds these. The engines name them differently (Podman adds localhost/), so the
 # check tags each one as localhost/<name>:local and loads that name into the cluster.
 BUILT_IMAGES = (
-    "wishlist-api:local",
-    "wishlist-app:local",
-    "wishlist-docs:local",
-    "wishlist-landing:local",
+    "my-wishes-api:local",
+    "my-wishes-app:local",
+    "my-wishes-docs:local",
+    "my-wishes-landing:local",
 )
-POSTGRES_IMAGE = "wishlist-ci-postgres:local"
+POSTGRES_IMAGE = "my-wishes-ci-postgres:local"
 IMAGES = tuple(f"localhost/{name}" for name in (*BUILT_IMAGES, POSTGRES_IMAGE))
 # The image of the database fixture, as in compose.yaml. The check tags it with the name
 # the fixture uses, because pulling inside the cluster is slow and not reliable.
@@ -123,7 +123,7 @@ def save_command(engine: str, image: str, archive: str, machine: str) -> list[st
 
 
 def cluster_name(pid: int) -> str:
-    return f"wishlist-chart-{pid}"
+    return f"my-wishes-chart-{pid}"
 
 
 def free_port() -> int:
@@ -137,20 +137,20 @@ def install_arguments() -> list[str]:
     what production has: the NetworkPolicy and the Ingress."""
     values = {
         "host": "example.test",
-        "api.image.repository": "localhost/wishlist-api",
+        "api.image.repository": "localhost/my-wishes-api",
         "api.image.tag": "local",
         "api.image.pullPolicy": "Never",
-        "app.image.repository": "localhost/wishlist-app",
+        "app.image.repository": "localhost/my-wishes-app",
         "app.image.tag": "local",
         "app.image.pullPolicy": "Never",
         "docs.enabled": "true",
         "docs.host": "docs.example.test",
-        "docs.image.repository": "localhost/wishlist-docs",
+        "docs.image.repository": "localhost/my-wishes-docs",
         "docs.image.tag": "local",
         "docs.image.pullPolicy": "Never",
         "landing.enabled": "true",
         "landing.host": "my-wishes.example.test",
-        "landing.image.repository": "localhost/wishlist-landing",
+        "landing.image.repository": "localhost/my-wishes-landing",
         "landing.image.tag": "local",
         "landing.image.pullPolicy": "Never",
         "networkPolicyEnabled": "true",
@@ -162,8 +162,8 @@ def install_arguments() -> list[str]:
         "legal.operator.street": "Musterweg 1",
         "legal.operator.city": "Musterstadt",
         "legal.operator.email": "legal@example.test",
-        "database.existingSecret": "wishlist-database",
-        "totp.existingSecret": "wishlist-totp",
+        "database.existingSecret": "my-wishes-database",
+        "totp.existingSecret": "my-wishes-totp",
     }
     arguments: list[str] = []
     for key, value in values.items():
@@ -225,7 +225,7 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
     # The password of the fixture is generated for each run. The fixture takes it from the Secret.
     password = secrets.token_hex(16)
     totp_key = base64.b64encode(secrets.token_bytes(32)).decode()
-    database_url = f"postgres://wishlist:{password}@postgres.{DATABASE_NAMESPACE}:5432/wishlist?sslmode=disable"
+    database_url = f"postgres://my_wishes:{password}@postgres.{DATABASE_NAMESPACE}:5432/my_wishes?sslmode=disable"
     plan += [
         Step(
             "create the database namespace", [*kubectl, "create", "namespace", DATABASE_NAMESPACE]
@@ -270,12 +270,12 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
         ),  # fmt: skip
         Step(
             "create the database Secret",
-            [*namespaced, "create", "secret", "generic", "wishlist-database"]
+            [*namespaced, "create", "secret", "generic", "my-wishes-database"]
             + [f"--from-literal=database-url={database_url}"],
         ),
         Step(
             "create the second factor Secret",
-            [*namespaced, "create", "secret", "generic", "wishlist-totp"]
+            [*namespaced, "create", "secret", "generic", "my-wishes-totp"]
             + [f"--from-literal=totp-key={totp_key}"],
         ),
     ]

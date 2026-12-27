@@ -5,7 +5,7 @@
 // prerendered page with a meta refresh and a link, which needs no script.
 const localeLink = useDuxtLink()
 
-await navigateTo(localeLink('/getting-started/what-is-wishlist'), { redirectCode: 301 })
+await navigateTo(localeLink('/getting-started/what-is-my-wishes'), { redirectCode: 301 })
 </script>
 
 <template>

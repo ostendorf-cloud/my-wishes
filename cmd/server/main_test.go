@@ -46,13 +46,13 @@ func TestRun(t *testing.T) {
 }
 
 func TestVersionLine(t *testing.T) {
-	if got, want := versionLine(), "wishlist dev (unknown)"; got != want {
+	if got, want := versionLine(), "my-wishes dev (unknown)"; got != want {
 		t.Errorf("versionLine() = %q, want %q", got, want)
 	}
 }
 
 func TestServeNeedsASetting(t *testing.T) {
-	t.Setenv("WISHLIST_DATABASE_URL", "")
+	t.Setenv("MY_WISHES_DATABASE_URL", "")
 	if got := run([]string{"migrate"}, io.Discard, io.Discard); got != 1 {
 		t.Errorf("migrate without a database url = %d, want 1", got)
 	}
@@ -60,7 +60,7 @@ func TestServeNeedsASetting(t *testing.T) {
 
 func TestResetPasswordUsage(t *testing.T) {
 	// Without a database, so a call that got past its arguments would exit with 1.
-	t.Setenv("WISHLIST_DATABASE_URL", "")
+	t.Setenv("MY_WISHES_DATABASE_URL", "")
 	for name, args := range map[string][]string{
 		"no address":             {},
 		"an empty address":       {""},
@@ -84,7 +84,7 @@ func TestResetPasswordUsage(t *testing.T) {
 }
 
 func TestResetPasswordNeedsASetting(t *testing.T) {
-	t.Setenv("WISHLIST_DATABASE_URL", "")
+	t.Setenv("MY_WISHES_DATABASE_URL", "")
 	var stdout, stderr bytes.Buffer
 	if got := run([]string{"reset-password", "ada@example.com"}, &stdout, &stderr); got != 1 {
 		t.Errorf("exit code = %d, want 1", got)
@@ -180,7 +180,7 @@ func TestResetPasswordFailures(t *testing.T) {
 func newOwner(t *testing.T, hasPassword, secondFactor bool) *sqlcgen.Queries {
 	t.Helper()
 	url := dbtest.NewMigrated(t)
-	t.Setenv("WISHLIST_DATABASE_URL", url)
+	t.Setenv("MY_WISHES_DATABASE_URL", url)
 	pool, err := db.Connect(t.Context(), url)
 	if err != nil {
 		t.Fatalf("Connect: %v", err)

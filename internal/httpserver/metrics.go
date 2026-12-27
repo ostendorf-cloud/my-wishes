@@ -26,11 +26,11 @@ func NewMetrics() *Metrics {
 	m := &Metrics{
 		registry: prometheus.NewRegistry(),
 		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "wishlist_http_requests_total",
+			Name: "my_wishes_http_requests_total",
 			Help: "HTTP requests by method, route template and status.",
 		}, []string{"method", "route", "status"}),
 		duration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
-			Name:    "wishlist_http_request_duration_seconds",
+			Name:    "my_wishes_http_request_duration_seconds",
 			Help:    "Duration of HTTP requests by method and route template.",
 			Buckets: prometheus.DefBuckets,
 		}, []string{"method", "route"}),

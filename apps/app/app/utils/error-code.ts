@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { errorCodes } from '@wishlist/api-client'
+import { errorCodes } from '@my-wishes/api-client'
 
 const known: readonly string[] = errorCodes
 

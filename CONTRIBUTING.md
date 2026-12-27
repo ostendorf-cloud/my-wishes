@@ -36,7 +36,7 @@ task check
 
 Each check is its own task named `check:<name>`. CI runs one job per check, named like the check. Each job is a required status of `main`.
 
-- `check:go-test` needs PostgreSQL. It starts one through Compose. Set `WISHLIST_TEST_POSTGRES_URL` to a database that is already running to skip that. It also runs the guards of the blind owner view in `internal/blindness`.
+- `check:go-test` needs PostgreSQL. It starts one through Compose. Set `MY_WISHES_TEST_POSTGRES_URL` to a database that is already running to skip that. It also runs the guards of the blind owner view in `internal/blindness`.
 - `check:web-e2e` runs the static build in Chromium against a mock API in `apps/app/e2e/mock-api.ts`, with axe and a phone width. `task install:web-browsers` installs the browser.
 - `check:landing-e2e` runs the static build of the landing page in Chromium, with axe and a phone width. `task landing:screenshots` and `task landing:og-images` make its pictures again when the app changes its look.
 - `check:image-run` starts the built images as they ship and loads the app, the docs and the landing page in Chromium under their content security policy.
@@ -54,8 +54,8 @@ Each check is its own task named `check:<name>`. CI runs one job per check, name
 
 ## Releases
 
-Releases are cut with `release-me`. It keeps one release pull request open with the next version and the changelog. Merging that pull request tags the commit and creates the release as a draft. The workflow `release` then builds, signs and pushes `ghcr.io/<owner>/wishlist-api`, `ghcr.io/<owner>/wishlist-app`, `ghcr.io/<owner>/wishlist-docs` and `ghcr.io/<owner>/wishlist-landing` for `linux/amd64` and `linux/arm64`, with an SBOM per platform, and makes the release public. `latest` moves only on a stable release. `task release:next` shows the next version.
+Releases are cut with `release-me`. It keeps one release pull request open with the next version and the changelog. Merging that pull request tags the commit and creates the release as a draft. The workflow `release` then builds, signs and pushes `ghcr.io/<owner>/my-wishes-api`, `ghcr.io/<owner>/my-wishes-app`, `ghcr.io/<owner>/my-wishes-docs` and `ghcr.io/<owner>/my-wishes-landing` for `linux/amd64` and `linux/arm64`, with an SBOM per platform, and makes the release public. `latest` moves only on a stable release. `task release:next` shows the next version.
 
-The workflow needs the variable `GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY` of a GitHub App with write access to contents, pull requests and issues. Until they exist the release job is skipped. After the first release make the packages `wishlist-api`, `wishlist-app`, `wishlist-docs` and `wishlist-landing` public in the package settings.
+The workflow needs the variable `GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY` of a GitHub App with write access to contents, pull requests and issues. Until they exist the release job is skipped. After the first release make the packages `my-wishes-api`, `my-wishes-app`, `my-wishes-docs` and `my-wishes-landing` public in the package settings.
 
 To repeat a failed publish for an existing tag, run the workflow by hand on `main` with the tag. The repeat completes what is missing and never overwrites a published version.

@@ -8,7 +8,7 @@ describe('siteLinks', () => {
   it('links the app and the repository, and no legal page, by default', () => {
     expect(siteLinks(readSettings({}))).toEqual({
       app: 'https://app.my-wishes.de',
-      repository: 'https://github.com/ostendorf-cloud/wishlist',
+      repository: 'https://github.com/ostendorf-cloud/my-wishes',
       imprint: null,
       privacy: null,
     })

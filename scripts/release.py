@@ -37,7 +37,7 @@ from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
-CHART_NAME = "wishlist"
+CHART_NAME = "my-wishes"
 CHART_FILE = ROOT / "charts" / CHART_NAME / "Chart.yaml"
 REGISTRY = "ghcr.io"
 IMAGE_PLATFORMS = ("linux/amd64", "linux/arm64")
@@ -128,7 +128,7 @@ def build_command(
     publish: bool,
 ) -> list[str]:
     """The multi-platform build of one image. With publish it pushes and adds the SBOM."""
-    reference = registry_path(owner, f"wishlist-{name}")
+    reference = registry_path(owner, f"my-wishes-{name}")
     command = [
         "docker",
         "buildx",
@@ -265,12 +265,12 @@ def release_image(
     now: datetime,
 ) -> None:
     version = version_from_tag(tag)
-    reference = registry_path(owner, f"wishlist-{name}")
+    reference = registry_path(owner, f"my-wishes-{name}")
     created = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     if not publish:
         run(build_command(name, version, revision, owner, created, "", False), None, None)
         return
-    digest = published_digest(run, owner, f"wishlist-{name}", version)
+    digest = published_digest(run, owner, f"my-wishes-{name}", version)
     if digest is None:
         with tempfile.TemporaryDirectory() as tmp:
             metadata = Path(tmp) / "metadata.json"

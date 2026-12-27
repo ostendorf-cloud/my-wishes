@@ -1,16 +1,16 @@
 {
   "app": {
-    "name": "my-wishes"
+    "name": "My Wishes"
   },
   "a11y": {
     "skip": "Skip to the content"
   },
   "meta": {
-    "title": "my-wishes: wish lists where gifts stay a surprise",
+    "title": "My Wishes: wish lists where gifts stay a surprise",
     "description": "Make a wish list, share one link and let your guests take a wish or chip in for it. You never see who took or pledged what, so every gift stays a surprise."
   },
   "nav": {
-    "home": "my-wishes, home",
+    "home": "My Wishes, home",
     "label": "Main",
     "app": "Open the app"
   },
@@ -38,7 +38,7 @@
     "steps": {
       "list": {
         "title": "Make a list",
-        "text": "Add wishes with a title, a link, the shop, the price, how much you want it and how many you want. Paste the link to a product and my-wishes fills in what it finds."
+        "text": "Add wishes with a title, a link, the shop, the price, how much you want it and how many you want. Paste the link to a product and My Wishes fills in what it finds."
       },
       "share": {
         "title": "Share the link",
@@ -60,7 +60,7 @@
     },
     "link": {
       "title": "Fill a wish from a shop link",
-      "text": "Paste the address of a product page. my-wishes reads the title, the shop, the price and the picture, and you change anything before you save."
+      "text": "Paste the address of a product page. My Wishes reads the title, the shop, the price and the picture, and you change anything before you save."
     },
     "take": {
       "title": "Take a wish or chip in",
@@ -68,7 +68,7 @@
     },
     "blind": {
       "title": "You never see who took what",
-      "text": "The owner of a list sees no reservation and no pledge, and not even that one happened. The surprise is part of how my-wishes works, not a setting."
+      "text": "The owner of a list sees no reservation and no pledge, and not even that one happened. The surprise is part of how My Wishes works, not a setting."
     },
     "comments": {
       "title": "Ask in private",
@@ -99,11 +99,11 @@
   },
   "imprint": {
     "title": "Imprint",
-    "description": "Who operates my-wishes and how to reach them."
+    "description": "Who operates My Wishes and how to reach them."
   },
   "privacy": {
     "title": "Privacy policy",
-    "description": "Which data my-wishes stores, what for, who sees it and when it is deleted."
+    "description": "Which data My Wishes stores, what for, who sees it and when it is deleted."
   },
   "legal": {
     "missing": "No operator data is set for this installation."

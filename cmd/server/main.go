@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Command server is the wishlist server: `serve`, `migrate`, `healthcheck`, `version` and
+// Command server is the My Wishes server: `serve`, `migrate`, `healthcheck`, `version` and
 // `reset-password`, which gives a locked-out owner a new password.
 package main
 
@@ -41,7 +41,7 @@ const usage = "usage: server <serve|migrate|healthcheck|version|--version>\n" +
 	"       server reset-password [--remove-second-factor] <email>"
 
 // versionLine is what `version` and `--version` print.
-func versionLine() string { return fmt.Sprintf("wishlist %s (%s)", version, revision) }
+func versionLine() string { return fmt.Sprintf("my-wishes %s (%s)", version, revision) }
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))

@@ -39,7 +39,7 @@ func EncodeSecret(secret []byte) string { return base32NoPadding.EncodeToString(
 // ProvisioningURI returns the otpauth:// URI of a secret, which a QR code carries to the app.
 func ProvisioningURI(issuer, account string, secret []byte) string {
 	query := "secret=" + EncodeSecret(secret) +
-		"&issuer=" + url.QueryEscape(issuer) +
+		"&issuer=" + url.PathEscape(issuer) +
 		"&algorithm=SHA1&digits=" + fmt.Sprint(totpDigits) +
 		"&period=" + fmt.Sprint(int(TOTPPeriod.Seconds()))
 	return "otpauth://totp/" + url.PathEscape(issuer) + ":" + url.PathEscape(account) + "?" + query

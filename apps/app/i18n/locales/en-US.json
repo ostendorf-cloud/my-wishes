@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Wishlist",
+    "name": "My Wishes",
     "skip": "Skip to content"
   },
   "nav": {
@@ -367,7 +367,7 @@
       "copied": "Recovery codes copied",
       "copyFailed": "The codes could not be copied. Select them and copy them by hand.",
       "download": "Download as text",
-      "fileName": "wishlist-recovery-codes.txt",
+      "fileName": "my-wishes-recovery-codes.txt",
       "saved": "I saved the codes",
       "enabledToast": "Second factor turned on. Your other sessions are signed out.",
       "onText": "The second factor is on. Signing in needs your password and a code.",

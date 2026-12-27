@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from 'vitest'
-import { ApiError, errorCodes, fieldErrorCodes } from '@wishlist/api-client'
+import { ApiError, errorCodes, fieldErrorCodes } from '@my-wishes/api-client'
 import { errorMessageKey } from '../app/utils/error-code'
 import { describeFailure, fieldMessageKey } from '../app/utils/form-errors'
 import en from '../i18n/locales/en-US.json'

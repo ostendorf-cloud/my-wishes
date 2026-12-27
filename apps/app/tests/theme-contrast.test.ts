@@ -117,7 +117,7 @@ describe.each(['app', 'docs', 'landing'])('the %s', (name) => {
   const shared = Object.keys(tokens(':root'))
 
   it('loads the shared tokens', () => {
-    expect(read(`${name}/nuxt.config.ts`)).toMatch(/^\s*css: \[[^\]]*'@wishlist\/theme\/tokens\.css'/m)
+    expect(read(`${name}/nuxt.config.ts`)).toMatch(/^\s*css: \[[^\]]*'@my-wishes\/theme\/tokens\.css'/m)
   })
   it('sets no token of its own', () => {
     for (const { file, text } of styles) {

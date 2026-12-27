@@ -1,6 +1,6 @@
 {
   "app": {
-    "name": "Wunschliste",
+    "name": "My Wishes",
     "skip": "Zum Inhalt springen"
   },
   "nav": {
@@ -367,7 +367,7 @@
       "copied": "Wiederherstellungscodes kopiert",
       "copyFailed": "Die Codes konnten nicht kopiert werden. Markiere sie und kopiere sie von Hand.",
       "download": "Als Text herunterladen",
-      "fileName": "wunschliste-wiederherstellungscodes.txt",
+      "fileName": "my-wishes-wiederherstellungscodes.txt",
       "saved": "Ich habe die Codes gesichert",
       "enabledToast": "Zweiter Faktor eingeschaltet. Deine anderen Sitzungen sind abgemeldet.",
       "onText": "Der zweite Faktor ist eingeschaltet. Zum Anmelden brauchst du dein Passwort und einen Code.",

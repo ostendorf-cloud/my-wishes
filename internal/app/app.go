@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package app wires the services of the wishlist into one HTTP handler.
+// Package app wires the services of My Wishes into one HTTP handler.
 package app
 
 import (

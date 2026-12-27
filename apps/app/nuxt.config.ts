@@ -13,7 +13,7 @@ export default defineNuxtConfig({
 
   // The color tokens of the product, loaded after the layer. They override the defaults of the
   // library. The stylesheet of the toasts: the library should bring it with its toaster.
-  css: ['vue-sonner/style.css', '@wishlist/theme/tokens.css'],
+  css: ['vue-sonner/style.css', '@my-wishes/theme/tokens.css'],
 
   typescript: {
     strict: true,

@@ -54,7 +54,7 @@ func (c *client) startSetup() []byte {
 	if err != nil || len(secret) != 20 {
 		c.env.t.Fatalf("secret %q: %v", setup.Secret, err)
 	}
-	if want := auth.ProvisioningURI("wishlist", totpEmail, secret); setup.Uri != want {
+	if want := auth.ProvisioningURI("My Wishes", totpEmail, secret); setup.Uri != want {
 		c.env.t.Fatalf("uri = %s, want %s", setup.Uri, want)
 	}
 	return secret

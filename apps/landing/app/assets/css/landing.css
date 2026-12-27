@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
- * The layout of the landing page of my-wishes. It holds no color value: the colors come from the
- * tokens of `@wishlist/theme`.
+ * The layout of the landing page of My Wishes. It holds no color value: the colors come from the
+ * tokens of `@my-wishes/theme`.
  */
 
 /* The product picture exists in a light and a dark version. The class on the html element, set

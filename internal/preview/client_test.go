@@ -131,7 +131,7 @@ func TestFetchOK(t *testing.T) {
 	if got.Image == nil || got.Image.ContentType != "image/png" || len(got.Image.Data) == 0 {
 		t.Errorf("image = %+v", got.Image)
 	}
-	if lang != "de-DE,de;q=0.9" || agent != "wishlist-preview" {
+	if lang != "de-DE,de;q=0.9" || agent != "my-wishes-preview" {
 		t.Errorf("headers: Accept-Language %q, User-Agent %q", lang, agent)
 	}
 }

@@ -199,7 +199,7 @@ func TestGuestReserveAndRelease(t *testing.T) {
 	if res.Status != http.StatusOK || w.Available != 0 || w.Mine == nil || w.Mine.Quantity != 3 || w.Mine.State != gen.Bought {
 		t.Errorf("after the second reserve = %d %+v", res.Status, w)
 	}
-	if got := f.env.counter("wishlist_wishes_reserved_total"); got != 1 {
+	if got := f.env.counter("my_wishes_wishes_reserved_total"); got != 1 {
 		t.Errorf("reserved counter = %v: an edit is no new reservation", got)
 	}
 

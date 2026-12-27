@@ -21,7 +21,7 @@ import (
 
 const (
 	// totpIssuer is the name an authenticator app shows for the account.
-	totpIssuer = "wishlist"
+	totpIssuer = "My Wishes"
 	// totpMaxFailures is how many wrong codes an account takes before it refuses codes.
 	totpMaxFailures = 5
 	// totpLockFor is how long an account refuses codes after totpMaxFailures wrong ones.

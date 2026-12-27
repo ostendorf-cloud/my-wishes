@@ -5,7 +5,7 @@ import { expect, test as base, type Page, type Route } from '@playwright/test'
 
 // The build of the suite uses the default addresses of shared/settings.ts.
 const app = 'https://app.my-wishes.de'
-const repository = 'https://github.com/ostendorf-cloud/wishlist'
+const repository = 'https://github.com/ostendorf-cloud/my-wishes'
 
 // Every test fails on a console error, a page error or a request to another origin.
 const test = base.extend({
@@ -60,7 +60,7 @@ for (const { locale, heading, open } of pages) {
 
     test('has the head of a page that search engines read', async ({ page }) => {
       await page.goto(`/${locale}/`)
-      await expect(page).toHaveTitle(/my-wishes/)
+      await expect(page).toHaveTitle(/My Wishes/)
       await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.{40,}/)
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
         'href',
@@ -313,7 +313,7 @@ test('the header has the home link, the language, the color mode and the app, in
     .getByRole('banner')
     .locator('a, button')
     .evaluateAll((items) => items.map((i) => i.getAttribute('aria-label') ?? i.textContent?.trim()))
-  expect(names).toEqual(['my-wishes, home', 'Language: English', 'Theme', 'Open the app'])
+  expect(names).toEqual(['My Wishes, home', 'Language: English', 'Theme', 'Open the app'])
 })
 
 test('the system theme follows the preference of the browser', async ({ page }) => {
@@ -350,7 +350,7 @@ test('the root page links both languages without a script', async ({ browser, ba
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL })
   const page = await context.newPage()
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('my-wishes')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('My Wishes')
   await expect(page.getByRole('link', { name: 'Deutsch' })).toHaveAttribute('href', '/de-DE/')
   await expect(page.getByRole('link', { name: 'English' })).toHaveAttribute('href', '/en-US/')
   // The page brings its one script and its one style inline, and no file of its own.

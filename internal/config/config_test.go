@@ -51,7 +51,7 @@ func TestLoad(t *testing.T) {
 	}{
 		{
 			name: "defaults",
-			env:  map[string]string{"WISHLIST_DATABASE_URL": dsn},
+			env:  map[string]string{"MY_WISHES_DATABASE_URL": dsn},
 			check: func(t *testing.T, c config.Config) {
 				t.Helper()
 				if c.ListenAddr != ":8080" || c.MetricsAddr != ":9090" {
@@ -70,7 +70,7 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name: "sign-up opened",
-			env:  map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_SIGNUP_ENABLED": "true"},
+			env:  map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_SIGNUP_ENABLED": "true"},
 			check: func(t *testing.T, c config.Config) {
 				t.Helper()
 				if !c.SignupEnabled {
@@ -80,32 +80,32 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name:    "sign-up with another word",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_SIGNUP_ENABLED": "open"},
-			wantErr: "WISHLIST_SIGNUP_ENABLED: must be true or false",
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_SIGNUP_ENABLED": "open"},
+			wantErr: "MY_WISHES_SIGNUP_ENABLED: must be true or false",
 		},
 		{
 			name:    "required value without a provider",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_OIDC_REQUIRED_VALUE": "Wishlist"},
-			wantErr: "WISHLIST_OIDC_REQUIRED_VALUE: is set without a provider",
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_OIDC_REQUIRED_VALUE": "Wishes"},
+			wantErr: "MY_WISHES_OIDC_REQUIRED_VALUE: is set without a provider",
 		},
 		{
 			name:    "required claim without a provider",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_OIDC_REQUIRED_CLAIM": "roles"},
-			wantErr: "WISHLIST_OIDC_REQUIRED_CLAIM: is set without a provider",
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_OIDC_REQUIRED_CLAIM": "roles"},
+			wantErr: "MY_WISHES_OIDC_REQUIRED_CLAIM: is set without a provider",
 		},
 		{
 			name:    "guest writes out of range",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_GUEST_WRITES": "0"},
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_GUEST_WRITES": "0"},
 			wantErr: "GUEST_WRITES",
 		},
 		{
 			name:    "guest window out of range",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_GUEST_WINDOW": "48h"},
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_GUEST_WINDOW": "48h"},
 			wantErr: "GUEST_WINDOW",
 		},
 		{
 			name: "database url from a file",
-			env:  map[string]string{"WISHLIST_DATABASE_URL_FILE": secretFile},
+			env:  map[string]string{"MY_WISHES_DATABASE_URL_FILE": secretFile},
 			check: func(t *testing.T, c config.Config) {
 				t.Helper()
 				if c.DatabaseURL.Reveal() != dsn {
@@ -115,23 +115,28 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name:    "both url and file",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_DATABASE_URL_FILE": secretFile},
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_DATABASE_URL_FILE": secretFile},
 			wantErr: "not both",
 		},
-		{name: "missing url", env: map[string]string{}, wantErr: "WISHLIST_DATABASE_URL: is required"},
+		{name: "missing url", env: map[string]string{}, wantErr: "MY_WISHES_DATABASE_URL: is required"},
+		{
+			name:    "the old name of a variable is not read",
+			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn}, // name-ok: the old name, which must not be read
+			wantErr: "MY_WISHES_DATABASE_URL: is required",
+		},
 		{
 			name:    "same address twice",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_LISTEN_ADDR": ":9", "WISHLIST_METRICS_ADDR": ":9"},
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_LISTEN_ADDR": ":9", "MY_WISHES_METRICS_ADDR": ":9"},
 			wantErr: "must differ",
 		},
 		{
 			name:    "insecure cookies on a public origin",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_INSECURE_COOKIES": "true", "WISHLIST_ALLOWED_ORIGINS": "https://app.my-wishes.de"},
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_INSECURE_COOKIES": "true", "MY_WISHES_ALLOWED_ORIGINS": "https://app.my-wishes.de"},
 			wantErr: "only allowed for localhost",
 		},
 		{
 			name: "insecure cookies on localhost",
-			env:  map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_INSECURE_COOKIES": "true", "WISHLIST_ALLOWED_ORIGINS": "http://localhost:3000"},
+			env:  map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_INSECURE_COOKIES": "true", "MY_WISHES_ALLOWED_ORIGINS": "http://localhost:3000"},
 			check: func(t *testing.T, c config.Config) {
 				t.Helper()
 				if !c.InsecureCookies {
@@ -141,27 +146,27 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name:    "origin with a path",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_ALLOWED_ORIGINS": "https://app.my-wishes.de/app"},
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_ALLOWED_ORIGINS": "https://app.my-wishes.de/app"},
 			wantErr: "is not an origin",
 		},
 		{
 			name:    "origin with the default port",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_ALLOWED_ORIGINS": "https://app.my-wishes.de:443"},
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_ALLOWED_ORIGINS": "https://app.my-wishes.de:443"},
 			wantErr: "default port",
 		},
 		{
 			name:    "bad host",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_ALLOWED_HOSTS": "bad host"},
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_ALLOWED_HOSTS": "bad host"},
 			wantErr: "is not a host name",
 		},
 		{
 			name:    "bad duration",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_SESSION_TTL": "soon"},
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_SESSION_TTL": "soon"},
 			wantErr: "SESSION_TTL",
 		},
 		{
 			name: "totp key",
-			env:  map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_TOTP_KEY": totpKey},
+			env:  map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_TOTP_KEY": totpKey},
 			check: func(t *testing.T, c config.Config) {
 				t.Helper()
 				if got := c.TOTPKeyValue(); len(got) != 32 || got[31] != 31 {
@@ -171,7 +176,7 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name: "totp key from a file",
-			env:  map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_TOTP_KEY_FILE": keyFile},
+			env:  map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_TOTP_KEY_FILE": keyFile},
 			check: func(t *testing.T, c config.Config) {
 				t.Helper()
 				if len(c.TOTPKeyValue()) != 32 {
@@ -181,22 +186,22 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name:    "totp key of the wrong length",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_TOTP_KEY": "c2hvcnQ="},
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_TOTP_KEY": "c2hvcnQ="},
 			wantErr: "TOTP_KEY: must be the standard base64 encoding of exactly 32 bytes",
 		},
 		{
 			name:    "totp key that is not base64",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_TOTP_KEY": "not base64 at all!"},
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_TOTP_KEY": "not base64 at all!"},
 			wantErr: "TOTP_KEY: must be",
 		},
 		{
 			name:    "totp key and file",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_TOTP_KEY": totpKey, "WISHLIST_TOTP_KEY_FILE": keyFile},
-			wantErr: "set either WISHLIST_TOTP_KEY or WISHLIST_TOTP_KEY_FILE",
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_TOTP_KEY": totpKey, "MY_WISHES_TOTP_KEY_FILE": keyFile},
+			wantErr: "set either MY_WISHES_TOTP_KEY or MY_WISHES_TOTP_KEY_FILE",
 		},
 		{
 			name:    "bad log level",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_LOG_LEVEL": "loud"},
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_LOG_LEVEL": "loud"},
 			wantErr: "LOG_LEVEL",
 		},
 	}
@@ -233,7 +238,7 @@ func TestSecretHidesItself(t *testing.T) {
 
 func TestValidateServe(t *testing.T) {
 	t.Parallel()
-	cfg, err := config.Load(lookup(map[string]string{"WISHLIST_DATABASE_URL": dsn}))
+	cfg, err := config.Load(lookup(map[string]string{"MY_WISHES_DATABASE_URL": dsn}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,16 +250,16 @@ func TestValidateServe(t *testing.T) {
 func TestValidateServeNeedsTheTOTPKey(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{
-		"WISHLIST_DATABASE_URL": dsn, "WISHLIST_ALLOWED_ORIGINS": "https://app.my-wishes.de", "WISHLIST_ALLOWED_HOSTS": "app.my-wishes.de",
+		"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_ALLOWED_ORIGINS": "https://app.my-wishes.de", "MY_WISHES_ALLOWED_HOSTS": "app.my-wishes.de",
 	}
 	cfg, err := config.Load(lookup(env))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cfg.ValidateServe(); err == nil || !strings.Contains(err.Error(), "WISHLIST_TOTP_KEY: is required") {
+	if err := cfg.ValidateServe(); err == nil || !strings.Contains(err.Error(), "MY_WISHES_TOTP_KEY: is required") {
 		t.Errorf("ValidateServe without a key = %v", err)
 	}
-	env["WISHLIST_TOTP_KEY"] = totpKey
+	env["MY_WISHES_TOTP_KEY"] = totpKey
 	cfg, err = config.Load(lookup(env))
 	if err != nil {
 		t.Fatal(err)
@@ -266,7 +271,7 @@ func TestValidateServeNeedsTheTOTPKey(t *testing.T) {
 
 func TestLoadDoesNotQuoteTheKey(t *testing.T) {
 	t.Parallel()
-	_, err := config.Load(lookup(map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_TOTP_KEY": "c2hvcnQ="}))
+	_, err := config.Load(lookup(map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_TOTP_KEY": "c2hvcnQ="}))
 	if err == nil || strings.Contains(err.Error(), "c2hvcnQ=") {
 		t.Errorf("error = %v", err)
 	}
@@ -274,17 +279,17 @@ func TestLoadDoesNotQuoteTheKey(t *testing.T) {
 
 func TestLoadMetricsAddr(t *testing.T) {
 	t.Parallel()
-	got, err := config.LoadMetricsAddr(lookup(map[string]string{"WISHLIST_METRICS_ADDR": ":9191"}))
+	got, err := config.LoadMetricsAddr(lookup(map[string]string{"MY_WISHES_METRICS_ADDR": ":9191"}))
 	if err != nil || got != ":9191" {
 		t.Fatalf("LoadMetricsAddr = %q, %v", got, err)
 	}
-	if _, err := config.LoadMetricsAddr(lookup(map[string]string{"WISHLIST_METRICS_ADDR": "nope"})); err == nil {
+	if _, err := config.LoadMetricsAddr(lookup(map[string]string{"MY_WISHES_METRICS_ADDR": "nope"})); err == nil {
 		t.Error("accepted an address without a port")
 	}
 }
 
 func objectStoreEnv(extra map[string]string) map[string]string {
-	env := map[string]string{"WISHLIST_DATABASE_URL": dsn}
+	env := map[string]string{"MY_WISHES_DATABASE_URL": dsn}
 	for k, v := range extra {
 		env[k] = v
 	}
@@ -301,7 +306,7 @@ func TestLoad_ObjectStoreIsOffByDefault(t *testing.T) {
 		t.Error("the object store is on without an endpoint")
 	}
 	// Without an endpoint the rest is not read: a half set store stays off.
-	cfg, err = config.Load(lookup(objectStoreEnv(map[string]string{"WISHLIST_OBJECT_STORE_BUCKET": "wishlist"})))
+	cfg, err = config.Load(lookup(objectStoreEnv(map[string]string{"MY_WISHES_OBJECT_STORE_BUCKET": "my-wishes"})))
 	if err != nil || cfg.ObjectStore.Enabled() {
 		t.Errorf("Load = %v, enabled %v", err, cfg.ObjectStore.Enabled())
 	}
@@ -314,28 +319,28 @@ func TestLoad_ObjectStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	full := map[string]string{
-		"WISHLIST_OBJECT_STORE_ENDPOINT":   "http://seaweedfs:8333",
-		"WISHLIST_OBJECT_STORE_BUCKET":     "wishlist",
-		"WISHLIST_OBJECT_STORE_ACCESS_KEY": "access",
-		"WISHLIST_OBJECT_STORE_SECRET_KEY": "secret",
+		"MY_WISHES_OBJECT_STORE_ENDPOINT":   "http://seaweedfs:8333",
+		"MY_WISHES_OBJECT_STORE_BUCKET":     "my-wishes",
+		"MY_WISHES_OBJECT_STORE_ACCESS_KEY": "access",
+		"MY_WISHES_OBJECT_STORE_SECRET_KEY": "secret",
 	}
 	cfg, err := config.Load(lookup(objectStoreEnv(full)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	o := cfg.ObjectStore
-	if !o.Enabled() || o.Region != "us-east-1" || o.Bucket != "wishlist" || o.AccessKey.Reveal() != "access" || o.SecretKey.Reveal() != "secret" {
+	if !o.Enabled() || o.Region != "us-east-1" || o.Bucket != "my-wishes" || o.AccessKey.Reveal() != "access" || o.SecretKey.Reveal() != "secret" {
 		t.Errorf("object store = %+v", o)
 	}
 
 	t.Run("keys from files", func(t *testing.T) {
 		t.Parallel()
 		env := objectStoreEnv(map[string]string{
-			"WISHLIST_OBJECT_STORE_ENDPOINT":        "https://s3.example.org",
-			"WISHLIST_OBJECT_STORE_REGION":          "eu-1",
-			"WISHLIST_OBJECT_STORE_BUCKET":          "wishlist",
-			"WISHLIST_OBJECT_STORE_ACCESS_KEY_FILE": keyFile,
-			"WISHLIST_OBJECT_STORE_SECRET_KEY_FILE": keyFile,
+			"MY_WISHES_OBJECT_STORE_ENDPOINT":        "https://s3.example.org",
+			"MY_WISHES_OBJECT_STORE_REGION":          "eu-1",
+			"MY_WISHES_OBJECT_STORE_BUCKET":          "my-wishes",
+			"MY_WISHES_OBJECT_STORE_ACCESS_KEY_FILE": keyFile,
+			"MY_WISHES_OBJECT_STORE_SECRET_KEY_FILE": keyFile,
 		})
 		cfg, err := config.Load(lookup(env))
 		if err != nil {
@@ -348,19 +353,19 @@ func TestLoad_ObjectStore(t *testing.T) {
 	t.Run("both key and file", func(t *testing.T) {
 		t.Parallel()
 		env := objectStoreEnv(full)
-		env["WISHLIST_OBJECT_STORE_SECRET_KEY_FILE"] = keyFile
+		env["MY_WISHES_OBJECT_STORE_SECRET_KEY_FILE"] = keyFile
 		if _, err := config.Load(lookup(env)); err == nil || !strings.Contains(err.Error(), "not both") {
 			t.Errorf("error = %v", err)
 		}
 	})
 	t.Run("only the endpoint names every missing setting", func(t *testing.T) {
 		t.Parallel()
-		_, err := config.Load(lookup(objectStoreEnv(map[string]string{"WISHLIST_OBJECT_STORE_ENDPOINT": "http://seaweedfs:8333"})))
+		_, err := config.Load(lookup(objectStoreEnv(map[string]string{"MY_WISHES_OBJECT_STORE_ENDPOINT": "http://seaweedfs:8333"})))
 		if err == nil {
 			t.Fatal("Load accepted an endpoint without bucket and keys")
 		}
 		for _, name := range []string{"OBJECT_STORE_BUCKET", "OBJECT_STORE_ACCESS_KEY", "OBJECT_STORE_SECRET_KEY"} {
-			if !strings.Contains(err.Error(), "WISHLIST_"+name) {
+			if !strings.Contains(err.Error(), "MY_WISHES_"+name) {
 				t.Errorf("error does not name %s: %v", name, err)
 			}
 		}
@@ -369,7 +374,7 @@ func TestLoad_ObjectStore(t *testing.T) {
 		t.Parallel()
 		for _, endpoint := range []string{"seaweedfs:8333", "ftp://seaweedfs", "http://user:pw@seaweedfs:8333", "http://seaweedfs?x=1"} {
 			env := objectStoreEnv(full)
-			env["WISHLIST_OBJECT_STORE_ENDPOINT"] = endpoint
+			env["MY_WISHES_OBJECT_STORE_ENDPOINT"] = endpoint
 			_, err := config.Load(lookup(env))
 			if err == nil || !strings.Contains(err.Error(), "OBJECT_STORE_ENDPOINT") {
 				t.Errorf("endpoint %q: error = %v", endpoint, err)
@@ -384,10 +389,10 @@ func TestLoad_ObjectStore(t *testing.T) {
 func TestObjectStoreKeysNeverAppear(t *testing.T) {
 	t.Parallel()
 	env := objectStoreEnv(map[string]string{
-		"WISHLIST_OBJECT_STORE_ENDPOINT":   "http://seaweedfs:8333",
-		"WISHLIST_OBJECT_STORE_BUCKET":     "wishlist",
-		"WISHLIST_OBJECT_STORE_ACCESS_KEY": "access-key-value",
-		"WISHLIST_OBJECT_STORE_SECRET_KEY": "secret-key-value",
+		"MY_WISHES_OBJECT_STORE_ENDPOINT":   "http://seaweedfs:8333",
+		"MY_WISHES_OBJECT_STORE_BUCKET":     "my-wishes",
+		"MY_WISHES_OBJECT_STORE_ACCESS_KEY": "access-key-value",
+		"MY_WISHES_OBJECT_STORE_SECRET_KEY": "secret-key-value",
 	})
 	cfg, err := config.Load(lookup(env))
 	if err != nil {
@@ -423,11 +428,11 @@ func TestLoadOIDC(t *testing.T) {
 	}
 	full := func(extra map[string]string) map[string]string {
 		env := map[string]string{
-			"WISHLIST_DATABASE_URL":       dsn,
-			"WISHLIST_OIDC_ISSUER":        "https://id.example.com/realm",
-			"WISHLIST_OIDC_CLIENT_ID":     "wishlist",
-			"WISHLIST_OIDC_CLIENT_SECRET": "s3cret",
-			"WISHLIST_OIDC_REDIRECT_URL":  "https://my-wishes.de/api/auth/oidc/callback",
+			"MY_WISHES_DATABASE_URL":       dsn,
+			"MY_WISHES_OIDC_ISSUER":        "https://id.example.com/realm",
+			"MY_WISHES_OIDC_CLIENT_ID":     "my-wishes",
+			"MY_WISHES_OIDC_CLIENT_SECRET": "s3cret",
+			"MY_WISHES_OIDC_REDIRECT_URL":  "https://my-wishes.de/api/auth/oidc/callback",
 		}
 		for k, v := range extra {
 			if v == "" {
@@ -446,7 +451,7 @@ func TestLoadOIDC(t *testing.T) {
 	}{
 		{
 			name: "off by default",
-			env:  map[string]string{"WISHLIST_DATABASE_URL": dsn},
+			env:  map[string]string{"MY_WISHES_DATABASE_URL": dsn},
 			check: func(t *testing.T, o config.OIDC) {
 				t.Helper()
 				if o.Enabled() {
@@ -466,7 +471,7 @@ func TestLoadOIDC(t *testing.T) {
 		},
 		{
 			name: "a name is kept",
-			env:  full(map[string]string{"WISHLIST_OIDC_NAME": "Authentik"}),
+			env:  full(map[string]string{"MY_WISHES_OIDC_NAME": "Authentik"}),
 			check: func(t *testing.T, o config.OIDC) {
 				t.Helper()
 				if o.Name != "Authentik" {
@@ -476,7 +481,7 @@ func TestLoadOIDC(t *testing.T) {
 		},
 		{
 			name: "the secret from a file",
-			env:  full(map[string]string{"WISHLIST_OIDC_CLIENT_SECRET": "", "WISHLIST_OIDC_CLIENT_SECRET_FILE": secretFile}),
+			env:  full(map[string]string{"MY_WISHES_OIDC_CLIENT_SECRET": "", "MY_WISHES_OIDC_CLIENT_SECRET_FILE": secretFile}),
 			check: func(t *testing.T, o config.OIDC) {
 				t.Helper()
 				if o.ClientSecret.Reveal() != "s3cret" {
@@ -487,8 +492,8 @@ func TestLoadOIDC(t *testing.T) {
 		{
 			name: "http for localhost",
 			env: full(map[string]string{
-				"WISHLIST_OIDC_ISSUER":       "http://localhost:8081/realm",
-				"WISHLIST_OIDC_REDIRECT_URL": "http://localhost:3000/api/auth/oidc/callback",
+				"MY_WISHES_OIDC_ISSUER":       "http://localhost:8081/realm",
+				"MY_WISHES_OIDC_REDIRECT_URL": "http://localhost:3000/api/auth/oidc/callback",
 			}),
 			check: func(t *testing.T, o config.OIDC) {
 				t.Helper()
@@ -509,17 +514,17 @@ func TestLoadOIDC(t *testing.T) {
 		},
 		{
 			name: "required value in the claim groups",
-			env:  full(map[string]string{"WISHLIST_OIDC_REQUIRED_VALUE": "Wishlist"}),
+			env:  full(map[string]string{"MY_WISHES_OIDC_REQUIRED_VALUE": "Wishes"}),
 			check: func(t *testing.T, o config.OIDC) {
 				t.Helper()
-				if o.RequiredClaim != "groups" || o.RequiredValue != "Wishlist" {
+				if o.RequiredClaim != "groups" || o.RequiredValue != "Wishes" {
 					t.Errorf("limit = %q %q", o.RequiredClaim, o.RequiredValue)
 				}
 			},
 		},
 		{
 			name: "required value in another claim",
-			env:  full(map[string]string{"WISHLIST_OIDC_REQUIRED_VALUE": "Wishlist", "WISHLIST_OIDC_REQUIRED_CLAIM": "roles"}),
+			env:  full(map[string]string{"MY_WISHES_OIDC_REQUIRED_VALUE": "Wishes", "MY_WISHES_OIDC_REQUIRED_CLAIM": "roles"}),
 			check: func(t *testing.T, o config.OIDC) {
 				t.Helper()
 				if o.RequiredClaim != "roles" {
@@ -527,19 +532,19 @@ func TestLoadOIDC(t *testing.T) {
 				}
 			},
 		},
-		{name: "claim without a value", env: full(map[string]string{"WISHLIST_OIDC_REQUIRED_CLAIM": "roles"}), wantErr: "WISHLIST_OIDC_REQUIRED_CLAIM: is set without OIDC_REQUIRED_VALUE"},
-		{name: "no secret", env: full(map[string]string{"WISHLIST_OIDC_CLIENT_SECRET": ""}), wantErr: "must be set together"},
-		{name: "no issuer", env: full(map[string]string{"WISHLIST_OIDC_ISSUER": ""}), wantErr: "must be set together"},
-		{name: "no client id", env: full(map[string]string{"WISHLIST_OIDC_CLIENT_ID": ""}), wantErr: "must be set together"},
-		{name: "no redirect url", env: full(map[string]string{"WISHLIST_OIDC_REDIRECT_URL": ""}), wantErr: "must be set together"},
+		{name: "claim without a value", env: full(map[string]string{"MY_WISHES_OIDC_REQUIRED_CLAIM": "roles"}), wantErr: "MY_WISHES_OIDC_REQUIRED_CLAIM: is set without OIDC_REQUIRED_VALUE"},
+		{name: "no secret", env: full(map[string]string{"MY_WISHES_OIDC_CLIENT_SECRET": ""}), wantErr: "must be set together"},
+		{name: "no issuer", env: full(map[string]string{"MY_WISHES_OIDC_ISSUER": ""}), wantErr: "must be set together"},
+		{name: "no client id", env: full(map[string]string{"MY_WISHES_OIDC_CLIENT_ID": ""}), wantErr: "must be set together"},
+		{name: "no redirect url", env: full(map[string]string{"MY_WISHES_OIDC_REDIRECT_URL": ""}), wantErr: "must be set together"},
 		{
 			name:    "a name alone",
-			env:     map[string]string{"WISHLIST_DATABASE_URL": dsn, "WISHLIST_OIDC_NAME": "Authentik"},
+			env:     map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_OIDC_NAME": "Authentik"},
 			wantErr: "OIDC_NAME",
 		},
-		{name: "http issuer", env: full(map[string]string{"WISHLIST_OIDC_ISSUER": "http://id.example.com"}), wantErr: "OIDC_ISSUER: must use https"},
-		{name: "http redirect", env: full(map[string]string{"WISHLIST_OIDC_REDIRECT_URL": "http://my-wishes.de/cb"}), wantErr: "OIDC_REDIRECT_URL: must use https"},
-		{name: "relative issuer", env: full(map[string]string{"WISHLIST_OIDC_ISSUER": "id.example.com"}), wantErr: "OIDC_ISSUER"},
+		{name: "http issuer", env: full(map[string]string{"MY_WISHES_OIDC_ISSUER": "http://id.example.com"}), wantErr: "OIDC_ISSUER: must use https"},
+		{name: "http redirect", env: full(map[string]string{"MY_WISHES_OIDC_REDIRECT_URL": "http://my-wishes.de/cb"}), wantErr: "OIDC_REDIRECT_URL: must use https"},
+		{name: "relative issuer", env: full(map[string]string{"MY_WISHES_OIDC_ISSUER": "id.example.com"}), wantErr: "OIDC_ISSUER"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -565,11 +570,11 @@ func TestLoadOIDC(t *testing.T) {
 func TestOIDCSecretIsRedacted(t *testing.T) {
 	t.Parallel()
 	cfg, err := config.Load(lookup(map[string]string{
-		"WISHLIST_DATABASE_URL":       dsn,
-		"WISHLIST_OIDC_ISSUER":        "https://id.example.com",
-		"WISHLIST_OIDC_CLIENT_ID":     "wishlist",
-		"WISHLIST_OIDC_CLIENT_SECRET": "s3cret",
-		"WISHLIST_OIDC_REDIRECT_URL":  "https://my-wishes.de/api/auth/oidc/callback",
+		"MY_WISHES_DATABASE_URL":       dsn,
+		"MY_WISHES_OIDC_ISSUER":        "https://id.example.com",
+		"MY_WISHES_OIDC_CLIENT_ID":     "my-wishes",
+		"MY_WISHES_OIDC_CLIENT_SECRET": "s3cret",
+		"MY_WISHES_OIDC_REDIRECT_URL":  "https://my-wishes.de/api/auth/oidc/callback",
 	}))
 	if err != nil {
 		t.Fatal(err)
