@@ -47,6 +47,7 @@ tasks:
       - check:landing-typecheck
       - check:license-headers
       - check:license-spdx
+      - check:name
       - check:scripts-lint
       - check:scripts-test
       - check:spelling
@@ -149,6 +150,11 @@ tasks:
     desc: The SPDX identifier of every source file is the license in LICENSE
     cmds:
       - python scripts/check_license_spdx.py
+
+  check:name:
+    desc: The old name of the product is in no file and no path. The cookies keep it. A line with name-ok and a reason is exempt, as are the paths in scripts/check_name.py
+    cmds:
+      - python scripts/check_name.py
 
   check:go-lint:
     desc: Lint and format check of the Go code
