@@ -14,10 +14,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ostendorf-cloud/wishlist/internal/auth"
-	"github.com/ostendorf-cloud/wishlist/internal/db"
-	"github.com/ostendorf-cloud/wishlist/internal/db/dbtest"
-	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/auth"
+	"github.com/ostendorf-cloud/my-wishes/internal/db"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/dbtest"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
 )
 
 func TestMain(m *testing.M) {

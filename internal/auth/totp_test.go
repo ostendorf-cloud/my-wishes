@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostendorf-cloud/wishlist/internal/auth"
+	"github.com/ostendorf-cloud/my-wishes/internal/auth"
 )
 
 // rfcSecret is the seed of the test vectors of RFC 6238, which is the ASCII string below.

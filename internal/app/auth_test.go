@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/config"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/config"
 )
 
 func TestSignupLoginLogoutSession(t *testing.T) {

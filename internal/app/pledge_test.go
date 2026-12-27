@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
 )
 
 // pledgeFixture is a shared list with wishes that differ in what pledges need: a wish of one piece

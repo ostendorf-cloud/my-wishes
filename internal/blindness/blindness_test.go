@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/blindness"
-	"github.com/ostendorf-cloud/wishlist/internal/mcp"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/blindness"
+	"github.com/ostendorf-cloud/my-wishes/internal/mcp"
 )
 
 // root is the repository.

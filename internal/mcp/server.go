@@ -18,8 +18,8 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
-	"github.com/ostendorf-cloud/wishlist/internal/owner"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/owner"
 )
 
 const serverName = "wishlist"

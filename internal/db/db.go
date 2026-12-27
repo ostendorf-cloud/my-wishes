@@ -17,7 +17,7 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
 
-	"github.com/ostendorf-cloud/wishlist/internal/dbwait"
+	"github.com/ostendorf-cloud/my-wishes/internal/dbwait"
 )
 
 // The directory holds the SQL files. The older ones start with a running number, new ones with a UTC

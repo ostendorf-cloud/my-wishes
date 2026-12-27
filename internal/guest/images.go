@@ -7,10 +7,10 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/db"
-	"github.com/ostendorf-cloud/wishlist/internal/db/sqlcgen"
-	"github.com/ostendorf-cloud/wishlist/internal/problem"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/db"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/problem"
 )
 
 // imageCacheControl overrides the no-store of the API. The bytes behind an image ID never change.

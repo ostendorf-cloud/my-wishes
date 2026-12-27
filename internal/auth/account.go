@@ -6,9 +6,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/db"
-	"github.com/ostendorf-cloud/wishlist/internal/problem"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/db"
+	"github.com/ostendorf-cloud/my-wishes/internal/problem"
 )
 
 // ConfirmAccountDeletion checks that the owner of the session means to delete the account. An owner

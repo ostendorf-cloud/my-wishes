@@ -1,4 +1,4 @@
-module github.com/ostendorf-cloud/wishlist
+module github.com/ostendorf-cloud/my-wishes
 
 go 1.27.5
 

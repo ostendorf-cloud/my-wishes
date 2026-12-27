@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/config"
-	"github.com/ostendorf-cloud/wishlist/internal/picture/picturetest"
-	"github.com/ostendorf-cloud/wishlist/internal/preview"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/config"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture/picturetest"
+	"github.com/ostendorf-cloud/my-wishes/internal/preview"
 )
 
 // createToken makes a token over the REST API and returns it with its secret.

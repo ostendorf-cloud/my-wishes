@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ostendorf-cloud/wishlist/internal/auth"
+	"github.com/ostendorf-cloud/my-wishes/internal/auth"
 )
 
 func newBox(t *testing.T, fill byte) *auth.SecretBox {

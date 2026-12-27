@@ -10,9 +10,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
-	"github.com/ostendorf-cloud/wishlist/internal/picture"
-	"github.com/ostendorf-cloud/wishlist/internal/picture/picturetest"
+	"github.com/ostendorf-cloud/my-wishes/internal/objectstore"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture/picturetest"
 )
 
 // answer runs Serve and writes the result the way a handler does.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostendorf-cloud/wishlist/internal/auth"
+	"github.com/ostendorf-cloud/my-wishes/internal/auth"
 )
 
 func TestParseBearer(t *testing.T) {

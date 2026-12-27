@@ -16,7 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ostendorf-cloud/wishlist/internal/picture"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture"
 )
 
 const (

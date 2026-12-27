@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/auth"
-	"github.com/ostendorf-cloud/wishlist/internal/config"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/auth"
+	"github.com/ostendorf-cloud/my-wishes/internal/config"
 )
 
 func closedSignup(c *config.Config) { c.SignupEnabled = false }

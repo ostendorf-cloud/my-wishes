@@ -10,7 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
 )
 
 // sharedFixture is an owner with a shared list of two wishes: one piece and three pieces.

@@ -18,14 +18,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ostendorf-cloud/wishlist/internal/app"
-	"github.com/ostendorf-cloud/wishlist/internal/auth"
-	"github.com/ostendorf-cloud/wishlist/internal/config"
-	"github.com/ostendorf-cloud/wishlist/internal/db"
-	"github.com/ostendorf-cloud/wishlist/internal/dbwait"
-	"github.com/ostendorf-cloud/wishlist/internal/httpserver"
-	"github.com/ostendorf-cloud/wishlist/internal/objectstore"
-	"github.com/ostendorf-cloud/wishlist/internal/picture"
+	"github.com/ostendorf-cloud/my-wishes/internal/app"
+	"github.com/ostendorf-cloud/my-wishes/internal/auth"
+	"github.com/ostendorf-cloud/my-wishes/internal/config"
+	"github.com/ostendorf-cloud/my-wishes/internal/db"
+	"github.com/ostendorf-cloud/my-wishes/internal/dbwait"
+	"github.com/ostendorf-cloud/my-wishes/internal/httpserver"
+	"github.com/ostendorf-cloud/my-wishes/internal/objectstore"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture"
 )
 
 // Set by the linker: -X main.version=... -X main.revision=...

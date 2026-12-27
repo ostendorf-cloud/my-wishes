@@ -27,7 +27,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ostendorf-cloud/wishlist/internal/db"
+	"github.com/ostendorf-cloud/my-wishes/internal/db"
 )
 
 const (

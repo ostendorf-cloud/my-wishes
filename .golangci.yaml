@@ -38,6 +38,6 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/ostendorf-cloud/wishlist
+        - github.com/ostendorf-cloud/my-wishes
   exclusions:
     generated: strict

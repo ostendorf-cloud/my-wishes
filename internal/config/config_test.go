@@ -15,7 +15,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/ostendorf-cloud/wishlist/internal/config"
+	"github.com/ostendorf-cloud/my-wishes/internal/config"
 )
 
 func lookup(env map[string]string) config.Lookup {

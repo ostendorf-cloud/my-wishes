@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
 )
 
 // StatusByCode is the one table of HTTP statuses per error code of the contract.

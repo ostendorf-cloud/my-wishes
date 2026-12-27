@@ -9,8 +9,8 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/ostendorf-cloud/wishlist/internal/picture"
-	"github.com/ostendorf-cloud/wishlist/internal/picture/picturetest"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture/picturetest"
 )
 
 func TestInspect(t *testing.T) {

@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
-	"github.com/ostendorf-cloud/wishlist/internal/picture"
-	"github.com/ostendorf-cloud/wishlist/internal/picture/picturetest"
-	"github.com/ostendorf-cloud/wishlist/internal/preview"
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture/picturetest"
+	"github.com/ostendorf-cloud/my-wishes/internal/preview"
 )
 
 const octet = "application/octet-stream"
