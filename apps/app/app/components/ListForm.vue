@@ -53,6 +53,7 @@ function submit() {
       v-model="eventDate"
       type="date"
       :label="t('fields.eventDate')"
+      :hint="t('fields.eventDateHint')"
       :error="failure?.fields.event_date"
     />
     <TextAreaField
