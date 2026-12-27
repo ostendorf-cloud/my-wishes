@@ -78,7 +78,12 @@ func (s *Service) PreviewWish(ctx context.Context, req gen.PreviewWishRequestObj
 		return nil, problem.ErrPreviewFailed.WithCause(err)
 	}
 
-	out := gen.WishPreview{Url: res.URL, Title: res.Title, Shop: res.Shop, PriceCents: res.PriceCents, Currency: res.Currency}
+	result := "ok"
+	if res.Unreadable {
+		result = "unreadable"
+		s.log.InfoContext(ctx, "preview unreadable", "host", hostOf(link))
+	}
+	out := gen.WishPreview{Unreadable: res.Unreadable, Url: res.URL, Title: res.Title, Shop: res.Shop, PriceCents: res.PriceCents, Currency: res.Currency}
 	if res.Image != nil {
 		id, err := s.storeImage(ctx, owner, res.Image)
 		if err != nil {
@@ -86,7 +91,7 @@ func (s *Service) PreviewWish(ctx context.Context, req gen.PreviewWishRequestObj
 		}
 		out.ImageId = &id
 	}
-	s.metrics.WishPreviews.WithLabelValues("ok").Inc()
+	s.metrics.WishPreviews.WithLabelValues(result).Inc()
 	return gen.PreviewWish200JSONResponse(out), nil
 }
 

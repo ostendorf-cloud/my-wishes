@@ -329,6 +329,32 @@ func TestPreviewWithoutAPictureOrPrice(t *testing.T) {
 	}
 }
 
+func TestPreviewUnreadable(t *testing.T) {
+	t.Parallel()
+	link := "https://shop.example/Blue-Desk-Lamp"
+	f := &fakePreviewer{result: preview.Result{Unreadable: true, URL: link, Title: "Blue Desk Lamp", Shop: "shop.example"}}
+	e := newEnvWith(t, f)
+	c := e.client()
+	c.signup("ada@example.com")
+
+	res := c.preview(link)
+	if res.Status != http.StatusOK {
+		t.Fatalf("preview = %d %s", res.Status, res.Body)
+	}
+	var p gen.WishPreview
+	res.decode(t, &p)
+	if !p.Unreadable || p.Url != link || p.Title != "Blue Desk Lamp" || p.Shop != "shop.example" ||
+		p.PriceCents != nil || p.Currency != nil || p.ImageId != nil {
+		t.Errorf("preview = %+v", p)
+	}
+	if got := e.labeled("wishlist_wish_previews_total", "result", "unreadable"); got != 1 {
+		t.Errorf("unreadable previews = %v, want 1", got)
+	}
+	if got := e.labeled("wishlist_wish_previews_total", "result", "ok"); got != 0 {
+		t.Errorf("ok previews = %v, want 0", got)
+	}
+}
+
 func TestPreviewErrors(t *testing.T) {
 	t.Parallel()
 	f := &fakePreviewer{err: fmt.Errorf("%w: blocked", preview.ErrFetch)}

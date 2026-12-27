@@ -26,8 +26,12 @@ const (
 	defaultTLSTimeout    = 5 * time.Second
 	defaultHeaderTimeout = 5 * time.Second
 
-	defaultMaxPage  = 1 << 20
+	defaultMaxPage  = 4 << 20
 	defaultMaxImage = 2 << 20
+
+	// maxConcurrent bounds the previews that run at once, and with them the memory that the pages
+	// and pictures of all owners take together.
+	maxConcurrent = 4
 
 	userAgent = "wishlist-preview"
 )
@@ -36,8 +40,11 @@ var (
 	// ErrInvalidURL is a link that is not an http or https address of the allowed shape.
 	ErrInvalidURL = errors.New("preview: invalid address")
 	// ErrFetch is every failure to get a page: a blocked address, an unreachable host, a timeout, a
-	// status other than 2xx, a wrong type and a body that is too large.
+	// status other than 2xx, a wrong type and a picture that is too large.
 	ErrFetch = errors.New("preview: fetch failed")
+
+	// errRefused is a shop that answers but does not give its page to the server.
+	errRefused = fmt.Errorf("%w: refused by the shop", ErrFetch)
 
 	errBlocked = errors.New("address not allowed")
 )
@@ -52,7 +59,8 @@ type Options struct {
 	DialTimeout   time.Duration
 	TLSTimeout    time.Duration
 	HeaderTimeout time.Duration
-	// MaxPage and MaxImage cap the bytes read of the page and of the picture.
+	// MaxPage and MaxImage cap the bytes read of the page and of the picture. A longer page is cut
+	// at MaxPage and used, a longer picture is refused.
 	MaxPage  int64
 	MaxImage int64
 }
@@ -63,6 +71,8 @@ type Client struct {
 	timeout  time.Duration
 	maxPage  int64
 	maxImage int64
+	// slots holds one value for each preview that runs.
+	slots chan struct{}
 	// extraPort is one more port that a link may use. Only tests set it: httptest listens on a
 	// random port.
 	extraPort string
@@ -76,7 +86,7 @@ func New(o Options) *Client {
 	if allow == nil {
 		allow = Allowed
 	}
-	c := &Client{}
+	c := &Client{slots: make(chan struct{}, maxConcurrent)}
 	c.timeout = orDefault(o.Timeout, defaultTimeout)
 	c.maxPage = orDefault(o.MaxPage, defaultMaxPage)
 	c.maxImage = orDefault(o.MaxImage, defaultMaxImage)
@@ -156,6 +166,14 @@ func CheckURL(raw string) error {
 	return err
 }
 
+// overLimit says what get does with a body that is longer than its limit.
+type overLimit int
+
+const (
+	refuseOverLimit overLimit = iota
+	cutOverLimit
+)
+
 // response is a body that was read within its cap.
 type response struct {
 	url         *url.URL
@@ -174,7 +192,7 @@ func (c *Client) FetchPicture(ctx context.Context, rawURL string, limit int64) (
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	// A body over the limit is an error: a picture is never cut.
-	r, err := c.get(ctx, u, acceptImages, "", limit, imageTypes...)
+	r, err := c.get(ctx, u, acceptImages, "", limit, refuseOverLimit, imageTypes...)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +200,8 @@ func (c *Client) FetchPicture(ctx context.Context, rawURL string, limit int64) (
 }
 
 // get fetches u and reads at most limit bytes of a 2xx answer whose media type is one of types.
-func (c *Client) get(ctx context.Context, u *url.URL, accept, lang string, limit int64, types ...string) (response, error) {
+// The body of a refused answer is not read: the response then holds the final address only.
+func (c *Client) get(ctx context.Context, u *url.URL, accept, lang string, limit int64, over overLimit, types ...string) (response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return response{}, fmt.Errorf("%w: %w", ErrFetch, err)
@@ -203,6 +222,9 @@ func (c *Client) get(ctx context.Context, u *url.URL, accept, lang string, limit
 		return response{}, fmt.Errorf("%w: %w", ErrFetch, err)
 	}
 	defer func() { _ = resp.Body.Close() }() // A read only body: there is nothing to flush.
+	if refusal(resp) {
+		return response{url: resp.Request.URL}, fmt.Errorf("%w: status %d", errRefused, resp.StatusCode)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return response{}, fmt.Errorf("%w: status %d", ErrFetch, resp.StatusCode)
 	}
@@ -216,9 +238,21 @@ func (c *Client) get(ctx context.Context, u *url.URL, accept, lang string, limit
 		return response{}, fmt.Errorf("%w: %w", ErrFetch, err)
 	}
 	if int64(len(body)) > limit {
-		return response{}, fmt.Errorf("%w: body over %d bytes", ErrFetch, limit)
+		if over != cutOverLimit {
+			return response{}, fmt.Errorf("%w: body over %d bytes", ErrFetch, limit)
+		}
+		body = body[:limit]
 	}
 	return response{url: resp.Request.URL, contentType: ct, mediaType: mt, body: body}, nil
+}
+
+// refusal reports an answer with which a shop or its robot protection turns the server away.
+func refusal(resp *http.Response) bool {
+	switch resp.StatusCode {
+	case http.StatusForbidden, http.StatusTooManyRequests, http.StatusServiceUnavailable:
+		return true
+	}
+	return strings.EqualFold(resp.Header.Get("Cf-Mitigated"), "challenge")
 }
 
 func contains(list []string, s string) bool {

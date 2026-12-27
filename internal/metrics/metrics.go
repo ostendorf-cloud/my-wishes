@@ -14,7 +14,7 @@ type Domain struct {
 	WishesCreated   prometheus.Counter
 	ShareTokensSet  prometheus.Counter
 	WishesReserved  prometheus.Counter
-	// WishPreviews counts the previews of shop links by result: ok, invalid, failed or limited.
+	// WishPreviews counts the previews of shop links by result: ok, unreadable, invalid, failed or limited.
 	WishPreviews    *prometheus.CounterVec
 	APITokens       prometheus.Counter
 	McpRefusals     prometheus.Counter
@@ -32,7 +32,7 @@ func New(reg prometheus.Registerer) *Domain {
 		Name: "wishlist_wish_previews_total", Help: "Previews of shop links by result.",
 	}, []string{"result"})
 	reg.MustRegister(previews)
-	for _, r := range []string{"ok", "invalid", "failed", "limited"} {
+	for _, r := range []string{"ok", "unreadable", "invalid", "failed", "limited"} {
 		previews.WithLabelValues(r)
 	}
 	return &Domain{

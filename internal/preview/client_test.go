@@ -214,7 +214,6 @@ func TestFetchLimits(t *testing.T) {
 		opts    Options
 		handler http.HandlerFunc
 	}{
-		{"page over the limit", Options{MaxPage: 100}, body("text/html", "<title>"+strings.Repeat("a", 200)+"</title>")},
 		{"wrong content type", Options{}, body("application/json", "{}")},
 		{"no content type", Options{}, func(w http.ResponseWriter, _ *http.Request) { w.Header()["Content-Type"] = nil }},
 		{"status 404", Options{}, func(w http.ResponseWriter, _ *http.Request) { http.NotFound(w, nil) }},
@@ -254,6 +253,153 @@ func TestFetchPageAtTheLimit(t *testing.T) {
 	got, err := testClient(Options{MaxPage: int64(len(doc))}, srv).Fetch(t.Context(), srv.URL)
 	if err != nil || got.Title != "ok" {
 		t.Errorf("Fetch = %+v, %v", got, err)
+	}
+}
+
+func TestFetchCutsALongPage(t *testing.T) {
+	t.Parallel()
+	head := `<title>Lamp</title>`
+	doc := head + strings.Repeat(" ", 100) + `<meta property="og:image" content="/img.png">`
+	srv := serve(t, map[string]http.HandlerFunc{
+		"/":        body("text/html", doc),
+		"/img.png": body("image/png", string(pngBytes(t, 2, 2))),
+	})
+	got, err := testClient(Options{MaxPage: int64(len(head) + 50)}, srv).Fetch(t.Context(), srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Unreadable || got.Title != "Lamp" || got.Image != nil {
+		t.Errorf("result = %+v, want the title before the cut and nothing behind it", got)
+	}
+}
+
+func TestFetchRefused(t *testing.T) {
+	t.Parallel()
+	const refusing = `<title>Please verify you are human</title><meta property="og:title" content="Check">`
+	answer := func(status int, header string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html")
+			if header != "" {
+				w.Header().Set("cf-mitigated", header)
+			}
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(refusing))
+		}
+	}
+	tests := []struct {
+		name    string
+		handler http.HandlerFunc
+	}{
+		{"status 403", answer(http.StatusForbidden, "")},
+		{"status 429", answer(http.StatusTooManyRequests, "")},
+		{"status 503", answer(http.StatusServiceUnavailable, "")},
+		{"challenge header", answer(http.StatusOK, "challenge")},
+		{"robot check", body("text/html", `<title>Robot Check</title>`)},
+		{"page that names nothing", body("text/html", `<html><body><div id="app"></div></body></html>`)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			srv := serve(t, map[string]http.HandlerFunc{"/": tt.handler})
+			link := srv.URL + "/Blue-Desk-Lamp/dp/B000000000?ref=x"
+			got, err := testClient(Options{}, srv).Fetch(t.Context(), link)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := Result{Unreadable: true, URL: link, Title: "Blue Desk Lamp", Shop: "127.0.0.1"}
+			if got != want {
+				t.Errorf("result = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+// A short link holds no words, so the title comes from the address after the redirect. The link
+// stays the one of the request.
+func TestFetchRefusedBehindARedirect(t *testing.T) {
+	t.Parallel()
+	srv := serve(t, map[string]http.HandlerFunc{
+		"/d/012AbCd": func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/Blue-Desk-Lamp/p1", http.StatusMovedPermanently)
+		},
+		"/Blue-Desk-Lamp/p1": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusForbidden) },
+	})
+	got, err := testClient(Options{}, srv).Fetch(t.Context(), srv.URL+"/d/012AbCd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Unreadable || got.URL != srv.URL+"/d/012AbCd" || got.Title != "Blue Desk Lamp" {
+		t.Errorf("result = %+v", got)
+	}
+}
+
+func TestFetchVariantOfTheLink(t *testing.T) {
+	t.Parallel()
+	const product = `<title>Shirt</title><meta property="og:price:currency" content="EUR">
+<script>var meta = {"product":{"variants":[{"id":7,"price":1999,"name":"Shirt - Blue"}]}};</script>`
+	srv := serve(t, map[string]http.HandlerFunc{
+		"/p":     body("text/html", product),
+		"/short": func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/p", http.StatusFound) },
+		"/long": func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/p?variant=7", http.StatusFound)
+		},
+	})
+	for _, link := range []string{"/p?variant=7", "/short?variant=7", "/long"} {
+		got, err := testClient(Options{}, srv).Fetch(t.Context(), srv.URL+link)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Title != "Shirt - Blue" || got.PriceCents == nil || *got.PriceCents != 1999 {
+			t.Errorf("Fetch(%s) = %+v", link, got)
+		}
+	}
+}
+
+func TestFetchRunsFourAtOnce(t *testing.T) {
+	t.Parallel()
+	const running = 4
+	arrived := make(chan struct{}, running+1)
+	release := make(chan struct{})
+	srv := serve(t, map[string]http.HandlerFunc{"/": func(w http.ResponseWriter, r *http.Request) {
+		arrived <- struct{}{}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte("<title>held</title>"))
+	}})
+	c := testClient(Options{}, srv)
+	done := make(chan error, running)
+	for range running {
+		go func() {
+			_, err := c.Fetch(t.Context(), srv.URL)
+			done <- err
+		}()
+	}
+	for range running {
+		<-arrived
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	_, err := c.Fetch(ctx, srv.URL)
+	if !errors.Is(err, ErrFetch) || !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the fifth = %v, want ErrFetch at its timeout", err)
+	}
+	if len(arrived) != 0 {
+		t.Error("the fifth reached the shop")
+	}
+
+	close(release)
+	for range running {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	// The slots are free again.
+	if _, err := c.Fetch(t.Context(), srv.URL); err != nil {
+		t.Errorf("after the four = %v", err)
 	}
 }
 

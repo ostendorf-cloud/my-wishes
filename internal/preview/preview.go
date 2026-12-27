@@ -12,12 +12,14 @@ package preview
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"  // Registers the decoder that image.DecodeConfig uses.
 	_ "image/jpeg" // Registers the decoder that image.DecodeConfig uses.
 	_ "image/png"  // Registers the decoder that image.DecodeConfig uses.
 	"net/http"
+	"net/url"
 
 	_ "golang.org/x/image/webp" // Registers the decoder that image.DecodeConfig uses.
 )
@@ -43,6 +45,9 @@ type Image struct {
 
 // Result is what a page says about a product.
 type Result struct {
+	// Unreadable is true when the shop refused the server or its page names no product. URL is then
+	// the link of the request, Shop its host and Title comes from the path, if it holds words.
+	Unreadable bool
 	// URL is the final address of the page, after the redirects.
 	URL        string
 	Title      string
@@ -54,7 +59,8 @@ type Result struct {
 }
 
 // Fetch gets the page at rawURL, reads the product from it and downloads its picture. A picture
-// that cannot be fetched does not fail the preview.
+// that cannot be fetched does not fail the preview, and neither does a shop that refuses: the result
+// is then Unreadable. At most four calls work at once, the others wait within their timeout.
 func (c *Client) Fetch(ctx context.Context, rawURL string) (Result, error) {
 	u, err := c.checkURL(rawURL)
 	if err != nil {
@@ -63,11 +69,24 @@ func (c *Client) Fetch(ctx context.Context, rawURL string) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	page, err := c.get(ctx, u, "text/html,application/xhtml+xml", acceptLanguage(ctx), c.maxPage, pageTypes...)
+	select {
+	case c.slots <- struct{}{}:
+		defer func() { <-c.slots }()
+	case <-ctx.Done():
+		return Result{}, fmt.Errorf("%w: waiting for a free slot: %w", ErrFetch, ctx.Err())
+	}
+
+	page, err := c.get(ctx, u, "text/html,application/xhtml+xml", acceptLanguage(ctx), c.maxPage, cutOverLimit, pageTypes...)
+	if errors.Is(err, errRefused) {
+		return unreadable(rawURL, u, page.url), nil
+	}
 	if err != nil {
 		return Result{}, err
 	}
-	p := parse(page.body, page.contentType, page.url)
+	p := parse(page.body, page.contentType, page.url, variantID(page.url, u))
+	if p.robotCheck || (p.title == "" && p.priceCents == nil && p.imageURL == "") {
+		return unreadable(rawURL, u, page.url), nil
+	}
 	res := Result{URL: page.url.String(), Title: p.title, Shop: p.shop, PriceCents: p.priceCents, Currency: p.currency}
 	if p.imageURL != "" {
 		if img, err := c.fetchImage(ctx, p.imageURL); err == nil {
@@ -77,12 +96,22 @@ func (c *Client) Fetch(ctx context.Context, rawURL string) (Result, error) {
 	return res, nil
 }
 
+// unreadable is the result for a shop whose page tells nothing. The address after the redirects can
+// be a check page, so the result keeps the link of the request.
+func unreadable(rawURL string, link, final *url.URL) Result {
+	title := titleFromAddress(link)
+	if title == "" {
+		title = titleFromAddress(final)
+	}
+	return Result{Unreadable: true, URL: rawURL, Title: title, Shop: shopOfHost(link)}
+}
+
 func (c *Client) fetchImage(ctx context.Context, raw string) (Image, error) {
 	u, err := c.checkURL(raw)
 	if err != nil {
 		return Image{}, err
 	}
-	r, err := c.get(ctx, u, acceptImages, "", c.maxImage, imageTypes...)
+	r, err := c.get(ctx, u, acceptImages, "", c.maxImage, refuseOverLimit, imageTypes...)
 	if err != nil {
 		return Image{}, err
 	}

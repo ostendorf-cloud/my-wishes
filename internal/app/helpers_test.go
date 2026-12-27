@@ -338,7 +338,7 @@ func (e *env) counter(name string) float64 {
 }
 
 // labeled reads the value of a counter with one label.
-func (e *env) labeled(name, label, value string) float64 {
+func (e *env) labeled(name, label, value string) float64 { //nolint:unparam // One counter has a label today.
 	e.t.Helper()
 	families, err := e.metrics.Registry().Gather()
 	if err != nil {
