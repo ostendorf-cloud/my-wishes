@@ -4,10 +4,10 @@
 //
 // A picture comes from an upload or from a link to a picture that an owner typed. The package makes
 // no request itself: the caller fetches the link behind the guard of package preview and hands the
-// bytes in. What a person sends, and what a link answers, is untrusted bytes. Inspect decides what they are from the bytes alone: the type is sniffed, the size and the
-// dimensions are bounded, and neither a client filename nor a client content type is looked at.
-// Clean removes their metadata and applies their orientation. The object key is random and made on
-// the server (NewKey).
+// bytes in. What a person sends, and what a link answers, is untrusted bytes. Inspect decides what
+// they are from the bytes alone: the type is sniffed, the size and the dimensions are bounded, and
+// neither a client filename nor a client content type is looked at. Clean removes their metadata
+// and applies their orientation. The object key is random and made on the server (NewKey).
 //
 // Serve answers a request for a picture. The package imports only the standard library, the WebP
 // decoder and the object store client, so it can never reach the tables of lists, wishes or
