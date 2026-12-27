@@ -176,6 +176,25 @@ func TestParseLimits(t *testing.T) {
 	}
 }
 
+// The work of cutting the shop off a long title must not grow with the length of the site name. With
+// these sizes it would run into the timeout of the tests. The letters differ in case outside of
+// ASCII, where a comparison is slowest.
+func TestParseLongShopName(t *testing.T) {
+	t.Parallel()
+	const size = maxTokenBytes - 1<<10
+	title := "Lamp" + strings.Repeat(" - É", size/len(" - É"))
+	site := strings.Repeat("é - ", size/2/len("é - "))
+	body := `<html><head><meta property="og:site_name" content="` + site + `">` +
+		`<meta name="title" content="` + title + `"><title>` + title + `</title></head></html>`
+	got := parse([]byte(body), "text/html; charset=utf-8", nil, "")
+	if want := string([]rune(title)[:maxTitleRunes]); got.title != want {
+		t.Errorf("title = %q, want %q", got.title, want)
+	}
+	if want := string([]rune(site)[:maxShopRunes]); got.shop != want {
+		t.Errorf("shop = %q, want %q", got.shop, want)
+	}
+}
+
 func TestParseTitleEnding(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, head, want string }{

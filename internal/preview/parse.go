@@ -58,7 +58,8 @@ func parse(body []byte, contentType string, base *url.URL, variant string) parse
 	if base != nil {
 		host = shopOfHost(base)
 	}
-	site := clean(found.props["og:site_name"])
+	// Cut before the titles are compared with it, so that the work grows with their length alone.
+	site := truncate(clean(found.props["og:site_name"]), maxShopRunes)
 	out := parsed{
 		title: truncate(firstNonEmpty(
 			clean(found.variant.name),
@@ -68,7 +69,7 @@ func parse(body []byte, contentType string, base *url.URL, variant string) parse
 			withoutShop(clean(found.props["title"]), site, host),
 			withoutShop(clean(found.title), site, host),
 		), maxTitleRunes),
-		shop: truncate(firstNonEmpty(site, host), maxShopRunes),
+		shop: firstNonEmpty(site, host),
 	}
 	out.robotCheck = !hasProduct && clean(found.props["og:title"]) == "" && clean(found.productTitle) == "" &&
 		(found.captchaForm || slices.ContainsFunc(robotTitles, func(t string) bool {
