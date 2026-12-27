@@ -15,6 +15,8 @@ import (
 
 	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
 	"github.com/ostendorf-cloud/wishlist/internal/config"
+	"github.com/ostendorf-cloud/wishlist/internal/picture/picturetest"
+	"github.com/ostendorf-cloud/wishlist/internal/preview"
 )
 
 // createToken makes a token over the REST API and returns it with its secret.
@@ -383,8 +385,8 @@ func TestMCPWriteTokenChangesWishes(t *testing.T) {
 		} `json:"result"`
 	}
 	e.rpc(tok.Token, "tools/list", nil).decode(t, &tools)
-	if len(tools.Result.Tools) != 7 {
-		t.Errorf("a write token sees %d tools, want 7", len(tools.Result.Tools))
+	if len(tools.Result.Tools) != 8 {
+		t.Errorf("a write token sees %d tools, want 8", len(tools.Result.Tools))
 	}
 
 	var created wishOut
@@ -645,5 +647,72 @@ func TestOldRefusalsAreDeleted(t *testing.T) {
 	<-done
 	if n := count(); n != 0 {
 		t.Errorf("refusals after the clean-up = %d, want 0", n)
+	}
+}
+
+func TestMCPSetsAPictureFromALink(t *testing.T) {
+	t.Parallel()
+	previews := &fakePreviewer{picture: picturetest.PNG(3, 3)}
+	e := newEnvFull(t, previews, &picturetest.Memory{})
+	owner, other := e.client(), e.client()
+	owner.signup("ada@example.com")
+	other.signup("bob@example.com")
+	list := owner.createList("Birthday")
+	wish := owner.createWish(list, map[string]any{"title": "Vase"})
+	foreign := other.createWish(other.createList("Bob's list"), map[string]any{"title": "Bob's wish"})
+	writer := owner.createToken("Writer", "write")
+	reader := owner.createToken("Reader", "read")
+	args := func(id string) map[string]any {
+		return map[string]any{"wish_id": id, "picture_url": "https://shop.example/private/vase.jpg?key=secret"}
+	}
+	type pictured struct {
+		HasPicture bool `json:"has_picture"`
+	}
+
+	if res := e.rpc(reader.Token, "tools/list", nil); contains(res.Body, "set_wish_picture") {
+		t.Errorf("a read token sees set_wish_picture: %s", res.Body)
+	}
+	if res := e.call(reader.Token, "set_wish_picture", args(wish.Id.String())); !res.Result.IsError {
+		t.Errorf("a read token set a picture: %s", res.raw)
+	}
+	if previews.calls != 0 {
+		t.Errorf("a refused call made %d outbound requests", previews.calls)
+	}
+
+	var got pictured
+	e.call(writer.Token, "set_wish_picture", args(wish.Id.String())).structured(t, &got)
+	if !got.HasPicture {
+		t.Error("has_picture is false after set_wish_picture")
+	}
+	var detail struct {
+		Wishes []pictured `json:"wishes"`
+	}
+	e.call(reader.Token, "get_list", map[string]any{"list_id": list.Id.String()}).structured(t, &detail)
+	if len(detail.Wishes) != 1 || !detail.Wishes[0].HasPicture {
+		t.Errorf("get_list = %+v", detail.Wishes)
+	}
+
+	if res := e.call(writer.Token, "set_wish_picture", args(foreign.Id.String())); !res.Result.IsError || contains(res.raw, "Bob's") {
+		t.Errorf("set_wish_picture on a foreign wish = %s", res.raw)
+	}
+	previews.pictureErr = preview.ErrFetch
+	res := e.call(writer.Token, "set_wish_picture", args(wish.Id.String()))
+	if !res.Result.IsError || contains(res.raw, "shop.example", "secret") {
+		t.Errorf("a failed link = %s", res.raw)
+	}
+
+	refusals := owner.refusals()
+	reasons := map[string]int{}
+	for _, r := range refusals {
+		reasons[r.Tool+"/"+r.Reason]++
+	}
+	for _, want := range []string{"set_wish_picture/scope", "set_wish_picture/not_found", "set_wish_picture/invalid_input"} {
+		if reasons[want] != 1 {
+			t.Errorf("refusals %s = %d, want 1 (all: %v)", want, reasons[want], reasons)
+		}
+	}
+	raw, err := json.Marshal(refusals)
+	if err != nil || contains(raw, "shop.example", "secret") {
+		t.Errorf("the audit holds the address: %s, %v", raw, err)
 	}
 }

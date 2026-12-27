@@ -47,6 +47,7 @@ type WishView struct {
 	Quantity    int    `json:"quantity"`
 	Position    int    `json:"position"`
 	Archived    bool   `json:"archived"`
+	HasPicture  bool   `json:"has_picture" jsonschema:"Whether the wish has a stored picture."`
 	CreatedAt   string `json:"created_at"`
 	UpdatedAt   string `json:"updated_at"`
 }
@@ -75,6 +76,10 @@ type (
 	}
 	wishInput struct {
 		WishID string `json:"wish_id" jsonschema:"The ID of the wish."`
+	}
+	pictureInput struct {
+		WishID     string `json:"wish_id" jsonschema:"The ID of the wish."`
+		PictureURL string `json:"picture_url" jsonschema:"An http or https address of the picture file, not of a page. At most 2000 characters."`
 	}
 	createListInput struct {
 		Title     string  `json:"title" jsonschema:"At most 200 characters."`
@@ -284,6 +289,26 @@ func (s *Server) registerTools() {
 			return wishView(gen.Wish(updated)), nil
 		})
 
+	add(s, "set_wish_picture", "Set the picture of a wish from a link to a picture file. The server downloads the picture once "+
+		"and stores it in place of the current one. It takes JPEG, PNG, GIF or WebP up to 5 MiB, 6000 pixels on a side and "+
+		"24,000,000 pixels in all.", true,
+		func(ctx context.Context, in pictureInput) (WishView, error) {
+			id, err := parseID("wish_id", in.WishID)
+			if err != nil {
+				return WishView{}, err
+			}
+			body := gen.WishPictureLink{PictureUrl: in.PictureURL}
+			res, err := svc.SetWishPictureFromLink(ctx, gen.SetWishPictureFromLinkRequestObject{WishId: id, Body: &body})
+			if err != nil {
+				return WishView{}, err
+			}
+			updated, ok := res.(gen.SetWishPictureFromLink200JSONResponse)
+			if !ok {
+				return WishView{}, problem.ErrInternal
+			}
+			return wishView(gen.Wish(updated)), nil
+		})
+
 	add(s, "delete_wish", "Delete a wish for good.", true,
 		func(ctx context.Context, in wishInput) (DeletedOutput, error) {
 			id, err := parseID("wish_id", in.WishID)
@@ -321,7 +346,7 @@ func wishView(w gen.Wish) WishView {
 	return WishView{
 		ID: w.Id.String(), ListID: w.ListId.String(), Title: w.Title, Description: w.Description, URL: w.Url,
 		Shop: w.Shop, PriceCents: w.PriceCents, Currency: w.Currency, Priority: w.Priority, Quantity: w.Quantity,
-		Position: w.Position, Archived: w.Archived, CreatedAt: w.CreatedAt.Format(time.RFC3339),
+		Position: w.Position, Archived: w.Archived, HasPicture: w.HasPicture || w.ImageId != nil, CreatedAt: w.CreatedAt.Format(time.RFC3339),
 		UpdatedAt: w.UpdatedAt.Format(time.RFC3339),
 	}
 }

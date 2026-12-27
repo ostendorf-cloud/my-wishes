@@ -52,9 +52,11 @@ func (s *Server) refuse(ctx context.Context, tool, reason string) {
 var reasonByCode = map[gen.ErrorCode]string{
 	gen.NotFound:         reasonNotFound,
 	gen.ValidationFailed: reasonInvalidInput,
-	gen.Conflict:         reasonLimit,
-	gen.RateLimited:      reasonLimit,
-	gen.PayloadTooLarge:  reasonLimit,
+	// The link is an argument of the call, so a link that gives no picture is a bad input.
+	gen.PictureLinkFailed: reasonInvalidInput,
+	gen.Conflict:          reasonLimit,
+	gen.RateLimited:       reasonLimit,
+	gen.PayloadTooLarge:   reasonLimit,
 }
 
 // reasonOf says why the owner service refused a call, or "" when it did not refuse but failed.
