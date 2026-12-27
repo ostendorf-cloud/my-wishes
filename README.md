@@ -165,7 +165,7 @@ The pictures of the hero come from the real app. `task landing:screenshots` buil
 
 The API fetches shop pages and picture links, so it needs outbound access on the ports 80 and 443. Without it, filling a wish from a link answers `preview_failed`, a picture link answers `picture_link_failed` and everything else works.
 
-The server exposes six counters on the metrics port: `wishlist_accounts_created_total`, `wishlist_lists_created_total`, `wishlist_wishes_created_total`, `wishlist_share_tokens_set_total`, `wishlist_wishes_reserved_total` and `wishlist_wish_previews_total`, next to the HTTP and Go metrics. Only the last has a label, `result`, with the values `ok`, `invalid`, `failed` and `limited`.
+The server exposes six counters on the metrics port: `wishlist_accounts_created_total`, `wishlist_lists_created_total`, `wishlist_wishes_created_total`, `wishlist_share_tokens_set_total`, `wishlist_wishes_reserved_total` and `wishlist_wish_previews_total`, next to the HTTP and Go metrics. Only the last has a label, `result`, with the values `ok`, `unreadable`, `invalid`, `failed` and `limited`.
 
 ## ☸️ Install with Helm
 
@@ -208,7 +208,7 @@ The user documentation is in English and German at [docs.my-wishes.de](https://d
 
 See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
-The server fetches the link of a shop page and the link of a picture itself. It connects to public addresses only and checks the address at the moment of the connection, so a name that resolves to an internal host, a redirect to one and a changing DNS answer are all refused. It follows at most five redirects, uses the ports 80 and 443, reads at most 1 MiB of a page, 2 MiB of the picture of a page and 5 MiB of a picture link, and gives up after 10 seconds. Each owner may make 20 previews and picture links together in 10 minutes, and a picture link also counts against the 30 pictures.
+The server fetches the link of a shop page and the link of a picture itself. It connects to public addresses only and checks the address at the moment of the connection, so a name that resolves to an internal host, a redirect to one and a changing DNS answer are all refused. It follows at most five redirects, uses the ports 80 and 443, reads the first 4 MiB of a page, at most 2 MiB of the picture of a page and 5 MiB of a picture link, runs at most 4 previews at once, and gives up after 10 seconds. Each owner may make 20 previews and picture links together in 10 minutes, and a picture link also counts against the 30 pictures.
 
 ## 📄 License
 
