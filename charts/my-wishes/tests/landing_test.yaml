@@ -143,6 +143,34 @@ tests:
       # The six of the defaults and the two switches.
       - lengthEqual: { path: 'spec.template.spec.containers[0].env', count: 8 }
 
+  - it: passes the days for copies at Hetzner as strings
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      legal.privacyHetznerDatabaseBackupDays: 15
+      legal.privacyHetznerFileBackupDays: 37
+      legal.privacyHetznerFileLockDays: 45
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_DATABASE_BACKUP_DAYS, value: "15" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_FILE_BACKUP_DAYS, value: "37" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_FILE_LOCK_DAYS, value: "45" } }
+      - lengthEqual: { path: 'spec.template.spec.containers[0].env', count: 9 }
+
+  - it: omits the days for copies at Hetzner when zero
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.host: my-wishes.example.com
+      legal.privacyHetznerDatabaseBackupDays: 0
+      legal.privacyHetznerFileBackupDays: 0
+      legal.privacyHetznerFileLockDays: 0
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_DATABASE_BACKUP_DAYS }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_FILE_BACKUP_DAYS }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_HETZNER_FILE_LOCK_DAYS }, any: true }
+      - lengthEqual: { path: 'spec.template.spec.containers[0].env', count: 6 }
+
   - it: passes the operator values that are set
     template: templates/deployment-landing.yaml
     set:

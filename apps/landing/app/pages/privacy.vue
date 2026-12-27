@@ -2,6 +2,9 @@
 <script setup lang="ts">
 import {
   cloudflarePlaceholder,
+  hetznerDatabaseBackupDaysPlaceholder,
+  hetznerFileBackupDaysPlaceholder,
+  hetznerFileLockDaysPlaceholder,
   hetznerHostingPlaceholder,
   hetznerMailPlaceholder,
   operatorPlaceholders,
@@ -10,7 +13,7 @@ import {
 import { browserStorage, privacySections } from '../legal/text'
 
 // The shared blocks of the library with the sections of this product between them. The deployment
-// chooses the blocks on hosting, Cloudflare and mail.
+// chooses the blocks on hosting, Cloudflare, copies at Hetzner and mail.
 const { t, locale } = useI18n()
 const switchLocalePath = useSwitchLocalePath()
 useLegalHead(
@@ -34,6 +37,13 @@ useLegalHead(
       :hetzner-hosting="hetznerHostingPlaceholder"
     />
     <LegalCloudflare :locale="locale" :cloudflare="cloudflarePlaceholder" />
+    <LegalCopies
+      :locale="locale"
+      :database-backup-days="hetznerDatabaseBackupDaysPlaceholder"
+      :file-backup-days="hetznerFileBackupDaysPlaceholder"
+      :file-lock-days="hetznerFileLockDaysPlaceholder"
+      :files="t('privacy.files')"
+    />
     <LegalController :locale="locale" :operator="operatorPlaceholders" />
     <LegalRights :locale="locale" />
     <LegalEncryption :locale="locale" :cloudflare="cloudflarePlaceholder" />

@@ -24,7 +24,7 @@ const types: Record<string, string> = {
 }
 
 // The build of the suite holds the placeholders of the file server for the operator and the privacy
-// switches. The server fills them with invented values, as static-server does. Every one has a value:
+// switches and days. The server fills them with invented values. Every one has a value because
 // static-server also removes the element of an empty value, which this server does not.
 const values: Record<string, string> = {
   operator_name: 'Example Operator',
@@ -43,6 +43,9 @@ const values: Record<string, string> = {
   privacy_hetzner_hosting: 'on',
   privacy_cloudflare: 'on',
   privacy_hetzner_mail: 'on',
+  privacy_hetzner_database_backup_days: '15',
+  privacy_hetzner_file_backup_days: '37',
+  privacy_hetzner_file_lock_days: '45',
 }
 const fill = (text: string) =>
   text.replace(/https:\/\/__ss_([a-z_]+?)__\.invalid/g, (_, name: string) => values[name] ?? '')

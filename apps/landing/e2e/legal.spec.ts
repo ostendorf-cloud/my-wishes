@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { browserStorage, privacySections } from '../app/legal/text'
 
 // The server of this suite has an invented operator and the settings for a rented server,
-// Cloudflare and an own mail server.
+// Cloudflare, copies at Hetzner and an own mail server.
 const locales = ['en-US', 'de-DE'] as const
 const titles = {
   'en-US': { imprint: 'Imprint', privacy: 'Privacy policy' },
@@ -14,6 +14,10 @@ const titles = {
 const blocks = {
   'en-US': ['Hosting on a rented server', 'Delivery through Cloudflare', 'Server log files'],
   'de-DE': ['Hosting auf einem gemieteten Server', 'Auslieferung über Cloudflare', 'Server-Log-Dateien'],
+}
+const copies = {
+  'en-US': { heading: 'Copies at Hetzner', files: 'the pictures of the wishes' },
+  'de-DE': { heading: 'Kopien bei Hetzner', files: 'die Bilder der Wünsche' },
 }
 const mail = { 'en-US': 'mail server that we operate', 'de-DE': 'Mailserver verarbeitet' }
 /** The address of a page. The server adds a slash to the address of a folder. */
@@ -76,6 +80,12 @@ for (const locale of locales) {
       await expect(page.getByRole('heading', { name: heading })).toBeVisible()
     }
     await expect(page.getByText(mail[locale])).toBeVisible()
+    const copySection = page.locator('section#copies-at-hetzner')
+    await expect(copySection).toHaveCount(1)
+    await expect(copySection.getByRole('heading', { level: 2 })).toHaveText(copies[locale].heading)
+    for (const text of ['15', '37', '45', copies[locale].files]) {
+      await expect(copySection).toContainText(text)
+    }
     for (const section of privacySections[locale]) {
       const element = page.locator(`section#${section.id}`)
       await expect(element.getByRole('heading', { level: 2 })).toHaveText(section.title)

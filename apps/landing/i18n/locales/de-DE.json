@@ -102,6 +102,7 @@
     "description": "Wer My Wishes betreibt und wie du Kontakt aufnimmst."
   },
   "privacy": {
+    "files": "die Bilder der Wünsche",
     "title": "Datenschutzerklärung",
     "description": "Welche Daten My Wishes speichert, wofür, wer sie sieht und wann sie gelöscht werden."
   },

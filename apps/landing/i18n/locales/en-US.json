@@ -102,6 +102,7 @@
     "description": "Who operates My Wishes and how to reach them."
   },
   "privacy": {
+    "files": "the pictures of the wishes",
     "title": "Privacy policy",
     "description": "Which data My Wishes stores, what for, who sees it and when it is deleted."
   },

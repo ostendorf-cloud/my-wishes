@@ -187,6 +187,20 @@ OPERATOR_SETTINGS = {
     "OPERATOR_EMAIL": "legal@example.com",
     "PRIVACY_SELF_HOSTING": "true",
     "PRIVACY_CLOUDFLARE": "true",
+    "PRIVACY_HETZNER_DATABASE_BACKUP_DAYS": "15",
+    "PRIVACY_HETZNER_FILE_BACKUP_DAYS": "37",
+    "PRIVACY_HETZNER_FILE_LOCK_DAYS": "",
+}
+
+PRIVACY_PAGES = {
+    "/de-DE/privacy/": (
+        ["Kopien bei Hetzner", "bis zu 15 Tage", "bis zu 37 Tage", "die Bilder der Wünsche"],
+        ["gesperrte Kopien"],
+    ),
+    "/en-US/privacy/": (
+        ["Copies at Hetzner", "up to 15 days", "up to 37 days", "the pictures of the wishes"],
+        ["locked copies"],
+    ),
 }
 
 
@@ -448,6 +462,8 @@ def real_steps(compose: str) -> Steps:
                 fetch_landing, "/de-DE/imprint/", [OPERATOR_SETTINGS["OPERATOR_NAME"]], []
             ),
         ]
+        for path, (parts, absent) in PRIVACY_PAGES.items():
+            problems.extend(page_problems(fetch_landing, path, parts, absent))
         for problem in problems:
             print(f"image_run: {problem}", file=sys.stderr)
         return not problems
