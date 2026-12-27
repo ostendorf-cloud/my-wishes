@@ -176,9 +176,8 @@ func TestParseLimits(t *testing.T) {
 	}
 }
 
-// The work of cutting the shop off a long title must not grow with the length of the site name. With
-// these sizes it would run into the timeout of the tests. The letters differ in case outside of
-// ASCII, where a comparison is slowest.
+// The work of cutting the shop off a long title must not grow with the square of the page size. The
+// letters differ in case outside of ASCII, where a comparison is slowest.
 func TestParseLongShopName(t *testing.T) {
 	t.Parallel()
 	const size = maxTokenBytes - 1<<10
@@ -192,6 +191,26 @@ func TestParseLongShopName(t *testing.T) {
 	}
 	if want := string([]rune(site)[:maxShopRunes]); got.shop != want {
 		t.Errorf("shop = %q, want %q", got.shop, want)
+	}
+}
+
+func TestScanBoundsKeptValues(t *testing.T) {
+	t.Parallel()
+	// The limit falls into the second byte of an "é", which is left out as a whole.
+	long := "a" + strings.Repeat("é", maxElementBytes)
+	want := "a" + strings.Repeat("é", (maxElementBytes-1)/len("é"))
+	body := `<meta property="og:title" content="` + long + `"><meta name="title" content="` + long + `">` +
+		`<title>` + long + `</title><img id="landingImage" data-old-hires="` + long + `" src="` + long + `">` +
+		`<script>{"id":1,"name":"` + long + `","featured_image":{"src":"` + long + `"}}</script>`
+	got := scan(strings.NewReader(body), "1")
+	for name, value := range map[string]string{
+		"og:title": got.props["og:title"], "meta title": got.props["title"], "title": got.title,
+		"data-old-hires": got.landingHires, "src": got.landingSrc,
+		"variant name": got.variant.name, "variant image": got.variant.image,
+	} {
+		if value != want {
+			t.Errorf("%s holds %d bytes, want %d", name, len(value), len(want))
+		}
 	}
 }
 

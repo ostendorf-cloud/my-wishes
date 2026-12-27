@@ -61,7 +61,7 @@ func (v *variant) readObject(data []byte) {
 	}
 	var name string
 	if v.name == "" && json.Unmarshal(object.Name, &name) == nil {
-		v.name = clean(name)
+		v.name = clean(bounded(name))
 	}
 	// A whole number of cents: a string or a decimal number does not parse.
 	if cents, err := strconv.ParseInt(string(object.Price), 10, 64); v.cents == nil && err == nil && cents > 0 && cents <= maxPriceCents {
@@ -71,6 +71,6 @@ func (v *variant) readObject(data []byte) {
 		Src string `json:"src"`
 	}
 	if v.image == "" && json.Unmarshal(object.FeaturedImage, &image) == nil {
-		v.image = image.Src
+		v.image = bounded(image.Src)
 	}
 }

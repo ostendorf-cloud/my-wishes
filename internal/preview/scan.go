@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 )
@@ -14,7 +15,8 @@ import (
 const (
 	// maxTokenBytes bounds one token of the page. The scan ends at a longer one.
 	maxTokenBytes = 1 << 20
-	// maxElementBytes bounds the text kept of one element. A title and a price are far shorter.
+	// maxElementBytes bounds the text kept of one element or value. A title, a price and a usable
+	// address are far shorter.
 	maxElementBytes = 4 << 10
 )
 
@@ -110,6 +112,16 @@ type scanner struct {
 	price        element
 }
 
+// bounded copies the first maxElementBytes of a value, without splitting a rune. The copy lets the
+// long value be freed: splitting it into words later would cost many times its size.
+func bounded[T string | []byte](value T) string {
+	n := min(len(value), maxElementBytes)
+	for n > 0 && n < len(value) && !utf8.RuneStart(value[n]) {
+		n--
+	}
+	return strings.Clone(string(value[:n]))
+}
+
 // scan reads the document token by token, without building its tree, whose size a hostile page can
 // drive far beyond its own. Whatever ends the scan, the end of a cut page or a token over
 // maxTokenBytes, what it collected until then counts.
@@ -190,8 +202,8 @@ func (s *scanner) startTag(z *html.Tokenizer, selfClosing bool) {
 	}
 
 	if attrs["id"] == "landingImage" {
-		s.found.landingHires = firstNonEmpty(s.found.landingHires, attrs["data-old-hires"])
-		s.found.landingSrc = firstNonEmpty(s.found.landingSrc, attrs["src"])
+		s.found.landingHires = firstNonEmpty(s.found.landingHires, bounded(attrs["data-old-hires"]))
+		s.found.landingSrc = firstNonEmpty(s.found.landingSrc, bounded(attrs["src"]))
 	}
 	if slices.Contains(voidElements, tag) {
 		return
@@ -212,7 +224,7 @@ func (s *scanner) meta(attrs map[string]string) {
 	}
 	// The first tag of a key wins. An empty title tag does not count, the next one may hold it.
 	if _, seen := s.found.props[key]; !seen && (key != "title" || attrs["content"] != "") {
-		s.found.props[key] = attrs["content"]
+		s.found.props[key] = bounded(attrs["content"])
 	}
 }
 
@@ -241,7 +253,7 @@ func (s *scanner) endTag(tag string) {
 func (s *scanner) text(text []byte) {
 	switch s.raw {
 	case titleText:
-		s.found.title = string(text)
+		s.found.title = bounded(text)
 	case jsonldText:
 		if len(s.found.jsonld) < maxJSONLDBlocks && len(text) <= maxJSONLDBytes {
 			s.found.jsonld = append(s.found.jsonld, bytes.Clone(text))
