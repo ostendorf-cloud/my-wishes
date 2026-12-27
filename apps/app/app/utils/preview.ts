@@ -13,11 +13,13 @@ export interface FillFields {
 
 /**
  * What a preview says, as the values of the form fields. A field that the page did not name is left
- * out, so filling never empties a field. The currency follows the price.
+ * out, so filling never empties a field. The currency follows the price. The title of an unreadable
+ * preview is a guess from the address, so it only fills an empty title field.
  */
-export function previewFields(preview: Schemas['WishPreview']): Partial<FillFields> {
+export function previewFields(preview: Schemas['WishPreview'], typedTitle = ''): Partial<FillFields> {
   const fields: Partial<FillFields> = {}
-  if (preview.title.trim()) fields.title = preview.title.trim()
+  const guess = preview.unreadable && typedTitle.trim() !== ''
+  if (preview.title.trim() && !guess) fields.title = preview.title.trim()
   if (preview.shop.trim()) fields.shop = preview.shop.trim()
   if (preview.url.trim()) fields.url = preview.url.trim()
   if (preview.price_cents !== null) {
@@ -25,6 +27,18 @@ export function previewFields(preview: Schemas['WishPreview']): Partial<FillFiel
     if (preview.currency !== null) fields.currency = preview.currency
   }
   return fields
+}
+
+/** A field of the form that a readable page can leave open. */
+export type MissingField = 'title' | 'price' | 'picture'
+
+/** What the preview does not name among title, price and picture, in the order of the form. */
+export function missingFields(preview: Schemas['WishPreview']): MissingField[] {
+  const missing: MissingField[] = []
+  if (!preview.title.trim()) missing.push('title')
+  if (preview.price_cents === null) missing.push('price')
+  if (preview.image_id === null) missing.push('picture')
+  return missing
 }
 
 /**

@@ -134,6 +134,7 @@ test.describe('fill from a link', () => {
     await page.getByRole('button', { name: 'Fill from link' }).click()
     await expect(page.getByRole('alert')).toContainText('could not be read')
     await expect(page.getByLabel('Title', { exact: true })).toHaveValue('')
+    await expect(page.getByLabel('Link', { exact: true })).toHaveValue('https://127.0.0.1/')
 
     // A readable link fills the fields. What the owner typed is replaced only after a question.
     await page.getByLabel('Title', { exact: true }).fill('My own title')
@@ -187,6 +188,40 @@ test.describe('fill from a link', () => {
     await expect(shared).toHaveCount(1)
     await expect.poll(() => shared.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
     await guestContext.close()
+  })
+
+  test('a partial and an unreadable page say what is left to do', async ({ page }) => {
+    await signUp(page)
+    await listWithWish(page)
+    await page.getByRole('link', { name: 'Add wish' }).click()
+
+    await page.getByLabel('Product link').fill('https://shop.example/partial')
+    await page.getByRole('button', { name: 'Fill from link' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Still missing' })).toHaveText(
+      'The page does not name everything. Still missing: Price and Picture. Check the fields and add what is missing.',
+    )
+    await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Espresso machine')
+
+    // The form of a new wish: the link fills the field Link, and the title is a guess from the address.
+    await page.reload()
+    await page.getByLabel('Product link').fill('https://shop.example/unreadable')
+    await page.getByRole('button', { name: 'Fill from link' }).click()
+    await expect(page.getByText('This shop does not allow its page to be read.')).toBeVisible()
+    await expect(page.getByLabel('Link', { exact: true })).toHaveValue('https://shop.example/unreadable')
+    await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Blue Desk Lamp')
+    await expectAccessible(page)
+
+    // The picture that is already in the form stays.
+    await page.reload()
+    await page.getByLabel('Product link').fill('https://shop.example/p/1')
+    await page.getByRole('button', { name: 'Fill from link' }).click()
+    await expect(page.locator('form img')).toHaveCount(1)
+    await page.getByLabel('Product link').fill('https://shop.example/unreadable')
+    await page.getByRole('button', { name: 'Fill from link' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Replace' }).click()
+    await expect(page.getByText('This shop does not allow its page to be read.')).toBeVisible()
+    await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Espresso machine')
+    await expect(page.locator('form img')).toHaveCount(1)
   })
 })
 

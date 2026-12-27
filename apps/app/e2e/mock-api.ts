@@ -485,17 +485,24 @@ function handle(
     if (!/^https?:\/\//.test(link))
       return problem(400, 'validation_failed', [{ field: 'url', code: 'invalid_format' }])
     if (!link.includes('shop.example')) return problem(422, 'preview_failed')
-    return {
-      status: 200,
-      body: {
-        url: link,
-        title: 'Espresso machine',
-        shop: 'Example Shop',
-        price_cents: 14990,
-        currency: 'EUR',
-        image_id: imageId,
-      },
+    const found = {
+      unreadable: false,
+      url: link,
+      title: 'Espresso machine',
+      shop: 'Example Shop',
+      price_cents: 14990,
+      currency: 'EUR',
+      image_id: imageId,
     }
+    const open = { price_cents: null, currency: null, image_id: null }
+    if (link.endsWith('/partial')) return { status: 200, body: { ...found, ...open } }
+    if (link.endsWith('/unreadable')) {
+      return {
+        status: 200,
+        body: { ...found, ...open, unreadable: true, title: 'Blue Desk Lamp', shop: 'shop.example' },
+      }
+    }
+    return { status: 200, body: found }
   }
   const pictureLink = /^\/api\/wishes\/([^/]+)\/picture-link$/.exec(path)
   if (pictureLink && method === 'POST') {

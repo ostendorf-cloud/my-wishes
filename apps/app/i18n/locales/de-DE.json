@@ -191,6 +191,8 @@
     "linkButton": "Felder ausfüllen",
     "linkReading": "Die Seite wird gelesen",
     "linkDone": "Die Felder sind ausgefüllt. Prüfe sie, bevor du speicherst.",
+    "linkPartial": "Auf der Seite steht nicht alles. Es fehlt noch: {fields}. Prüfe die Felder und ergänze, was fehlt.",
+    "linkUnreadable": "Dieser Shop erlaubt nicht, dass seine Seite gelesen wird. Der Link steht im Formular. Prüfe den Titel und trage die übrigen Angaben selbst ein.",
     "imageRemove": "Bild entfernen",
     "replaceTitle": "Deine Angaben ersetzen?",
     "replaceText": "Auf der Produktseite stehen andere Angaben als in den Feldern, die du schon ausgefüllt hast.",

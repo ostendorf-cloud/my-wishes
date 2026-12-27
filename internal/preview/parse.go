@@ -6,10 +6,11 @@ import (
 	"bytes"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
-	"golang.org/x/net/html"
 	"golang.org/x/net/html/charset"
 )
 
@@ -30,40 +31,73 @@ type parsed struct {
 	priceCents *int64
 	currency   *string
 	imageURL   string
+	// robotCheck is true when the page asks to prove that a person reads it.
+	robotCheck bool
 }
 
-// meta collects what the scan of the document found.
-type meta struct {
-	props    map[string]string
-	title    string
-	jsonld   [][]byte
-	titleSet bool
+// robotTitles are the document titles of check pages that answer with status 200.
+var robotTitles = []string{
+	"Robot Check", "Bot Check", "Just a moment...", "Access Denied",
+	"Attention Required! | Cloudflare", "Pardon Our Interruption",
 }
 
 // parse reads the product from an HTML document. The body is decoded from the charset of the
-// header or the document to UTF-8. base is the final address of the page. Structured data wins
-// over Open Graph and product meta tags, which win over the document title.
-func parse(body []byte, contentType string, base *url.URL) parsed {
-	m := meta{props: map[string]string{}}
+// header or the document to UTF-8. base is the final address of the page, and variant the ID of the
+// variant that the link names, or empty. A value of the variant wins over structured data, which
+// wins over Open Graph and product meta tags, which win over the elements of the page and the
+// document title.
+func parse(body []byte, contentType string, base *url.URL, variant string) parsed {
 	r, err := charset.NewReader(bytes.NewReader(body), contentType)
 	if err != nil {
 		return parsed{}
 	}
-	doc, err := html.Parse(r)
-	if err != nil {
-		return parsed{}
-	}
-	m.scan(doc)
+	found := scan(r, variant)
+	product, hasProduct := productFromJSONLD(found.jsonld)
 
-	product, _ := productFromJSONLD(m.jsonld)
+	host := ""
+	if base != nil {
+		host = shopOfHost(base)
+	}
+	// Cut before the titles are compared with it, so that the work grows with their length alone.
+	site := truncate(clean(found.props["og:site_name"]), maxShopRunes)
 	out := parsed{
-		title: truncate(clean(firstNonEmpty(product.name, m.props["og:title"], m.title)), maxTitleRunes),
-		shop:  truncate(clean(m.props["og:site_name"]), maxShopRunes),
+		title: truncate(firstNonEmpty(
+			clean(found.variant.name),
+			clean(product.name),
+			clean(found.props["og:title"]),
+			clean(found.productTitle),
+			withoutShop(clean(found.props["title"]), site, host),
+			withoutShop(clean(found.title), site, host),
+		), maxTitleRunes),
+		shop: firstNonEmpty(site, host),
 	}
-	if out.shop == "" && base != nil {
-		out.shop = truncate(strings.TrimPrefix(strings.ToLower(base.Hostname()), "www."), maxShopRunes)
-	}
+	out.robotCheck = !hasProduct && clean(found.props["og:title"]) == "" && clean(found.productTitle) == "" &&
+		(found.captchaForm || slices.ContainsFunc(robotTitles, func(t string) bool {
+			return strings.EqualFold(t, clean(found.title))
+		}))
 
+	out.priceCents, out.currency = productPrice(found, product)
+
+	image := ""
+	if len(product.images) > 0 {
+		image = product.images[0]
+	}
+	image = strings.TrimSpace(firstNonEmpty(
+		found.variant.image, image, found.props["og:image"], found.props["og:image:secure_url"],
+		found.landingHires, found.landingSrc,
+	))
+	if image != "" && base != nil {
+		if ref, err := url.Parse(image); err == nil {
+			out.imageURL = base.ResolveReference(ref).String()
+		}
+	}
+	return out
+}
+
+// productPrice picks the amount of the variant, else of the structured data, the meta tags or the
+// price element. The amount of a variant has no currency of its own, so it counts only when the page
+// names one.
+func productPrice(found found, product product) (*int64, *string) {
 	var amount, code string
 	var numeric bool
 	if len(product.offers) > 0 {
@@ -71,22 +105,71 @@ func parse(body []byte, contentType string, base *url.URL) parsed {
 		amount, code, numeric = o.amount, o.currency, o.numeric
 	}
 	if amount == "" {
-		amount = firstNonEmpty(m.props["product:price:amount"], m.props["og:price:amount"])
-		code = firstNonEmpty(m.props["product:price:currency"], m.props["og:price:currency"])
+		amount = firstNonEmpty(found.props["product:price:amount"], found.props["og:price:amount"])
+		code = firstNonEmpty(found.props["product:price:currency"], found.props["og:price:currency"])
 	}
-	out.priceCents, out.currency = price(amount, code, numeric)
-
-	image := ""
-	if len(product.images) > 0 {
-		image = product.images[0]
+	if amount == "" {
+		amount = found.corePrice
 	}
-	image = strings.TrimSpace(firstNonEmpty(image, m.props["og:image"], m.props["og:image:secure_url"]))
-	if image != "" && base != nil {
-		if ref, err := url.Parse(image); err == nil {
-			out.imageURL = base.ResolveReference(ref).String()
+	if found.variant.cents != nil {
+		_, symbol, _ := parsePrice(amount)
+		currency := normalizeCurrency(firstNonEmpty(
+			code, symbol, found.props["product:price:currency"], found.props["og:price:currency"],
+		))
+		if currency != "" {
+			return found.variant.cents, &currency
 		}
 	}
-	return out
+	return price(amount, code, numeric)
+}
+
+// withoutShop cuts the ending that names the shop off a document title, such as "Lamp | Shop". It
+// cuts at the last separator that the site name or the host follows. A title that is only the name
+// of the shop is no title.
+func withoutShop(title, site, host string) string {
+	var names []string
+	for _, name := range []string{site, host} {
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	cut := -1
+	for _, name := range names {
+		if strings.EqualFold(title, name) {
+			return ""
+		}
+		for _, separator := range []string{" | ", " - ", " – ", " — ", " : ", " · "} {
+			for i := 0; ; {
+				at := strings.Index(title[i:], separator)
+				if at < 0 {
+					break
+				}
+				at += i
+				if startsWithName(title[at+len(separator):], name) {
+					cut = max(cut, at)
+				}
+				i = at + 1
+			}
+		}
+	}
+	if cut < 0 {
+		return title
+	}
+	return title[:cut]
+}
+
+// startsWithName reports whether s begins with name as a whole word, ignoring case.
+func startsWithName(s, name string) bool {
+	if len(s) < len(name) || !strings.EqualFold(s[:len(name)], name) {
+		return false
+	}
+	next, _ := utf8.DecodeRuneInString(s[len(name):])
+	return !unicode.IsLetter(next) && !unicode.IsDigit(next)
+}
+
+// shopOfHost is the host of an address without "www.".
+func shopOfHost(u *url.URL) string {
+	return truncate(strings.TrimPrefix(strings.ToLower(u.Hostname()), "www."), maxShopRunes)
 }
 
 // price turns the texts of a page into cents and a currency. Both are nil when the amount cannot be
@@ -113,59 +196,12 @@ func price(amount, code string, numeric bool) (*int64, *string) {
 	return &cents, &code
 }
 
-func (m *meta) scan(n *html.Node) {
-	if n.Type == html.ElementNode {
-		switch n.Data {
-		case "meta":
-			key := strings.ToLower(attr(n, "property"))
-			if key == "" {
-				key = strings.ToLower(attr(n, "name"))
-			}
-			if _, seen := m.props[key]; key != "" && !seen {
-				m.props[key] = attr(n, "content")
-			}
-		case "title":
-			if !m.titleSet {
-				m.title, m.titleSet = text(n), true
-			}
-		case "script":
-			if strings.EqualFold(strings.TrimSpace(attr(n, "type")), "application/ld+json") && len(m.jsonld) < maxJSONLDBlocks {
-				if data := text(n); len(data) <= maxJSONLDBytes {
-					m.jsonld = append(m.jsonld, []byte(data))
-				}
-			}
-		}
-	}
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		m.scan(c)
-	}
-}
-
-func attr(n *html.Node, key string) string {
-	for _, a := range n.Attr {
-		if strings.EqualFold(a.Key, key) {
-			return a.Val
-		}
-	}
-	return ""
-}
-
-func text(n *html.Node) string {
-	var b strings.Builder
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type == html.TextNode {
-			b.WriteString(c.Data)
-		}
-	}
-	return b.String()
-}
-
 // clean trims a text and collapses every run of white space into one space.
 func clean(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-func truncate(s string, maxRunes int) string {
+func truncate(s string, maxRunes int) string { //nolint:unparam // The title and the shop have limits of their own.
 	if utf8.RuneCountInString(s) <= maxRunes {
 		return s
 	}

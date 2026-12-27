@@ -523,7 +523,12 @@ export interface paths {
          * @description Fetches the page at the link and returns the title, the shop, the price and the currency
          *     that it publishes. The server also downloads the picture of the page and stores it for
          *     the owner. `image_id` names it, and `createWish` or `updateWish` attach it to a wish. The
-         *     call creates no wish.
+         *     call creates no wish. When the link has the query value `variant` and the page names that
+         *     variant, its title, price and picture are returned.
+         *
+         *     The server reads a page up to 4 MiB and ignores what follows. A field that the page does
+         *     not name is empty or `null`. A shop that refuses the server gives `200` with
+         *     `unreadable: true`.
          *
          *     The server fetches public addresses on port 80 and 443 only, and it checks the address at
          *     the moment of the connection. A blocked address and a shop that cannot be reached give the
@@ -996,6 +1001,8 @@ export interface components {
             picture_url: string;
         };
         WishPreview: {
+            /** @description The shop refused the server, or its page names no product. `url` is then the link of the request, and `title` comes from its path and may be empty. */
+            unreadable: boolean;
             /** @description The address of the page after the redirects. */
             url: string;
             title: string;
@@ -2170,6 +2177,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "unreadable": false,
+                     *       "url": "https://shop.example/products/headphones",
+                     *       "title": "Headphones",
+                     *       "shop": "Example Shop",
+                     *       "price_cents": 12990,
+                     *       "currency": "EUR",
+                     *       "image_id": "0192f0a0-0000-7000-8000-00000000beef"
+                     *     }
+                     */
                     "application/json": components["schemas"]["WishPreview"];
                 };
             };
