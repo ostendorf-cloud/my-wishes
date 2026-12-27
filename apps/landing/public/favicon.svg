@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
   <style>
-    .gift { fill: oklch(0.52 0.175 32); }
-    @media (prefers-color-scheme: dark) { .gift { fill: oklch(0.76 0.13 35); } }
+    .gift { fill: #a02b82; }
+    @media (prefers-color-scheme: dark) { .gift { fill: #d55cb0; } }
   </style>
   <g class="gift" fill-rule="evenodd">
     <path d="M3 10h18v3H3z" />
