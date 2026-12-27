@@ -15,7 +15,17 @@ describe('parseSettings', () => {
       api_url: 'http://localhost:8080',
       imprint_url: 'https://example.com/imprint',
       privacy_url: 'https://example.com/privacy',
+      docs_url: null,
     })
+  })
+
+  it.each([
+    ['https://docs.example.com', 'https://docs.example.com'],
+    ['https://docs.example.com/', 'https://docs.example.com'],
+    ['https://example.com/wishlist/docs/', 'https://example.com/wishlist/docs'],
+    ['', null],
+  ])('reads the address of the documentation %s', (docs_url, expected) => {
+    expect(parseSettings({ docs_url }).docs_url).toBe(expected)
   })
 
   it('takes an empty address of the API as the same host', () => {
@@ -36,6 +46,7 @@ describe('parseSettings', () => {
     ['an API address with another scheme', { api_url: 'ftp://example.com' }],
     ['a script link', { api_url: '', imprint_url: 'javascript:alert(1)' }],
     ['a link that is not a URL', { api_url: '', privacy_url: 'x' }],
+    ['a documentation address with another scheme', { docs_url: 'ftp://docs.example.com' }],
   ])('refuses %s', (_name, value) => {
     expect(() => parseSettings(value)).toThrow(SettingsError)
   })

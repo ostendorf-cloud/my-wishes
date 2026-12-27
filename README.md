@@ -113,6 +113,7 @@ The app image is [static-server](https://github.com/ostendorf-cloud/static-serve
 | `STATIC_SERVER_VAR_API_URL` | Origin of the API. Leave it empty when the API answers on the same host below `/api`, as it does on the live site. |
 | `STATIC_SERVER_VAR_IMPRINT_URL` | Address of the imprint. The footer shows no link while it is empty. |
 | `STATIC_SERVER_VAR_PRIVACY_URL` | Address of the privacy policy. The footer shows no link while it is empty. |
+| `STATIC_SERVER_VAR_DOCS_URL` | Address of the documentation. The footer links it in the language of the page and shows no link while it is empty. |
 | `STATIC_SERVER_PUBLIC_URL` | Public address, when the app runs below a path. |
 
 ## 👤 Who gets an account

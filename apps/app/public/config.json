@@ -1,5 +1,6 @@
 {
   "api_url": "http://localhost:8080",
   "imprint_url": "",
-  "privacy_url": ""
+  "privacy_url": "",
+  "docs_url": ""
 }

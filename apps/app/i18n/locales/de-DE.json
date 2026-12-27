@@ -339,9 +339,10 @@
     "system": "System"
   },
   "legal": {
-    "label": "Rechtliches",
+    "label": "Rechtliches und Hilfe",
     "imprint": "Impressum",
     "privacy": "Datenschutz",
+    "docs": "Dokumentation",
     "newTab": "(öffnet in einem neuen Tab)"
   },
   "settings": {

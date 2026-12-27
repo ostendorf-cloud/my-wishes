@@ -11,6 +11,11 @@ export interface RuntimeSettings {
   imprint_url: string | null
   /** The privacy policy: the page of the landing page or any other address. Optional. Null means no link. */
   privacy_url: string | null
+  /**
+   * The documentation site. The language of the page is appended, so it has no trailing slash.
+   * Optional. Null means no link.
+   */
+  docs_url: string | null
 }
 
 export class SettingsError extends Error {
@@ -35,6 +40,11 @@ function parseUrl(source: Record<string, unknown>, field: string): URL | null {
   return parsed
 }
 
+/** Origin and path, so that a path can be appended. */
+function withoutTrailingSlash(url: URL): string {
+  return url.origin + url.pathname.replace(/\/+$/, '')
+}
+
 /** Checks the parsed content of `config.json` and returns the settings. */
 export function parseSettings(value: unknown): RuntimeSettings {
   if (typeof value !== 'object' || value === null) {
@@ -42,10 +52,12 @@ export function parseSettings(value: unknown): RuntimeSettings {
   }
   const source = value as Record<string, unknown>
   const api = parseUrl(source, 'api_url')
+  const docs = parseUrl(source, 'docs_url')
   return {
-    api_url: api ? api.origin + api.pathname.replace(/\/+$/, '') : '',
+    api_url: api ? withoutTrailingSlash(api) : '',
     imprint_url: parseUrl(source, 'imprint_url')?.href ?? null,
     privacy_url: parseUrl(source, 'privacy_url')?.href ?? null,
+    docs_url: docs ? withoutTrailingSlash(docs) : null,
   }
 }
 

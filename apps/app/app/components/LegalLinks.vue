@@ -1,14 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// The links to the imprint and to the privacy policy: the pages of the landing page or any other
-// address. They show when the settings name an address, open in a new tab and are absent otherwise.
-const { t } = useI18n()
+// The links of the footer: the imprint, the privacy policy and the documentation. The first two are
+// the pages of the landing page or any other address, the documentation opens in the language of the
+// page. A link shows when the settings name its address and opens in a new tab.
+const { t, locale } = useI18n()
 const { $settings } = useNuxtApp()
 
 const links = computed(() =>
   [
     { href: $settings.imprint_url, label: t('legal.imprint') },
     { href: $settings.privacy_url, label: t('legal.privacy') },
+    { href: $settings.docs_url && `${$settings.docs_url}/${locale.value}/`, label: t('legal.docs') },
   ].filter((link): link is { href: string; label: string } => link.href !== null),
 )
 </script>

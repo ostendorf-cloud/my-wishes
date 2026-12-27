@@ -137,6 +137,8 @@ services:
       # The links to the imprint and the privacy policy, hosted elsewhere. Empty means no link.
       STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-}
       STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-}
+      # The documentation site. Empty means no link.
+      STATIC_SERVER_VAR_DOCS_URL: ${DOCS_URL:-}
       STATIC_SERVER_LOG_LEVEL: info
     read_only: true
     ports:
