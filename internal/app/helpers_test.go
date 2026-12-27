@@ -88,6 +88,20 @@ type fakePreviewer struct {
 	err     error
 	calls   int
 	lastURL string
+	// picture and pictureErr answer FetchPicture.
+	picture    []byte
+	pictureErr error
+}
+
+func (f *fakePreviewer) FetchPicture(_ context.Context, rawURL string, limit int64) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	f.lastURL = rawURL
+	if f.pictureErr == nil && int64(len(f.picture)) > limit {
+		return nil, preview.ErrFetch
+	}
+	return f.picture, f.pictureErr
 }
 
 func (f *fakePreviewer) Fetch(_ context.Context, rawURL string) (preview.Result, error) {

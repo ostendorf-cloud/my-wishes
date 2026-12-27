@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package preview reads what a shop page publishes about a product, so that a link fills a wish.
-// The link comes from a signed in owner but points anywhere, which makes the fetch a server side
+// Package preview makes the outbound requests of the server: it reads what a shop page publishes
+// about a product, so that a link fills a wish, and it downloads the file of a picture link.
+// A link comes from a signed in owner but points anywhere, which makes the fetch a server side
 // request forgery tool. Three things hold it in check: the dialer refuses every address that is not
 // a public unicast address at the moment of the connection (guard.go, client.go), the fetch is
-// bounded in redirects, time and size (client.go), and the page is untrusted text (parse.go).
+// bounded in redirects, time and size (client.go), and what comes back is untrusted: the page is read
+// as text (parse.go), and the caller of FetchPicture checks the bytes.
 package preview
 
 import (
@@ -20,7 +22,11 @@ import (
 	_ "golang.org/x/image/webp" // Registers the decoder that image.DecodeConfig uses.
 )
 
-const maxImageSide = 8000
+const (
+	maxImageSide = 8000
+	// acceptImages is the Accept header of a request for a picture.
+	acceptImages = "image/jpeg,image/png,image/webp,image/gif"
+)
 
 var (
 	pageTypes  = []string{"text/html", "application/xhtml+xml"}
@@ -76,7 +82,7 @@ func (c *Client) fetchImage(ctx context.Context, raw string) (Image, error) {
 	if err != nil {
 		return Image{}, err
 	}
-	r, err := c.get(ctx, u, "image/jpeg,image/png,image/webp,image/gif", "", c.maxImage, imageTypes...)
+	r, err := c.get(ctx, u, acceptImages, "", c.maxImage, imageTypes...)
 	if err != nil {
 		return Image{}, err
 	}

@@ -14,30 +14,31 @@ import (
 
 // StatusByCode is the one table of HTTP statuses per error code of the contract.
 var StatusByCode = map[gen.ErrorCode]int{
-	gen.Unauthenticated:  http.StatusUnauthorized,
-	gen.Forbidden:        http.StatusForbidden,
-	gen.OriginNotAllowed: http.StatusForbidden,
-	gen.NotFound:         http.StatusNotFound,
-	gen.ValidationFailed: http.StatusBadRequest,
-	gen.Conflict:         http.StatusConflict,
-	gen.AnswerLimit:      http.StatusConflict,
-	gen.EmailTaken:       http.StatusConflict,
-	gen.SignupClosed:     http.StatusForbidden,
-	gen.ListClosed:       http.StatusForbidden,
-	gen.NotAvailable:     http.StatusConflict,
-	gen.HasReservation:   http.StatusConflict,
-	gen.HasPledge:        http.StatusConflict,
-	gen.NotPledgeable:    http.StatusConflict,
-	gen.CommentLimit:     http.StatusConflict,
-	gen.PreviewFailed:    http.StatusUnprocessableEntity,
-	gen.PayloadTooLarge:  http.StatusRequestEntityTooLarge,
-	gen.RateLimited:      http.StatusTooManyRequests,
-	gen.PicturesOff:      http.StatusServiceUnavailable,
-	gen.TotpRequired:     http.StatusUnauthorized,
-	gen.TotpInvalid:      http.StatusUnauthorized,
-	gen.TotpNotPending:   http.StatusConflict,
-	gen.TotpEnabled:      http.StatusConflict,
-	gen.Internal:         http.StatusInternalServerError,
+	gen.Unauthenticated:   http.StatusUnauthorized,
+	gen.Forbidden:         http.StatusForbidden,
+	gen.OriginNotAllowed:  http.StatusForbidden,
+	gen.NotFound:          http.StatusNotFound,
+	gen.ValidationFailed:  http.StatusBadRequest,
+	gen.Conflict:          http.StatusConflict,
+	gen.AnswerLimit:       http.StatusConflict,
+	gen.EmailTaken:        http.StatusConflict,
+	gen.SignupClosed:      http.StatusForbidden,
+	gen.ListClosed:        http.StatusForbidden,
+	gen.NotAvailable:      http.StatusConflict,
+	gen.HasReservation:    http.StatusConflict,
+	gen.HasPledge:         http.StatusConflict,
+	gen.NotPledgeable:     http.StatusConflict,
+	gen.CommentLimit:      http.StatusConflict,
+	gen.PreviewFailed:     http.StatusUnprocessableEntity,
+	gen.PictureLinkFailed: http.StatusUnprocessableEntity,
+	gen.PayloadTooLarge:   http.StatusRequestEntityTooLarge,
+	gen.RateLimited:       http.StatusTooManyRequests,
+	gen.PicturesOff:       http.StatusServiceUnavailable,
+	gen.TotpRequired:      http.StatusUnauthorized,
+	gen.TotpInvalid:       http.StatusUnauthorized,
+	gen.TotpNotPending:    http.StatusConflict,
+	gen.TotpEnabled:       http.StatusConflict,
+	gen.Internal:          http.StatusInternalServerError,
 }
 
 // Error is an error with a stable code. A handler returns it, and the edge turns it into the answer.
@@ -100,6 +101,7 @@ var (
 	ErrNotPledgeable     = &Error{Code: gen.NotPledgeable, Title: "The wish cannot take pledges"}
 	ErrCommentLimit      = &Error{Code: gen.CommentLimit, Title: "No more comments are possible on this wish"}
 	ErrPreviewFailed     = &Error{Code: gen.PreviewFailed, Title: "The page of the link could not be read"}
+	ErrPictureLinkFailed = &Error{Code: gen.PictureLinkFailed, Title: "The picture of the link could not be read"}
 	ErrRateLimited       = &Error{Code: gen.RateLimited, Title: "Too many attempts, try again later"}
 	ErrPicturesOff       = &Error{Code: gen.PicturesOff, Title: "Pictures are turned off on this server"}
 	ErrTOTPRequired      = &Error{Code: gen.TotpRequired, Title: "A code of the second factor is required"}

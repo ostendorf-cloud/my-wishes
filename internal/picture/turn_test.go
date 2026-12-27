@@ -82,3 +82,16 @@ func TestClean_DoesNotTurnForAnEndedContext(t *testing.T) {
 		t.Errorf("Clean() after that: %v", err)
 	}
 }
+
+// A picture can pass Inspect and still be too large after the turn, so a caller of Clean has to
+// answer ErrTooLarge too.
+func TestCleanRefusesAPictureThatGrowsWhenTurned(t *testing.T) {
+	t.Parallel()
+	img, err := picture.Inspect(bytes.NewReader(picturetest.GrowsWhenTurned()))
+	if err != nil {
+		t.Fatalf("Inspect() error = %v", err)
+	}
+	if _, err := picture.Clean(t.Context(), img); !errors.Is(err, picture.ErrTooLarge) {
+		t.Fatalf("Clean() error = %v, want ErrTooLarge", err)
+	}
+}

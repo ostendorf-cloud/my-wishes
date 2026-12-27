@@ -15,6 +15,7 @@ import (
 	"github.com/ostendorf-cloud/wishlist/internal/api/gen"
 	"github.com/ostendorf-cloud/wishlist/internal/picture"
 	"github.com/ostendorf-cloud/wishlist/internal/picture/picturetest"
+	"github.com/ostendorf-cloud/wishlist/internal/preview"
 )
 
 const octet = "application/octet-stream"
@@ -354,6 +355,7 @@ func TestPicturesOff(t *testing.T) {
 	check("upload", owner.putRaw(path, octet, picturetest.PNG(1, 1)))
 	check("remove", owner.delete(path))
 	check("get", owner.get(path))
+	check("link", owner.post(path+"-link", map[string]any{"picture_url": "https://shop.example/a.png"}))
 
 	token := owner.share(list)
 	check("guest get", e.client().get("/shared/"+token+"/wishes/"+wish.Id.String()+"/picture"))
@@ -714,4 +716,165 @@ func TestUploadsAreLimitedPerOwner(t *testing.T) {
 
 	f.env.clock.Advance(10 * time.Minute)
 	f.upload(t, png)
+}
+
+const pictureLink = "https://shop.example/images/vase.jpg"
+
+// linkFixture is pictureFixture with a previewer that answers a picture link.
+type linkFixture struct {
+	pictureFixture
+	previews *fakePreviewer
+}
+
+func newLinks(t *testing.T) linkFixture {
+	t.Helper()
+	store := &picturetest.Memory{}
+	p := &fakePreviewer{result: shopResult(), picture: picturetest.PNG(4, 4)}
+	e := newEnvFull(t, p, store)
+	owner := e.client()
+	owner.signup("ada@example.com")
+	list := owner.createList("Birthday")
+	wish := owner.createWish(list, map[string]any{"title": "Vase"})
+	return linkFixture{pictureFixture{env: e, store: store, owner: owner, list: list, wish: wish}, p}
+}
+
+func (f linkFixture) setLink(c *client, link string) response {
+	return c.post(f.path()+"-link", map[string]any{"picture_url": link})
+}
+
+func TestAPictureLinkSetsThePicture(t *testing.T) {
+	t.Parallel()
+	f := newLinks(t)
+	// The wish has the picture of a shop page, which the link replaces.
+	res := f.owner.patch("/wishes/"+f.wish.Id.String(), map[string]any{"image_id": previewImage(t, f.owner)})
+	if res.Status != http.StatusOK {
+		t.Fatalf("attach = %d %s", res.Status, res.Body)
+	}
+	for range 2 {
+		before := f.store.Keys()
+		res = f.setLink(f.owner, pictureLink)
+		if res.Status != http.StatusOK {
+			t.Fatalf("link = %d %s", res.Status, res.Body)
+		}
+		var w gen.Wish
+		res.decode(t, &w)
+		if !w.HasPicture || w.ImageId != nil {
+			t.Errorf("after a link: has_picture %v, image_id %v", w.HasPicture, w.ImageId)
+		}
+		// The second round deletes the object of the first.
+		if keys := f.store.Keys(); len(keys) != 1 || slices.Contains(before, keys[0]) {
+			t.Errorf("keys = %v, were %v", keys, before)
+		}
+	}
+	if f.previews.lastURL != pictureLink {
+		t.Errorf("fetched %q", f.previews.lastURL)
+	}
+}
+
+func TestALinkedPictureIsStoredWithoutMetadata(t *testing.T) {
+	t.Parallel()
+	f := newLinks(t)
+	f.previews.picture = picturetest.JPEGWith(picturetest.CornersJPEG(64, 32), picturetest.JPEGExif(6))
+	if res := f.setLink(f.owner, pictureLink); res.Status != http.StatusOK {
+		t.Fatalf("link = %d %s", res.Status, res.Body)
+	}
+	body := f.owner.get(f.path()).Body
+	if bytes.Contains(body, []byte("Exif")) || bytes.Contains(body, []byte(picturetest.Marker)) {
+		t.Error("the picture still holds its metadata")
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(body))
+	if err != nil || cfg.Width != 32 || cfg.Height != 64 {
+		t.Errorf("size = %dx%d, %v, want 32x64", cfg.Width, cfg.Height, err)
+	}
+}
+
+func TestAFailedPictureLinkKeepsTheOldPicture(t *testing.T) {
+	t.Parallel()
+	f := newLinks(t)
+	f.upload(t, picturetest.PNG(2, 2))
+	keys := f.store.Keys()
+	turned := picturetest.JPEGWith(picturetest.CornersJPEG(64, 32), picturetest.JPEGExif(6))
+	tests := []struct {
+		name string
+		data []byte
+		err  error
+	}{
+		{name: "fetch failed", err: preview.ErrFetch},
+		{name: "html", data: []byte("<!DOCTYPE html><title>x</title>")},
+		{name: "empty", data: []byte{}},
+		{name: "truncated", data: picturetest.JPEG(4, 4)[:6]},
+		{name: "cannot be turned", data: turned[:len(turned)-40]},
+		{name: "too wide", data: picturetest.WebPLossless(picture.MaxSide+1, 1)},
+		{name: "too many pixels", data: picturetest.WebPExtended(6000, 4001)},
+		{name: "too large once turned", data: picturetest.GrowsWhenTurned()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f.previews.picture, f.previews.pictureErr = tt.data, tt.err
+			res := f.setLink(f.owner, pictureLink)
+			if res.Status != http.StatusUnprocessableEntity || res.code(t) != gen.PictureLinkFailed {
+				t.Errorf("link = %d %s, want 422 picture_link_failed", res.Status, res.Body)
+			}
+			if got := f.store.Keys(); !reflect.DeepEqual(got, keys) {
+				t.Errorf("keys = %v, want %v", got, keys)
+			}
+		})
+	}
+}
+
+func TestPictureLinkRefusals(t *testing.T) {
+	t.Parallel()
+	f := newLinks(t)
+	for _, link := range []string{"", "ftp://shop.example/a.png", "http://shop.example:8080/a.png"} {
+		res := f.setLink(f.owner, link)
+		if res.Status != http.StatusBadRequest {
+			t.Fatalf("%q = %d %s", link, res.Status, res.Body)
+		}
+		if _, field, code := fieldOf(t, res); field != "picture_url" || code != gen.InvalidFormat {
+			t.Errorf("%q: field error = %q %q", link, field, code)
+		}
+	}
+	eve := f.env.client()
+	eve.signup("eve@example.com")
+	if res := f.setLink(eve, pictureLink); res.Status != http.StatusNotFound {
+		t.Errorf("link by another owner = %d %s", res.Status, res.Body)
+	}
+	if f.previews.calls != 0 {
+		t.Errorf("a refused call made %d outbound requests", f.previews.calls)
+	}
+	if keys := f.store.Keys(); len(keys) != 0 {
+		t.Errorf("a refused call left objects: %v", keys)
+	}
+}
+
+func TestPictureLinksAreLimitedPerOwner(t *testing.T) {
+	t.Parallel()
+	limited := func(t *testing.T, f linkFixture) {
+		t.Helper()
+		res := f.setLink(f.owner, pictureLink)
+		if res.Status != http.StatusTooManyRequests || res.code(t) != gen.RateLimited || res.Header.Get("Retry-After") == "" {
+			t.Errorf("link = %d %v %s, want 429 rate_limited with Retry-After", res.Status, res.Header, res.Body)
+		}
+	}
+	t.Run("the limit of outbound requests", func(t *testing.T) {
+		t.Parallel()
+		f := newLinks(t)
+		for range 20 {
+			if res := f.setLink(f.owner, pictureLink); res.Status != http.StatusOK {
+				t.Fatalf("link = %d %s", res.Status, res.Body)
+			}
+		}
+		limited(t, f)
+	})
+	t.Run("the limit of uploads", func(t *testing.T) {
+		t.Parallel()
+		f := newLinks(t)
+		for range 30 {
+			f.upload(t, picturetest.PNG(1, 1))
+		}
+		limited(t, f)
+		if f.previews.calls != 0 {
+			t.Errorf("a limited call made %d outbound requests", f.previews.calls)
+		}
+	})
 }

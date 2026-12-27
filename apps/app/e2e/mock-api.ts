@@ -497,6 +497,20 @@ function handle(
       },
     }
   }
+  const pictureLink = /^\/api\/wishes\/([^/]+)\/picture-link$/.exec(path)
+  if (pictureLink && method === 'POST') {
+    const link = URL.parse(String(body.picture_url ?? ''))
+    if (!link || !['http:', 'https:'].includes(link.protocol))
+      return problem(400, 'validation_failed', [{ field: 'picture_url', code: 'invalid_format' }])
+    const wish = wishes.find(
+      (w) => w.id === pictureLink[1] && lists.some((l) => l.id === w.listId && l.ownerId === ownerId),
+    )
+    if (!wish) return problem(404, 'not_found')
+    if (link.hostname !== 'shop.example') return problem(422, 'picture_link_failed')
+    wish.picture = { type: 'image/png', bytes: picture }
+    wish.image_id = null
+    return { status: 200, body: publicWish(wish) }
+  }
   if (path === `/api/images/${imageId}` && method === 'GET') return { status: 200, image: picture }
   if (path === '/api/tokens') {
     if (method === 'GET') {

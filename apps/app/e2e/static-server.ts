@@ -44,6 +44,7 @@ createServer(async (request, response) => {
         api_url: apiUrl,
         imprint_url: 'https://example.com/imprint',
         privacy_url: 'https://example.com/privacy',
+        docs_url: 'https://docs.example.com',
       }),
     )
     return

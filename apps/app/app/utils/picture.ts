@@ -34,10 +34,15 @@ function apiBase(apiUrl: string): string {
   return `${apiUrl}/api`
 }
 
-/** What the owner did with the picture in the form of a wish. Nothing is `{ file: null, remove: false }`. */
+/**
+ * What the owner did with the picture in the form of a wish. Nothing is `{ file: null, url: '', remove: false }`.
+ * The first one that is set counts: the file, then the link, then the removal.
+ */
 export interface PictureChange {
   /** A new picture to upload. */
   file: File | null
-  /** Take the current picture off the wish. Ignored when `file` is set, which replaces it. */
+  /** A link to a picture that the server downloads. Empty means none. */
+  url: string
+  /** Take the current picture off the wish. Ignored when `file` or `url` is set, which replace it. */
   remove: boolean
 }

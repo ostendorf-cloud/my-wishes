@@ -93,6 +93,7 @@ With `docs.enabled` the chart runs the image `wishlist-docs`, the user documenta
 - `ingress.enabled`, `ingress.className`, `httpRoute.enabled` and `httpRoute.parentRefs` apply to the docs too. The annotations and the TLS blocks of the docs Ingress are `docs.ingress.annotations` and `docs.ingress.tls`.
 - `docs.path` serves the site below a path, for example `/docs`. No route rewrites it.
 - `legal.imprintUrl` and `legal.privacyUrl` are the footer links of the docs too.
+- The footer of the app links the docs in the language of the page. With `docs.enabled` and `docs.host` it links these docs. `app.docsUrl` names another address and wins.
 - `docs.apiUrl` is the origin the "try it" page of the API reference may call. It is empty by default, so the content security policy of the docs allows no API origin. The CORS rules of the API allow only the origin of the app, so a call from the docs host fails in the browser even with the value set.
 
 ```sh
@@ -114,7 +115,7 @@ With the values of `legal.operator` the two pages show their text. It needs `nam
 
 ## Network policies
 
-With `networkPolicyEnabled` (default `true`) the API, the app and the docs accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link. The API refuses internal addresses itself. Set the list empty to turn the preview off.
+With `networkPolicyEnabled` (default `true`) the API, the app and the docs accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link and to download a picture link. The API refuses internal addresses itself. Set the list empty to turn both off.
 
 ## Test
 

@@ -38,6 +38,8 @@ const priceInvalid = ref(false)
 const imageId = ref<string | null>(props.wish?.image_id ?? null)
 const file = ref<File | null>(null)
 const removeCurrent = ref(false)
+const pictureLink = ref('')
+const fileInput = useTemplateRef<HTMLInputElement>('fileInput')
 
 const imageSrc = useImageUrl()
 const { mutateAsync: readLink, isLoading: reading } = useWishPreview()
@@ -111,7 +113,23 @@ function pick(event: Event) {
     return
   }
   file.value = chosen
-  if (chosen) removeCurrent.value = false
+  if (chosen) {
+    pictureLink.value = ''
+    removeCurrent.value = false
+  }
+}
+// The form holds one choice: a file, a link or the removal.
+function typeLink(value: string) {
+  pictureLink.value = value
+  if (value === '') return
+  file.value = null
+  if (fileInput.value) fileInput.value.value = ''
+  pictureProblemKey.value = null
+  removeCurrent.value = false
+}
+function removePicture() {
+  pictureLink.value = ''
+  removeCurrent.value = true
 }
 
 const priorities = computed(() => [
@@ -137,7 +155,7 @@ function submit() {
       quantity: Math.max(1, Math.min(999, Math.trunc(Number(quantity.value)) || 1)),
       image_id: imageId.value,
     },
-    { file: file.value, remove: removeCurrent.value },
+    { file: file.value, url: pictureLink.value.trim(), remove: removeCurrent.value },
   )
 }
 const priceError = computed(() =>
@@ -261,6 +279,7 @@ function failure_(failure: Failure | null, field: string): string | undefined {
       <!-- A plain input: the library input binds its value, which a file input refuses. -->
       <input
         :id="pictureId"
+        ref="fileInput"
         type="file"
         :accept="pictureAccept"
         :aria-invalid="!!pictureError"
@@ -277,7 +296,7 @@ function failure_(failure: Failure | null, field: string): string | undefined {
           variant="outline"
           size="sm"
           class="min-h-11 md:min-h-8"
-          @click="removeCurrent = true"
+          @click="removePicture"
         >
           {{ t('wishForm.pictureRemove') }}
         </UiButton>
@@ -293,6 +312,16 @@ function failure_(failure: Failure | null, field: string): string | undefined {
         </UiButton>
       </div>
     </UiField>
+    <!-- No image of the link: the browser loads no foreign address. The server downloads it on save. -->
+    <TextField
+      :model-value="pictureLink"
+      type="url"
+      :label="t('fields.pictureUrl')"
+      :hint="t('fields.pictureUrlHint')"
+      :maxlength="2000"
+      :error="failure?.fields.picture_url"
+      @update:model-value="typeLink"
+    />
     <div class="flex flex-wrap gap-3">
       <UiButton type="submit" :disabled="busy" class="min-h-11 md:min-h-9">
         {{ busy ? t('common.saving') : t('common.save') }}

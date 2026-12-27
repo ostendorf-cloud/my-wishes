@@ -383,6 +383,36 @@ export interface paths {
         patch: operations["updateWish"];
         trace?: never;
     };
+    "/wishes/{wish_id}/picture-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the picture of a wish from a link
+         * @description Fetches the file at the link once and stores it as the picture of the wish, replacing the
+         *     one it had. The link must lead straight to a picture file, not to a page. The limits and
+         *     checks of an upload apply, and the metadata is removed. The address is not stored.
+         *
+         *     The server fetches public addresses on port 80 and 443 only, and it checks the address at
+         *     the moment of the connection. A blocked address, an unreachable host, a wrong status, a
+         *     wrong type and a file that is too large, unreadable or over the pixel limits give the same
+         *     answer, `picture_link_failed`, so the call cannot probe the network of the server. A call
+         *     counts against both the limit of previews and the limit of uploads of the owner.
+         */
+        post: operations["setWishPictureFromLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/wishes/{wish_id}/picture": {
         parameters: {
             query?: never;
@@ -784,7 +814,7 @@ export interface components {
          * @description The stable code of an error.
          * @enum {string}
          */
-        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "answer_limit" | "email_taken" | "signup_closed" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "comment_limit" | "preview_failed" | "payload_too_large" | "rate_limited" | "pictures_off" | "totp_required" | "totp_invalid" | "totp_not_pending" | "totp_enabled" | "internal";
+        ErrorCode: "unauthenticated" | "forbidden" | "origin_not_allowed" | "not_found" | "validation_failed" | "conflict" | "answer_limit" | "email_taken" | "signup_closed" | "list_closed" | "not_available" | "has_reservation" | "has_pledge" | "not_pledgeable" | "comment_limit" | "preview_failed" | "picture_link_failed" | "payload_too_large" | "rate_limited" | "pictures_off" | "totp_required" | "totp_invalid" | "totp_not_pending" | "totp_enabled" | "internal";
         SignupSettings: {
             /** @description Anyone may create an account with an email address and a password. */
             enabled: boolean;
@@ -960,6 +990,10 @@ export interface components {
         };
         WishPreviewInput: {
             url: string;
+        };
+        WishPictureLink: {
+            /** @description The address of a picture file. */
+            picture_url: string;
         };
         WishPreview: {
             /** @description The address of the page after the redirects. */
@@ -1897,6 +1931,45 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    setWishPictureFromLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                wish_id: components["parameters"]["WishId"];
+            };
+            cookie?: never;
+        };
+        /** @description The link of the picture file. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "picture_url": "https://shop.example/images/headphones.jpg"
+                 *     }
+                 */
+                "application/json": components["schemas"]["WishPictureLink"];
+            };
+        };
+        responses: {
+            /** @description The wish with its new picture. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wish"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
         };
     };
     getWishPicture: {

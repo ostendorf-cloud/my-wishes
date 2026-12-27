@@ -78,6 +78,7 @@
       "totp_invalid": "The code is wrong or was used already. Enter the next code from the app, or a recovery code.",
       "totp_not_pending": "No setup is waiting for a code. Turn on the second factor again.",
       "totp_enabled": "The second factor is on already.",
+      "picture_link_failed": "The picture behind this link could not be loaded. The link must lead straight to a JPEG, PNG, GIF or WebP picture of up to 5 MB and 6000 pixels on a side.",
       "preview_failed": "The page of this link could not be read. Check the link, or enter the details yourself."
     },
     "field": {
@@ -111,7 +112,7 @@
     "newList": "New list",
     "showArchived": "Show archived lists",
     "emptyTitle": "No lists yet",
-    "emptyText": "Create a list for a birthday, a wedding or any other occasion.",
+    "emptyText": "Create a list for Christmas, a birthday, a wedding or any other occasion.",
     "archivedBadge": "Archived",
     "sharedBadge": "Shared",
     "wishCount": "{n} wish | {n} wishes",
@@ -215,10 +216,11 @@
     "password": "Password",
     "passwordHint": "At least 10 characters.",
     "title": "Title",
-    "occasion": "Occasion",
+    "occasion": "Occasion (optional)",
     "greeting": "Greeting",
     "greetingHint": "Shown to guests above the list.",
-    "eventDate": "Date",
+    "eventDate": "Date (optional)",
+    "eventDateHint": "A collection of ideas needs no date.",
     "description": "Description",
     "url": "Link",
     "urlHint": "A web address starting with http:// or https://",
@@ -230,7 +232,9 @@
     "priority": "Priority",
     "quantity": "How many",
     "picture": "Picture",
-    "pictureHint": "JPEG, PNG, GIF or WebP, up to 5 MB and 6000 pixels on a side. Guests of your list see it."
+    "pictureHint": "JPEG, PNG, GIF or WebP, up to 5 MB and 6000 pixels on a side. Guests of your list see it.",
+    "pictureUrl": "Or a link to a picture",
+    "pictureUrlHint": "The address of the picture file, not of the product page. The server downloads the picture once when you save."
   },
   "tokens": {
     "title": "API tokens",
@@ -337,9 +341,10 @@
     "system": "System"
   },
   "legal": {
-    "label": "Legal",
+    "label": "Legal and help",
     "imprint": "Imprint",
     "privacy": "Privacy",
+    "docs": "Documentation",
     "newTab": "(opens in a new tab)"
   },
   "settings": {

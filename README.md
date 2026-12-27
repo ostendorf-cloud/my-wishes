@@ -27,7 +27,7 @@ A guest can also leave a comment on a wish. Only you read it, and you answer onl
 
 You never see what the guests took. The API does not send it to you, the database queries of your side do not read it, and tests fail when a change breaks that. So a gift stays a surprise.
 
-- A wish can have one picture: JPEG, PNG, GIF or WebP, up to 5 MiB and 6000 pixels on a side. The API keeps it in an S3 compatible object store and serves it to you and to the guests of your list. The browser never talks to the store, and a picture says nothing about what a guest took. The server removes the place, the device and the time from a file that you upload. Each owner may upload 30 pictures in 10 minutes. That file replaces the picture that came from a product link.
+- A wish can have one picture: JPEG, PNG, GIF or WebP, up to 5 MiB and 6000 pixels on a side. The API keeps it in an S3 compatible object store and serves it to you and to the guests of your list. The browser never talks to the store, and a picture says nothing about what a guest took. The server removes the place, the device and the time from a file that you upload. Instead of a file you can give a link to a picture: the server fetches it once, checks it like an upload and does not store the address. Each owner may upload 30 pictures in 10 minutes. A file or a picture link replaces the picture that came from a product link.
 - Two languages, German and English, and a light, a dark and a system theme.
 - A guest link is a secret. Revoke it or replace it and the old one stops working.
 - A guest is known by a cookie in their browser. The server sets it with the first wish they take, pledge for or comment on, and opening a list sets none. It stores only a hash of the cookie's key.
@@ -113,6 +113,7 @@ The app image is [static-server](https://github.com/ostendorf-cloud/static-serve
 | `STATIC_SERVER_VAR_API_URL` | Origin of the API. Leave it empty when the API answers on the same host below `/api`, as it does on the live site. |
 | `STATIC_SERVER_VAR_IMPRINT_URL` | Address of the imprint. The footer shows no link while it is empty. |
 | `STATIC_SERVER_VAR_PRIVACY_URL` | Address of the privacy policy. The footer shows no link while it is empty. |
+| `STATIC_SERVER_VAR_DOCS_URL` | Address of the documentation. The footer links it in the language of the page and shows no link while it is empty. |
 | `STATIC_SERVER_PUBLIC_URL` | Public address, when the app runs below a path. |
 
 ## 👤 Who gets an account
@@ -162,7 +163,7 @@ The landing page has its own imprint under `/imprint` and its own privacy page u
 
 The pictures of the hero come from the real app. `task landing:screenshots` builds the app, starts its mock API and takes the pictures in both languages and themes at 1280 and 2560 pixels into `apps/landing/public/screenshots`. `task landing:og-images` cuts the pictures for link previews from them. Both files are committed, so run the tasks again when the look of the app changes.
 
-The API fetches shop pages for the wish form, so it needs outbound access on the ports 80 and 443. Without it, filling a wish from a link answers `preview_failed` and everything else works.
+The API fetches shop pages and picture links, so it needs outbound access on the ports 80 and 443. Without it, filling a wish from a link answers `preview_failed`, a picture link answers `picture_link_failed` and everything else works.
 
 The server exposes six counters on the metrics port: `wishlist_accounts_created_total`, `wishlist_lists_created_total`, `wishlist_wishes_created_total`, `wishlist_share_tokens_set_total`, `wishlist_wishes_reserved_total` and `wishlist_wish_previews_total`, next to the HTTP and Go metrics. Only the last has a label, `result`, with the values `ok`, `invalid`, `failed` and `limited`.
 
@@ -207,7 +208,7 @@ The user documentation is in English and German at [docs.my-wishes.de](https://d
 
 See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
-The server fetches the link of a wish itself. It connects to public addresses only and checks the address at the moment of the connection, so a name that resolves to an internal host, a redirect to one and a changing DNS answer are all refused. It follows at most five redirects, uses the ports 80 and 443, reads at most 1 MiB of a page and 2 MiB of a picture, and gives up after 10 seconds. Each owner may make 20 previews in 10 minutes.
+The server fetches the link of a shop page and the link of a picture itself. It connects to public addresses only and checks the address at the moment of the connection, so a name that resolves to an internal host, a redirect to one and a changing DNS answer are all refused. It follows at most five redirects, uses the ports 80 and 443, reads at most 1 MiB of a page, 2 MiB of the picture of a page and 5 MiB of a picture link, and gives up after 10 seconds. Each owner may make 20 previews and picture links together in 10 minutes, and a picture link also counts against the 30 pictures.
 
 ## 📄 License
 

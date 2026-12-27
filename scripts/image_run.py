@@ -368,6 +368,7 @@ def real_steps(compose: str) -> Steps:
         # The settings of the running app image. The browser script expects the links they make.
         "IMPRINT_URL": LEGAL_SETTINGS["imprint_url"],
         "PRIVACY_URL": LEGAL_SETTINGS["privacy_url"],
+        "DOCS_URL": "https://docs.example.test",
         "REPOSITORY_URL": LANDING_SETTINGS["repository_url"],
         **OPERATOR_SETTINGS,
     }

@@ -56,6 +56,10 @@ spec:
             {{- with include "wishlist.legalEnv" . }}
             {{- . | nindent 12 }}
             {{- end }}
+            {{- with include "wishlist.appDocsUrl" . }}
+            - name: STATIC_SERVER_VAR_DOCS_URL
+              value: {{ . | quote }}
+            {{- end }}
             - name: STATIC_SERVER_BEHIND_TLS_PROXY
               value: {{ .Values.app.behindTlsProxy | quote }}
             - name: STATIC_SERVER_LOG_LEVEL

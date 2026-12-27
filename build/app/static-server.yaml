@@ -9,10 +9,12 @@ variables:
   # means no link.
   imprint_url: {type: url}
   privacy_url: {type: url}
+  # The documentation site. The app appends the language of the page. Empty means no link.
+  docs_url: {type: url}
 
 runtime_config:
   path: /config.json
-  variables: [api_url, imprint_url, privacy_url]
+  variables: [api_url, imprint_url, privacy_url, docs_url]
 
 csp:
   # The calls of the app to an API on another origin. An API on the same host needs no entry.

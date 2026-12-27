@@ -2,12 +2,12 @@
 
 // Package picture checks and cleans the pictures of wishes and serves them from the API.
 //
-// A picture comes from an upload, which is the only input: the server never fetches an address a
-// person typed to get one, so no outbound request is made here. What a person sends is untrusted
-// bytes. Inspect decides what they are from the bytes alone: the type is sniffed, the size and the
-// dimensions are bounded, and neither a client filename nor a client content type is looked at.
-// Clean removes their metadata and applies their orientation. The object key is random and made on
-// the server (NewKey).
+// A picture comes from an upload or from a link to a picture that an owner typed. The package makes
+// no request itself: the caller fetches the link behind the guard of package preview and hands the
+// bytes in. What a person sends, and what a link answers, is untrusted bytes. Inspect decides what
+// they are from the bytes alone: the type is sniffed, the size and the dimensions are bounded, and
+// neither a client filename nor a client content type is looked at. Clean removes their metadata
+// and applies their orientation. The object key is random and made on the server (NewKey).
 //
 // Serve answers a request for a picture. The package imports only the standard library, the WebP
 // decoder and the object store client, so it can never reach the tables of lists, wishes or

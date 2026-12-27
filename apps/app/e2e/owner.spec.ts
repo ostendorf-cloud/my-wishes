@@ -74,6 +74,9 @@ test('a sign-in the provider could not finish shows a notice and clears the quer
 test('an owner signs up, makes a list and a wish and shares it', async ({ page }) => {
   await signUp(page)
   await expect(page.getByText('No lists yet')).toBeVisible()
+  await expect(
+    page.getByText('Create a list for Christmas, a birthday, a wedding or any other occasion.'),
+  ).toBeVisible()
   await expectAccessible(page)
 
   const link = await listWithWish(page)
@@ -411,6 +414,136 @@ test.describe('the language without a language in the address', () => {
       })
     })
   }
+})
+
+test('a list needs no date and no occasion', async ({ page, browser }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await signUp(page)
+  await page.getByRole('link', { name: 'New list' }).click()
+  await expect(page.getByLabel('Occasion (optional)')).toBeVisible()
+  await expect(page.getByLabel('Date (optional)')).toHaveAccessibleDescription(
+    'A collection of ideas needs no date.',
+  )
+  await expectAccessible(page)
+  await expectNoSidewaysScroll(page)
+  await page.getByLabel('Title').fill('Ideas')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: 'Ideas' })).toBeVisible()
+
+  // Nothing stands where a date or an occasion would, and no separator is left over.
+  const clean = async (target: typeof page) => {
+    const text = await target.getByRole('main').innerText()
+    expect(text).not.toMatch(/null|undefined|Invalid Date/)
+    expect(text).not.toMatch(/^\s*[·,|–-]|[·,|–-]\s*$/m)
+  }
+  await clean(page)
+  await page.getByRole('button', { name: 'Create guest link' }).click()
+  const link = await page.getByLabel('Guest link', { exact: true }).inputValue()
+  const guest = await (await browser.newContext()).newPage()
+  await guest.goto(link)
+  await expect(guest.getByRole('heading', { name: 'Ideas' })).toBeVisible()
+  await clean(guest)
+  await guest.context().close()
+  await page.getByRole('link', { name: 'Your lists', exact: true }).first().click()
+  await expect(page.getByRole('link', { name: 'Ideas' })).toBeVisible()
+  await clean(page)
+
+  // A date that was set is removed again.
+  await page.getByRole('link', { name: 'Ideas' }).click()
+  await page.getByRole('link', { name: 'Edit list' }).click()
+  await page.getByLabel('Date (optional)').fill('2027-12-24')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('December 24, 2027')).toBeVisible()
+  await page.getByRole('link', { name: 'Edit list' }).click()
+  await page.getByLabel('Date (optional)').fill('')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: 'Ideas' })).toBeVisible()
+  await expect(page.getByText('December 24, 2027')).toHaveCount(0)
+  await clean(page)
+})
+
+test('the footer links to the documentation in the language of the page', async ({ page }) => {
+  for (const [locale, name] of [
+    ['en-US', 'Documentation'],
+    ['de-DE', 'Dokumentation'],
+  ]) {
+    await page.goto(`/${locale}/login`)
+    const docs = page.getByRole('link', { name })
+    await expect(docs).toHaveAttribute('href', `https://docs.example.com/${locale}/`)
+    await expect(docs).toHaveAttribute('target', '_blank')
+    await expect(docs).toHaveAttribute('rel', 'noopener noreferrer')
+  }
+})
+
+test('a wish takes its picture from a link, on a new wish and on edit', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const foreign: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).hostname === 'shop.example') foreign.push(request.url())
+  })
+  await signUp(page)
+  await listWithWish(page)
+
+  await page.getByRole('link', { name: 'Add wish' }).click()
+  await page.getByLabel('Title').fill('Vase')
+  const file = page.getByLabel('Picture', { exact: true })
+  const link = page.getByLabel('Or a link to a picture')
+  // A file and a link clear each other.
+  await file.setInputFiles(tinyPng)
+  await link.fill('https://shop.example/vase.png')
+  await expect(file).toHaveValue('')
+  await file.setInputFiles(tinyPng)
+  await expect(link).toHaveValue('')
+  await link.fill('https://shop.example/vase.png')
+  await expect(file).toHaveValue('')
+  await expectAccessible(page)
+  await expectNoSidewaysScroll(page)
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expectPicture(page, 'Vase')
+
+  // Typing a link takes back a pending removal.
+  await page.getByRole('link', { name: 'Edit: Vase' }).click()
+  await page.getByRole('button', { name: 'Remove the picture' }).click()
+  await link.fill('https://shop.example/other.png')
+  await expect(page.getByText('The picture will be removed when you save.')).toHaveCount(0)
+  await expectAccessible(page)
+  await expectNoSidewaysScroll(page)
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expectPicture(page, 'Vase')
+
+  await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+  await link.fill('https://shop.example/espresso.png')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expectPicture(page, 'Espresso machine')
+  expect(foreign).toEqual([])
+})
+
+test.describe('a failed picture link', () => {
+  test.use({ allowStatuses: [422] })
+
+  test('keeps the wish and shows why', async ({ page }) => {
+    const foreign: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).hostname === 'other.example') foreign.push(request.url())
+    })
+    await signUp(page)
+    await listWithWish(page)
+    await page.getByRole('link', { name: 'Add wish' }).click()
+    await page.getByLabel('Title').fill('Vase')
+    const link = page.getByLabel('Or a link to a picture')
+    await link.fill('https://other.example/vase.png')
+    await page.getByRole('button', { name: 'Save' }).click()
+    // The wish is saved, and the owner lands on its form.
+    await expect(page.getByRole('heading', { name: 'Edit wish' })).toBeVisible()
+    await expect(page.getByText(/The picture behind this link could not be loaded/)).toBeVisible()
+    await expect(page.getByLabel('Title')).toHaveValue('Vase')
+
+    await link.fill('https://other.example/vase.png')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('alert')).toContainText('could not be loaded')
+    await expect(page.getByLabel('Title')).toHaveValue('Vase')
+    expect(foreign).toEqual([])
+  })
 })
 
 test('the footer links to the imprint and the privacy page of the operator', async ({ page }) => {

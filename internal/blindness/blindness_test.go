@@ -141,8 +141,8 @@ func TestNoMCPToolSchemaNamesWhatGuestsTook(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(schemas) != 7 {
-		t.Errorf("the endpoint has %d tools, want 7: %v", len(schemas), slices.Sorted(maps.Keys(schemas)))
+	if len(schemas) != 8 {
+		t.Errorf("the endpoint has %d tools, want 8: %v", len(schemas), slices.Sorted(maps.Keys(schemas)))
 	}
 	report(t, blindness.ToolSchemas(schemas))
 }

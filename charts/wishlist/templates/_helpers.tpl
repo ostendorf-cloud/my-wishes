@@ -122,6 +122,18 @@ The addresses of the landing page for static-server. The link to the app is `lan
 {{- end -}}
 {{- end }}
 
+{{/*
+The documentation that the app links: `app.docsUrl`, else the address of the docs of this chart when `docs.enabled`
+is on. Empty means no link.
+*/}}
+{{- define "wishlist.appDocsUrl" -}}
+{{- if .Values.app.docsUrl -}}
+{{- .Values.app.docsUrl -}}
+{{- else if .Values.docs.enabled -}}
+{{- include "wishlist.docsUrl" . -}}
+{{- end -}}
+{{- end }}
+
 {{/* The name of the ServiceAccount. Argument: dict "root" . "component" "api" "values" .Values.api */}}
 {{- define "wishlist.serviceAccountName" -}}
 {{- if .values.serviceAccount.create -}}

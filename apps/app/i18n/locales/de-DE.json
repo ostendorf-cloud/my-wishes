@@ -78,6 +78,7 @@
       "totp_invalid": "Der Code ist falsch oder wurde schon benutzt. Gib den nächsten Code aus der App oder einen Wiederherstellungscode ein.",
       "totp_not_pending": "Es gibt keine offene Einrichtung. Schalte den zweiten Faktor noch einmal ein.",
       "totp_enabled": "Der zweite Faktor ist schon eingeschaltet.",
+      "picture_link_failed": "Das Bild hinter dem Link konnte nicht geladen werden. Der Link muss direkt zu einem Bild als JPEG, PNG, GIF oder WebP bis 5 MB und 6000 Pixel pro Seite führen.",
       "preview_failed": "Die Seite hinter dem Link konnte nicht gelesen werden. Prüfe den Link oder trage die Angaben selbst ein."
     },
     "field": {
@@ -111,7 +112,7 @@
     "newList": "Neue Liste",
     "showArchived": "Archivierte Listen anzeigen",
     "emptyTitle": "Noch keine Listen",
-    "emptyText": "Lege eine Liste an, zum Beispiel für einen Geburtstag oder eine Hochzeit.",
+    "emptyText": "Lege eine Liste an, zum Beispiel für Weihnachten, einen Geburtstag oder eine Hochzeit.",
     "archivedBadge": "Archiviert",
     "sharedBadge": "Geteilt",
     "wishCount": "{n} Wunsch | {n} Wünsche",
@@ -215,10 +216,11 @@
     "password": "Passwort",
     "passwordHint": "Mindestens 10 Zeichen.",
     "title": "Titel",
-    "occasion": "Anlass",
+    "occasion": "Anlass (optional)",
     "greeting": "Begrüßung",
     "greetingHint": "Gäste lesen sie über der Liste.",
-    "eventDate": "Datum",
+    "eventDate": "Datum (optional)",
+    "eventDateHint": "Für eine Sammlung von Ideen brauchst du kein Datum.",
     "description": "Beschreibung",
     "url": "Link",
     "urlHint": "Eine Webadresse, die mit http:// oder https:// beginnt",
@@ -230,7 +232,9 @@
     "priority": "Wichtigkeit",
     "quantity": "Anzahl",
     "picture": "Bild",
-    "pictureHint": "JPEG, PNG, GIF oder WebP, bis 5 MB und 6000 Pixel pro Seite. Gäste deiner Liste sehen es."
+    "pictureHint": "JPEG, PNG, GIF oder WebP, bis 5 MB und 6000 Pixel pro Seite. Gäste deiner Liste sehen es.",
+    "pictureUrl": "Oder Link zu einem Bild",
+    "pictureUrlHint": "Die Adresse der Bilddatei, nicht der Produktseite. Der Server lädt das Bild beim Speichern einmal herunter."
   },
   "tokens": {
     "title": "API-Token",
@@ -337,9 +341,10 @@
     "system": "System"
   },
   "legal": {
-    "label": "Rechtliches",
+    "label": "Rechtliches und Hilfe",
     "imprint": "Impressum",
     "privacy": "Datenschutz",
+    "docs": "Dokumentation",
     "newTab": "(öffnet in einem neuen Tab)"
   },
   "settings": {

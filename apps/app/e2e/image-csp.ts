@@ -239,8 +239,9 @@ try {
     problems.push('the page has no referrer meta tag with no-referrer')
   }
 
-  // The links to the imprint and the privacy policy come from config.json of the running image.
-  for (const href of [process.env.IMPRINT_URL, process.env.PRIVACY_URL]) {
+  // The links of the footer come from config.json of the running image.
+  const docs = process.env.DOCS_URL && `${process.env.DOCS_URL}/en-US/`
+  for (const href of [process.env.IMPRINT_URL, process.env.PRIVACY_URL, docs]) {
     if (!href) continue
     await page
       .locator(`a[href="${href}"][rel="noopener noreferrer"][target="_blank"]`)
