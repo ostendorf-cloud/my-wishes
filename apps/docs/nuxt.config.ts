@@ -20,8 +20,8 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   telemetry: false,
 
-  // The brand tokens, loaded after the layer.
-  css: ['~/assets/css/main.css'],
+  // The color tokens of the product, loaded after the layer.
+  css: ['@wishlist/theme/tokens.css'],
 
   devServer: {
     host: '127.0.0.1',

@@ -21,7 +21,7 @@ A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists 
 - `charts/wishlist` is the Helm chart of the API, the app and, when enabled, the docs (`docs.enabled`) and the landing page (`landing.enabled`, on its own host). Its `README.md` is generated: `task generate` runs helm-docs. The checks are `task check:chart-lint`, `check:chart-unittest`, `check:chart-kubeconform`, `check:chart-docs` and `check:chart-install` (a k3s cluster in a container, with the images from `task image`). `task release:chart` packages and publishes it with the images.
 - Cookies are `__Host-wishlist_session`, `__Host-wishlist_csrf`, `__Host-wishlist_guest` and `__Host-wishlist_oidc`. Only hashes of tokens are stored.
 - Go tests run against real PostgreSQL. Set `WISHLIST_TEST_POSTGRES_URL` to use one that is already running, otherwise Compose starts one.
-- The app has the locales `de-DE` and `en-US`, and so has the landing page. Every text is a message key in `apps/app/i18n/locales` or `apps/landing/i18n/locales`. Colors live in `apps/app/app/assets/css/app.css` and, for the landing page, `apps/landing/app/assets/css/landing.css` only.
+- The app has the locales `de-DE` and `en-US`, and so has the landing page. Every text is a message key in `apps/app/i18n/locales` or `apps/landing/i18n/locales`. Colors live only in `packages/theme/tokens.css`, which the app, the docs and the landing page import, and the favicons repeat the accent.
 
 ## Commands
 

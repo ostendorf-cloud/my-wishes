@@ -1,75 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
- * The look of the landing page of my-wishes: warm neutral grays and one coral accent. They override
- * the tokens of the UI library. The accent is the role `primary`: it marks the main action, the
- * focus ring, the mark and the small labels. The landing has its own look and does not take the
- * tokens of the web app. This is the only place of the landing page with color values.
+ * The layout of the landing page of my-wishes. It holds no color value: the colors come from the
+ * tokens of `@wishlist/theme`.
  */
-:root {
-  --radius: 0.625rem;
-
-  --background: oklch(0.985 0.004 60);
-  --foreground: oklch(0.24 0.012 40);
-  --card: oklch(1 0.002 60);
-  --card-foreground: oklch(0.24 0.012 40);
-  --popover: oklch(1 0.002 60);
-  --popover-foreground: oklch(0.24 0.012 40);
-
-  --primary: oklch(0.52 0.175 32);
-  --primary-foreground: oklch(0.99 0.004 60);
-  --secondary: oklch(0.965 0.007 60);
-  --secondary-foreground: oklch(0.28 0.012 40);
-  --muted: oklch(0.965 0.007 60);
-  --muted-foreground: oklch(0.48 0.014 40);
-  --accent: oklch(0.945 0.012 55);
-  --accent-foreground: oklch(0.24 0.012 40);
-  --destructive: oklch(0.5 0.19 27);
-
-  --border: oklch(0.915 0.008 60);
-  --input: oklch(0.62 0.012 50);
-  --ring: oklch(0.52 0.175 32);
-
-  --sidebar: oklch(0.975 0.005 60);
-  --sidebar-foreground: oklch(0.28 0.012 40);
-  --sidebar-primary: oklch(0.52 0.175 32);
-  --sidebar-primary-foreground: oklch(0.99 0.004 60);
-  --sidebar-accent: oklch(0.945 0.012 55);
-  --sidebar-accent-foreground: oklch(0.24 0.012 40);
-  --sidebar-border: oklch(0.915 0.008 60);
-  --sidebar-ring: oklch(0.52 0.175 32);
-}
-
-.dark {
-  --background: oklch(0.18 0.008 40);
-  --foreground: oklch(0.96 0.006 60);
-  --card: oklch(0.215 0.009 40);
-  --card-foreground: oklch(0.96 0.006 60);
-  --popover: oklch(0.235 0.01 40);
-  --popover-foreground: oklch(0.96 0.006 60);
-
-  --primary: oklch(0.76 0.13 35);
-  --primary-foreground: oklch(0.2 0.03 32);
-  --secondary: oklch(0.27 0.01 40);
-  --secondary-foreground: oklch(0.96 0.006 60);
-  --muted: oklch(0.27 0.01 40);
-  --muted-foreground: oklch(0.73 0.012 50);
-  --accent: oklch(0.31 0.014 40);
-  --accent-foreground: oklch(0.96 0.006 60);
-  --destructive: oklch(0.7 0.16 25);
-
-  --border: oklch(0.31 0.01 40);
-  --input: oklch(0.56 0.012 45);
-  --ring: oklch(0.76 0.13 35);
-
-  --sidebar: oklch(0.215 0.009 40);
-  --sidebar-foreground: oklch(0.96 0.006 60);
-  --sidebar-primary: oklch(0.76 0.13 35);
-  --sidebar-primary-foreground: oklch(0.2 0.03 32);
-  --sidebar-accent: oklch(0.31 0.014 40);
-  --sidebar-accent-foreground: oklch(0.96 0.006 60);
-  --sidebar-border: oklch(0.31 0.01 40);
-  --sidebar-ring: oklch(0.76 0.13 35);
-}
 
 /* The product picture exists in a light and a dark version. The class on the html element, set
    before the first paint, decides which one shows. */

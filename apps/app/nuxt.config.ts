@@ -11,9 +11,9 @@ export default defineNuxtConfig({
 
   modules: ['@nuxt/eslint', '@nuxtjs/i18n', '@pinia/nuxt'],
 
-  // The tokens of the app, loaded after the layer. They override the defaults of the library.
-  // The stylesheet of the toasts. The library should bring it with its toaster.
-  css: ['vue-sonner/style.css', '~/assets/css/app.css'],
+  // The color tokens of the product, loaded after the layer. They override the defaults of the
+  // library. The stylesheet of the toasts: the library should bring it with its toaster.
+  css: ['vue-sonner/style.css', '@wishlist/theme/tokens.css'],
 
   typescript: {
     strict: true,

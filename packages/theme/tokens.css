@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
- * The brand of the app: the neutral and the accent of the old wishlist, a violet gray and a magenta.
- * It overrides the tokens of the UI library. The accent is the role `primary`: it marks the main
- * action, the focus ring and the mark, and nothing else. This is the only place of the app with
- * color values. `tests/theme-contrast.test.ts` checks the contrast of every pair.
+ * The colors of my-wishes: a light page close to white, a dark page close to black and the pink of
+ * the heart as the accent. This is the only place with color values for the app, the docs and the
+ * landing page. It overrides the tokens of the UI library and of duxt. The accent is the role
+ * `primary`: it marks the main action, the focus ring and the mark. The favicons repeat it.
+ * `apps/app/tests/theme-contrast.test.ts` checks the contrast of every pair.
  */
 :root {
   --radius: 0.5rem;
@@ -12,7 +13,7 @@
   --qr-light: #ffffff;
   --qr-dark: #000000;
 
-  --background: #d2cedc;
+  --background: #fcf9fb;
   --foreground: #2a2434;
   --card: #ffffff;
   --card-foreground: #2a2434;
@@ -21,26 +22,26 @@
 
   --primary: #a02b82;
   --primary-foreground: #ffffff;
-  --secondary: #c9c5d4;
+  --secondary: #f3eff4;
   --secondary-foreground: #2a2434;
-  --muted: #c9c5d4;
-  --muted-foreground: #483f57;
-  --accent: #dfdce8;
+  --muted: #f3eff4;
+  --muted-foreground: #5f566b;
+  --accent: #f6eaf3;
   --accent-foreground: #2a2434;
   --destructive: #af0f52;
   --destructive-foreground: #ffffff;
 
-  --border: #a19caf;
-  --input: #736c83;
+  --border: #e8e2ea;
+  --input: #857d92;
   --ring: #8a1a6f;
 
   --sidebar: #ffffff;
   --sidebar-foreground: #2a2434;
   --sidebar-primary: #a02b82;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #dfdce8;
+  --sidebar-accent: #f6eaf3;
   --sidebar-accent-foreground: #2a2434;
-  --sidebar-border: #a19caf;
+  --sidebar-border: #e8e2ea;
   --sidebar-ring: #8a1a6f;
 }
 
