@@ -325,3 +325,78 @@ func TestTransportIgnoresProxy(t *testing.T) {
 		t.Error("the transport has a proxy func")
 	}
 }
+
+func TestFetchPicture(t *testing.T) {
+	t.Parallel()
+	data := pngBytes(t, 3, 3)
+	var lang []string
+	srv := serve(t, map[string]http.HandlerFunc{
+		"/img": func(w http.ResponseWriter, r *http.Request) {
+			lang = r.Header.Values("Accept-Language")
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(data)
+		},
+	})
+	// A body of exactly the limit passes, and the language of the owner stays at home.
+	got, err := testClient(Options{}, srv).FetchPicture(WithAcceptLanguage(t.Context(), "de-DE"), srv.URL+"/img", int64(len(data)))
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("FetchPicture = %d bytes, %v", len(got), err)
+	}
+	if len(lang) != 0 {
+		t.Errorf("Accept-Language = %v, want none", lang)
+	}
+}
+
+func TestFetchPictureRefusals(t *testing.T) {
+	t.Parallel()
+	data := pngBytes(t, 3, 3)
+	tests := []struct {
+		name    string
+		handler http.HandlerFunc
+		limit   int64
+	}{
+		{"one byte over the limit", body("image/png", string(data)), int64(len(data)) - 1},
+		{"html", body("text/html", "<title>x</title>"), 1 << 20},
+		{"status 404", func(w http.ResponseWriter, r *http.Request) { http.NotFound(w, r) }, 1 << 20},
+		{"redirect to a refused port", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "http://example.com:22/", http.StatusFound)
+		}, 1 << 20},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			srv := serve(t, map[string]http.HandlerFunc{"/": tt.handler})
+			got, err := testClient(Options{}, srv).FetchPicture(t.Context(), srv.URL, tt.limit)
+			if !errors.Is(err, ErrFetch) || got != nil {
+				t.Errorf("FetchPicture = %d bytes, %v, want ErrFetch", len(got), err)
+			}
+		})
+	}
+}
+
+func TestFetchPictureRefusesARedirectToARefusedAddress(t *testing.T) {
+	t.Parallel()
+	srv := serve(t, map[string]http.HandlerFunc{"/": func(w http.ResponseWriter, r *http.Request) {
+		// The port is the one of the server, so only the address is refused.
+		w.Header().Set("Location", "http://"+strings.Replace(r.Host, "127.0.0.1", "127.0.0.2", 1)+"/")
+		w.WriteHeader(http.StatusFound)
+	}})
+	c := New(Options{Allow: func(a netip.Addr) bool { return a == netip.MustParseAddr("127.0.0.1") }})
+	c.extraPort = portOf(srv)
+	if _, err := c.FetchPicture(t.Context(), srv.URL, 1<<20); !errors.Is(err, ErrFetch) || !errors.Is(err, errBlocked) {
+		t.Errorf("err = %v, want ErrFetch for a blocked address", err)
+	}
+}
+
+func TestFetchPictureGuard(t *testing.T) {
+	t.Parallel()
+	srv := serve(t, map[string]http.HandlerFunc{"/": body("image/png", "x")})
+	c := New(Options{})
+	c.extraPort = portOf(srv)
+	if _, err := c.FetchPicture(t.Context(), srv.URL, 1<<20); !errors.Is(err, ErrFetch) {
+		t.Errorf("loopback = %v, want ErrFetch", err)
+	}
+	if _, err := c.FetchPicture(t.Context(), "file:///etc/passwd", 1<<20); !errors.Is(err, ErrInvalidURL) {
+		t.Errorf("file link = %v, want ErrInvalidURL", err)
+	}
+}

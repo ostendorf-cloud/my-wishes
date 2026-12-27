@@ -28,6 +28,7 @@ export const errorCodes = listOf<Schemas['ErrorCode']>({
   not_pledgeable: true,
   comment_limit: true,
   preview_failed: true,
+  picture_link_failed: true,
   payload_too_large: true,
   rate_limited: true,
   pictures_off: true,

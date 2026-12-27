@@ -30,9 +30,11 @@ const (
 	maxUnusedImages = 20
 )
 
-// Previewer fetches the page of a shop link. The server wires preview.Client, and tests a fake.
+// Previewer fetches the page of a shop link and the file of a picture link. The server wires
+// preview.Client, and tests a fake.
 type Previewer interface {
 	Fetch(ctx context.Context, rawURL string) (preview.Result, error)
+	FetchPicture(ctx context.Context, rawURL string, limit int64) ([]byte, error)
 }
 
 // PreviewWish reads a product from a shop link and stores its picture for the owner. It creates no

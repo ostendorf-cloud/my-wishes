@@ -114,6 +114,8 @@ info:
     and named by `image_id`. Setting a picture with the operations below clears `image_id`, so a wish has
     one picture at a time. Removing the picture leaves `image_id`, which `updateWish` clears with
     `clear_image`.
+    `setWishPictureFromLink` takes the picture from a link to a picture file. The server fetches the
+    link once, checks and stores the result like an upload and does not store the address.
     A picture answer says nothing about reservations: a wish that is taken and one that is free
     give the same answer.
 
@@ -637,6 +639,47 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+
+  /wishes/{wish_id}/picture-link:
+    parameters:
+      - $ref: "#/components/parameters/WishId"
+    post:
+      operationId: setWishPictureFromLink
+      tags: [owner]
+      summary: Set the picture of a wish from a link
+      description: |
+        Fetches the file at the link once and stores it as the picture of the wish, replacing the
+        one it had. The link must lead straight to a picture file, not to a page. The limits and
+        checks of an upload apply, and the metadata is removed. The address is not stored.
+
+        The server fetches public addresses on port 80 and 443 only, and it checks the address at
+        the moment of the connection. A blocked address, an unreachable host, a wrong status, a
+        wrong type and a file that is too large, unreadable or over the pixel limits give the same
+        answer, `picture_link_failed`, so the call cannot probe the network of the server. A call
+        counts against both the limit of previews and the limit of uploads of the owner.
+      security:
+        - session: []
+          csrf: []
+      requestBody:
+        description: The link of the picture file.
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WishPictureLink" }
+            example: { picture_url: "https://shop.example/images/headphones.jpg" }
+      responses:
+        "200":
+          description: The wish with its new picture.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Wish" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
 
   /wishes/{wish_id}/picture:
     parameters:
@@ -1213,6 +1256,7 @@ components:
         - not_pledgeable
         - comment_limit
         - preview_failed
+        - picture_link_failed
         - payload_too_large
         - rate_limited
         - pictures_off
@@ -1418,6 +1462,11 @@ components:
       required: [url]
       properties:
         url: { type: string, maxLength: 2000 }
+    WishPictureLink:
+      type: object
+      required: [picture_url]
+      properties:
+        picture_url: { type: string, maxLength: 2000, description: The address of a picture file. }
     WishPreview:
       type: object
       required: [url, title, shop, price_cents, currency, image_id]

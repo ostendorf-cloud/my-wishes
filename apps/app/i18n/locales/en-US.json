@@ -78,6 +78,7 @@
       "totp_invalid": "The code is wrong or was used already. Enter the next code from the app, or a recovery code.",
       "totp_not_pending": "No setup is waiting for a code. Turn on the second factor again.",
       "totp_enabled": "The second factor is on already.",
+      "picture_link_failed": "The picture behind this link could not be loaded. The link must lead straight to a JPEG, PNG, GIF or WebP picture of up to 5 MB and 6000 pixels on a side.",
       "preview_failed": "The page of this link could not be read. Check the link, or enter the details yourself."
     },
     "field": {

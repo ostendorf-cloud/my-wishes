@@ -164,6 +164,23 @@ type response struct {
 	body        []byte
 }
 
+// FetchPicture downloads the file at rawURL and returns its bytes, at most limit. It is one request
+// behind the same guard as Fetch. The caller decides from the bytes whether it is a picture.
+func (c *Client) FetchPicture(ctx context.Context, rawURL string, limit int64) ([]byte, error) {
+	u, err := c.checkURL(rawURL)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	// A body over the limit is an error: a picture is never cut.
+	r, err := c.get(ctx, u, acceptImages, "", limit, imageTypes...)
+	if err != nil {
+		return nil, err
+	}
+	return r.body, nil
+}
+
 // get fetches u and reads at most limit bytes of a 2xx answer whose media type is one of types.
 func (c *Client) get(ctx context.Context, u *url.URL, accept, lang string, limit int64, types ...string) (response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
