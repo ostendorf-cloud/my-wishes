@@ -212,7 +212,7 @@ func (s *scanner) startTag(z *html.Tokenizer, selfClosing bool) {
 		s.productTitle.start(tag)
 	}
 	if s.coreDepth > 0 && s.found.corePrice == "" && !s.price.active() &&
-		slices.Contains(strings.Fields(attrs["class"]), "a-offscreen") {
+		slices.Contains(strings.Fields(bounded(attrs["class"])), "a-offscreen") {
 		s.price.start(tag)
 	}
 }

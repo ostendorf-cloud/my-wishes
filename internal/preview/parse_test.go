@@ -214,6 +214,15 @@ func TestScanBoundsKeptValues(t *testing.T) {
 	}
 }
 
+func TestScanBoundsPriceClasses(t *testing.T) {
+	page := `<div id="corePrice"><span class="` + strings.Repeat("a ", maxElementBytes) +
+		`a-offscreen">1,00 €</span><span class="a-offscreen">2,00 €</span></div>`
+
+	if got := scan(strings.NewReader(page), "").corePrice; got != "2,00 €" {
+		t.Errorf("corePrice = %q, want the one whose class names it within the bound", got)
+	}
+}
+
 func TestParseTitleEnding(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, head, want string }{
