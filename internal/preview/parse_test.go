@@ -191,6 +191,7 @@ func TestParseTitleEnding(t *testing.T) {
 		{"open graph title stays whole", `<meta property="og:title" content="Lamp | shop.example">`, "Lamp | shop.example"},
 		{"product title wins over the document title", `<span id="productTitle">Lamp</span><title>Other</title>`, "Lamp"},
 		{"title inside inline svg after an empty style", `<svg><style/></svg><title>Lamp</title>`, "Lamp"},
+		{"self-closing meta after an svg that is not closed", `<svg><meta property="og:title" content="Lamp" />`, "Lamp"},
 	}
 	base := &url.URL{Scheme: "https", Host: "www.shop.example", Path: "/p"}
 	for _, tt := range tests {

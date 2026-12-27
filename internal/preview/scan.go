@@ -29,6 +29,11 @@ var voidElements = []string{
 	"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
 }
 
+// rawElements are the elements whose content the tokenizer reads as one text.
+var rawElements = []string{
+	"iframe", "noembed", "noframes", "noscript", "plaintext", "script", "style", "textarea", "title", "xmp",
+}
+
 // found is what the scan of a document collected.
 type found struct {
 	props  map[string]string
@@ -149,7 +154,7 @@ func (s *scanner) startTag(z *html.Tokenizer, selfClosing bool) {
 	tag := string(name)
 	attrs := tagAttrs(z, more)
 	s.raw = noText
-	if selfClosing && s.foreign > 0 {
+	if selfClosing && s.foreign > 0 && slices.Contains(rawElements, tag) {
 		z.NextIsNotRawText()
 		return
 	}
