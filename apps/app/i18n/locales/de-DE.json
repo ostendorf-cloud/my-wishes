@@ -232,7 +232,9 @@
     "priority": "Wichtigkeit",
     "quantity": "Anzahl",
     "picture": "Bild",
-    "pictureHint": "JPEG, PNG, GIF oder WebP, bis 5 MB und 6000 Pixel pro Seite. Gäste deiner Liste sehen es."
+    "pictureHint": "JPEG, PNG, GIF oder WebP, bis 5 MB und 6000 Pixel pro Seite. Gäste deiner Liste sehen es.",
+    "pictureUrl": "Oder Link zu einem Bild",
+    "pictureUrlHint": "Die Adresse der Bilddatei, nicht der Produktseite. Der Server lädt das Bild beim Speichern einmal herunter."
   },
   "tokens": {
     "title": "API-Token",

@@ -8,7 +8,7 @@ useHead({ title: () => t('wishForm.newTitle') })
 
 const listId = computed(() => String(route.params.id))
 const failure = ref<Failure | null>(null)
-const { create, setPicture } = useWishMutations()
+const { create, setPicture, setPictureFromLink } = useWishMutations()
 
 async function save(
   values: {
@@ -36,9 +36,10 @@ async function save(
       },
     })
     notify.success(t('wishForm.created'))
-    if (picture.file) {
+    if (picture.file || picture.url) {
       try {
-        await setPicture.mutateAsync({ id: wish.id, file: picture.file })
+        if (picture.file) await setPicture.mutateAsync({ id: wish.id, file: picture.file })
+        else await setPictureFromLink.mutateAsync({ id: wish.id, url: picture.url })
       } catch (error) {
         // The wish exists now. Saving the form again would make a second one, so the owner goes to
         // the form of the new wish and tries the picture there.
@@ -59,7 +60,7 @@ async function save(
     <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('wishForm.newTitle') }}</h1>
     <WishForm
       :list-id="listId"
-      :busy="create.isLoading.value || setPicture.isLoading.value"
+      :busy="create.isLoading.value || setPicture.isLoading.value || setPictureFromLink.isLoading.value"
       :failure="failure"
       @submit="save"
     />

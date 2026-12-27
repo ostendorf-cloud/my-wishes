@@ -232,7 +232,9 @@
     "priority": "Priority",
     "quantity": "How many",
     "picture": "Picture",
-    "pictureHint": "JPEG, PNG, GIF or WebP, up to 5 MB and 6000 pixels on a side. Guests of your list see it."
+    "pictureHint": "JPEG, PNG, GIF or WebP, up to 5 MB and 6000 pixels on a side. Guests of your list see it.",
+    "pictureUrl": "Or a link to a picture",
+    "pictureUrlHint": "The address of the picture file, not of the product page. The server downloads the picture once when you save."
   },
   "tokens": {
     "title": "API tokens",

@@ -111,6 +111,17 @@ export function useWishMutations() {
     },
     onSettled: refresh,
   })
+  const setPictureFromLink = useMutation({
+    mutation: async (vars: { id: string; url: string }) => {
+      const { data } = await $api.POST('/wishes/{wish_id}/picture-link', {
+        params: { path: { wish_id: vars.id } },
+        body: { picture_url: vars.url },
+      })
+      if (!data) throw new Error('empty answer')
+      return data
+    },
+    onSettled: refresh,
+  })
   const removePicture = useMutation({
     mutation: async (id: string) => {
       const { data } = await $api.DELETE('/wishes/{wish_id}/picture', {
@@ -121,7 +132,7 @@ export function useWishMutations() {
     },
     onSettled: refresh,
   })
-  return { create, update, remove, setPicture, removePicture }
+  return { create, update, remove, setPicture, setPictureFromLink, removePicture }
 }
 
 /** Reads a product from a shop link. The server stores the picture and answers with its ID. */

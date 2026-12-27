@@ -9,7 +9,7 @@ useHead({ title: () => t('wishForm.editTitle') })
 const id = computed(() => String(route.params.id))
 const { data, status, error, refetch } = useWishQuery(() => id.value)
 const failure = ref<Failure | null>(null)
-const { update, setPicture, removePicture } = useWishMutations()
+const { update, setPicture, setPictureFromLink, removePicture } = useWishMutations()
 
 async function save(
   values: {
@@ -37,6 +37,7 @@ async function save(
       },
     })
     if (picture.file) await setPicture.mutateAsync({ id: id.value, file: picture.file })
+    else if (picture.url) await setPictureFromLink.mutateAsync({ id: id.value, url: picture.url })
     else if (picture.remove && data.value?.has_picture) await removePicture.mutateAsync(id.value)
     notify.success(t('wishForm.saved'))
     await navigateTo(localePath(`/lists/${data.value?.list_id ?? ''}`))
@@ -54,7 +55,12 @@ async function save(
         v-if="data"
         :wish="data"
         :list-id="data.list_id"
-        :busy="update.isLoading.value || setPicture.isLoading.value || removePicture.isLoading.value"
+        :busy="
+          update.isLoading.value ||
+          setPicture.isLoading.value ||
+          setPictureFromLink.isLoading.value ||
+          removePicture.isLoading.value
+        "
         :failure="failure"
         @submit="save"
       />
