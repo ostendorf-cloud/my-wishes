@@ -195,7 +195,7 @@ def good_docs_fetch(path: str) -> tuple[int, dict[str, str], str]:
     headers = {**GOOD_HEADERS, "Content-Security-Policy": DOCS_CSP}
     bodies = {
         "/healthz": '{"status":"ok"}',
-        "/": '<a href="en-US/">',
+        "/": '<meta http-equiv=refresh content="0; url=en-US/getting-started/what-is-my-wishes/">',
         "/en-US": '<a href="/en-US/getting-started/what-is-my-wishes">',
         "/de-DE": '<a href="/de-DE/getting-started/what-is-my-wishes">',
         "/en-US/getting-started/what-is-wishlist/": "url=../what-is-my-wishes/",  # name-ok: old
@@ -208,6 +208,18 @@ def good_docs_fetch(path: str) -> tuple[int, dict[str, str], str]:
 
 
 class DocsProblemsTest(unittest.TestCase):
+    def test_root_must_refresh_directly_to_the_english_article(self) -> None:
+        def fetch(path: str) -> tuple[int, dict[str, str], str]:
+            status, headers, body = good_docs_fetch(path)
+            if path == "/":
+                body = (
+                    body.replace("url=en-US", "url=de-DE")
+                    + '<a href="en-US/getting-started/what-is-my-wishes/">'
+                )
+            return status, headers, body
+
+        self.assertEqual(len(image_run.docs_problems(fetch)), 1)
+
     def test_a_good_site_has_no_problems(self) -> None:
         self.assertEqual(image_run.docs_problems(good_docs_fetch), [])
 

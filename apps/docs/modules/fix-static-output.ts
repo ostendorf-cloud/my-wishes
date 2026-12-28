@@ -12,6 +12,18 @@ export default defineNuxtModule({
   meta: { name: 'fix-static-output' },
   setup(_options, nuxt) {
     nuxt.hook('nitro:init', (nitro) => {
+      // Nuxt emits only a refresh for navigateTo. Use its already based target for the link.
+      nitro.hooks.hook('prerender:generate', (route) => {
+        const locale = siteLocales.find((code) => route.fileName === `/${code}/index.html`)
+        if (!locale || !route.contents) return
+        const href = /content="0; url=([^"]+)"/.exec(route.contents)?.[1]
+        if (!href || route.contents.includes('<a ')) return
+        const title = locale === 'de-DE' ? 'So funktioniert My Wishes' : 'What is My Wishes'
+        route.contents = route.contents.replace(
+          '</html>',
+          `<body lang="${locale}"><a href="${href}">${title}</a></body></html>`,
+        )
+      })
       nitro.hooks.hook('prerender:done', async () => {
         await fixSitemaps(nitro.options.output.publicDir, [...siteLocales], siteLocales[0])
       })

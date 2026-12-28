@@ -122,9 +122,8 @@ def app_problems(fetch: Fetch, api_url: str) -> list[str]:
 # What an answer of the documentation site has to show: (path, status, a part of the body).
 DOCS_PAGES = (
     ("/healthz", 200, '"ok"'),
-    # The root leads to a language, and a language to the first page. The prerendered page names
-    # the target in its refresh and its link.
-    ("/", 200, "en-US/"),
+    # The root refreshes directly to the article even when both languages have fallback links.
+    ("/", 200, 'url=en-US/getting-started/what-is-my-wishes/"'),
     ("/en-US", 200, "/en-US/getting-started/what-is-my-wishes"),
     ("/de-DE", 200, "/de-DE/getting-started/what-is-my-wishes"),
     # The old address of the first page leads to the new one.
