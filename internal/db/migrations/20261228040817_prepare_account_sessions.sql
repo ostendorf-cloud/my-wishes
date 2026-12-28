@@ -36,13 +36,17 @@ FROM public.owner_sessions;
 -- +goose StatementBegin
 DO $$
 BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM information_schema.view_table_usage
-        WHERE view_schema = 'public' AND view_name = 'sessions'
-          AND table_schema = 'public' AND table_name = 'owner_sessions'
-    ) THEN
+    LOCK TABLE public.sessions IN ACCESS EXCLUSIVE MODE;
+    -- Let this PostgreSQL version render both definitions the same way.
+    CREATE TEMP VIEW expected_owner_sessions AS
+    SELECT id, token_hash, csrf_hash, owner_id, created_at, updated_at, expires_at
+    FROM public.owner_sessions;
+
+    IF pg_get_viewdef('public.sessions'::regclass) IS DISTINCT FROM
+       pg_get_viewdef('pg_temp.expected_owner_sessions'::regclass) THEN
         RAISE EXCEPTION 'expected the owner session compatibility view';
     END IF;
+    DROP VIEW pg_temp.expected_owner_sessions;
 END $$;
 -- +goose StatementEnd
 DROP VIEW public.sessions;

@@ -59,9 +59,8 @@ func legacyRows(t *testing.T, pool *pgxpool.Pool) string {
 	return rows
 }
 
-func TestOwnerSessionsRoundTrip(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
+func sessionMigrations(t *testing.T) (*pgxpool.Pool, *goose.Provider) {
+	t.Helper()
 	pool := sessionPool(t, dbtest.New(t))
 	conn := stdlib.OpenDBFromPool(pool)
 	t.Cleanup(func() { _ = conn.Close() })
@@ -69,6 +68,42 @@ func TestOwnerSessionsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return pool, migrations
+}
+
+func TestSessionRollbackRejectsFilteredView(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	pool, migrations := sessionMigrations(t)
+	if _, err := migrations.UpTo(ctx, 20261228040817); err != nil {
+		t.Fatal(err)
+	}
+	q := sqlcgen.New(pool)
+	owner, now := sessionOwner(t, q)
+	live := sessionParams(owner.ID, 1, now)
+	if err := q.CreateSession(ctx, live); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `CREATE OR REPLACE VIEW public.sessions AS
+ SELECT id, token_hash, csrf_hash, owner_id, created_at, updated_at, expires_at
+ FROM public.owner_sessions WHERE expires_at < created_at`); err != nil {
+		t.Fatal(err)
+	}
+	table := sessionSchema(t, pool, "owner_sessions")
+	view := sessionSchema(t, pool, "sessions")
+	if _, err := migrations.Down(ctx); err == nil || !strings.Contains(err.Error(), "expected the owner session compatibility view") {
+		t.Fatalf("Down with filtered view = %v, want compatibility view error", err)
+	}
+	if sessionSchema(t, pool, "owner_sessions") != table || sessionSchema(t, pool, "sessions") != view || legacyRows(t, pool) != "[]" {
+		t.Fatal("failed rollback changed the table or filtered view")
+	}
+	checkSession(t, q, live, now, true)
+}
+
+func TestOwnerSessionsRoundTrip(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	pool, migrations := sessionMigrations(t)
 	if _, err := migrations.UpTo(ctx, 10); err != nil {
 		t.Fatal(err)
 	}
