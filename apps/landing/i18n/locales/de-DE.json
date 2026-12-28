@@ -89,6 +89,8 @@
     "home": "Zur Startseite"
   },
   "footer": {
+    "version": "Version {value}",
+    "build": "Entwicklungsstand {value}",
     "label": "Fußzeile",
     "legalLabel": "Rechtliches",
     "tagline": "Wunschlisten, bei denen Geschenke eine Überraschung bleiben.",

@@ -7,6 +7,8 @@
 //
 // Usage: node scripts/image-csp.ts <site url>
 import { chromium } from '@playwright/test'
+import { expectFooterVersion } from '../../app/e2e/footer-version.ts'
+import { isAbortedPayload } from './request-failure.ts'
 
 const siteUrl = process.argv[2]
 if (!siteUrl) {
@@ -21,7 +23,7 @@ const at = (path: string) => new URL(base + path, siteUrl).href
 const problems: string[] = []
 const browser = await chromium.launch()
 try {
-  const page = await browser.newPage()
+  const page = await browser.newPage({ colorScheme: 'light' })
   await page.addInitScript(() => {
     document.addEventListener('securitypolicyviolation', (event) => {
       console.error(`CSP violation: ${event.violatedDirective} ${event.blockedURI}`)
@@ -32,7 +34,10 @@ try {
     problems.push(`console error: ${message.text()}`)
   })
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`))
-  page.on('requestfailed', (request) => problems.push(`request failed: ${request.url()}`))
+  page.on('requestfailed', (request) => {
+    if (isAbortedPayload(request.url(), request.failure()?.errorText)) return
+    problems.push(`request failed: ${request.url()}`)
+  })
   // The console names no address for a status of 404, so the answer is checked here.
   page.on('response', (response) => {
     if (response.status() >= 400) problems.push(`${response.url()} answered ${response.status()}`)
@@ -76,6 +81,16 @@ try {
       await page.waitForURL(`**${base}${target}{,/}`, { timeout: 10_000 })
       await page.waitForLoadState('networkidle')
     }
+    if (path === '/') {
+      const mode = await page.evaluate(() => localStorage.getItem('nuxt-color-mode'))
+      if (mode !== 'system') problems.push(`first visit stored nuxt-color-mode as ${mode}`)
+      await page.evaluate(() => localStorage.setItem('nuxt-color-mode', 'dark'))
+      await page.reload({ waitUntil: 'networkidle' })
+      if (!(await page.evaluate(() => document.documentElement.classList.contains('dark'))))
+        problems.push('the docs did not restore the stored dark theme')
+      if (await page.evaluate(() => localStorage.getItem('ui-color-mode') !== null))
+        problems.push('the docs also stored the theme under ui-color-mode')
+    }
   }
 
   // The site stores no language, and the API reference sets its cookies only after a choice.
@@ -83,17 +98,29 @@ try {
   if (cookies.length > 0)
     problems.push(`loading the pages set the cookie ${cookies.map((cookie) => cookie.name).join(', ')}`)
 
-  // The links to the imprint and the privacy policy come from the settings of the running image.
-  // The file server writes them into the HTML, and the footer shows them without a script.
-  await page.goto(at('/en-US/guides/share-a-guest-link'), { waitUntil: 'networkidle' })
-  for (const href of [process.env.IMPRINT_URL, process.env.PRIVACY_URL]) {
-    if (!href) continue
-    await page
-      .locator(`footer a[href="${href}"]`)
-      .first()
-      .waitFor({ timeout: 10_000 })
-      .catch(() => problems.push(`the footer has no link to ${href}`))
+  // Compare the prerendered page with the hydrated one, including static-server substitutions.
+  const staticPage = await browser.newPage({
+    javaScriptEnabled: false,
+    viewport: { width: 360, height: 740 },
+  })
+  for (const view of [staticPage, page]) {
+    for (const locale of ['en-US', 'de-DE']) {
+      await view.goto(at(`/${locale}/guides/share-a-guest-link`), { waitUntil: 'networkidle' })
+      await expectFooterVersion(view, locale)
+      for (const href of [process.env.IMPRINT_URL, process.env.PRIVACY_URL]) {
+        if (href && !(await view.locator(`footer a[href="${href}"]`).isVisible()))
+          problems.push(`the footer has no link to ${href}`)
+      }
+    }
   }
+  await staticPage.close()
+
+  // The home pages redirect. The error page uses Duxt's default layout and renders in the browser.
+  const missing = await browser.newPage()
+  const response = await missing.goto(at('/en-US/no-such-page'), { waitUntil: 'networkidle' })
+  if (response?.status() !== 404) problems.push('the missing page did not return 404')
+  await expectFooterVersion(missing, 'en-US')
+  await missing.close()
 
   // The icon link has to carry the base path. Below /docs, the address /favicon.svg answers 200 with
   // the icon of the root of the host, so the address is compared and not only the status.

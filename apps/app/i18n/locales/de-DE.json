@@ -343,6 +343,8 @@
     "system": "System"
   },
   "legal": {
+    "version": "Version {value}",
+    "build": "Entwicklungsstand {value}",
     "label": "Rechtliches und Hilfe",
     "imprint": "Impressum",
     "privacy": "Datenschutz",

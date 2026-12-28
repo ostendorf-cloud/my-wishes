@@ -11,6 +11,7 @@
 //
 // Usage: node e2e/image-csp.ts <app url>
 import { chromium, type Page } from '@playwright/test'
+import { expectFooterVersion } from './footer-version.ts'
 
 const appUrl = process.argv[2]
 if (!appUrl) {
@@ -134,6 +135,7 @@ async function signedIn(page: Page, apiOrigin: string) {
   })
 
   await page.goto(at('/en-US'), { waitUntil: 'networkidle' })
+  await expectFooterVersion(page, 'en-US')
   const check = async (label: string, probe: () => Promise<unknown>) => {
     try {
       await probe()
@@ -249,6 +251,10 @@ try {
       .waitFor({ timeout: 10_000 })
       .catch(() => problems.push(`the login page has no link to ${href}`))
   }
+
+  await expectFooterVersion(page, 'en-US')
+  await page.goto(at('/de-DE/login'), { waitUntil: 'networkidle' })
+  await expectFooterVersion(page, 'de-DE')
 
   // A bare guest link goes to the page with a language in front of it, from the image.
   await page.goto(at('/s/not-a-token'), { waitUntil: 'networkidle' })

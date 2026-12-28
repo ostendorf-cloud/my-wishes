@@ -3,6 +3,7 @@
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   ssr: false,
+  runtimeConfig: { public: { appVersion: process.env.VERSION?.trim() || 'dev' } },
   devtools: { enabled: false },
   telemetry: false,
 

@@ -5,6 +5,8 @@
 // logo are set in nuxt.config.ts, because their address carries the base path of the site.
 export default defineAppConfig({
   duxt: {
+    // The site footer credits Duxt without displaying the layer version in the sidebar.
+    sidebar: { poweredBy: false },
     title: 'My Wishes',
     organization: { name: 'My Wishes', url: 'https://my-wishes.de' },
     logo: { alt: 'My Wishes' },
