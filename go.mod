@@ -10,7 +10,7 @@ require (
 	github.com/jackc/pgx/v5 v5.14.1
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/oapi-codegen/runtime v1.10.1
-	github.com/ostendorf-cloud/accounts-go v0.1.0
+	github.com/ostendorf-cloud/accounts-go v0.1.1
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/prometheus/client_golang v1.25.0
 	golang.org/x/crypto v0.62.0
