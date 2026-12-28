@@ -84,6 +84,8 @@ try {
       await page.reload({ waitUntil: 'networkidle' })
       if (!(await page.evaluate(() => document.documentElement.classList.contains('dark'))))
         problems.push('the docs did not restore the stored dark theme')
+      if (await page.evaluate(() => localStorage.getItem('ui-color-mode') !== null))
+        problems.push('the docs also stored the theme under ui-color-mode')
     }
   }
 

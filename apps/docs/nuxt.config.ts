@@ -26,8 +26,14 @@ export default defineNuxtConfig({
   // The color tokens of the product, loaded after the layer.
   css: ['@my-wishes/theme/tokens.css'],
 
-  // Duxt registers its own Ui components. Keep the shared layer's Custom components.
   hooks: {
+    // The UI layer also writes theme changes to ui-color-mode independently of Nuxt.
+    'app:resolve'(app) {
+      app.plugins = app.plugins.filter(
+        (plugin) => !plugin.src.endsWith('/@ostendorf-cloud/ui/app/plugins/color-mode-storage.client.ts'),
+      )
+    },
+    // Duxt registers its own Ui components. Keep the shared layer's Custom components.
     'components:dirs'(dirs) {
       for (const dir of dirs) {
         if (typeof dir !== 'string' && dir.path.endsWith('/@ostendorf-cloud/ui/app/components')) {
