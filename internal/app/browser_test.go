@@ -353,3 +353,24 @@ func TestCleanupExpiresImportedSessions(t *testing.T) {
 		t.Fatal("cleanup removed a current session")
 	}
 }
+
+func TestSharedAccountRouteMetrics(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	c := e.client()
+	c.signup("ada@example.com")
+	key := c.createToken("Reader", "read")
+	c.delete("/v1/accounts/current/api-keys/" + key.Id.String())
+	c.get("/v1/sessions/current")
+	c.post("/v1/accounts/current/deletion", map[string]string{"current_password": password})
+	rec := httptest.NewRecorder()
+	e.metrics.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	for _, route := range []string{"POST /api/v1/accounts", "DELETE /api/v1/accounts/current/api-keys/{id}", "GET /api/v1/sessions/current", "POST /api/v1/accounts/current/deletion"} {
+		if !contains(rec.Body.Bytes(), `route="`+route+`"`) {
+			t.Errorf("missing route %q", route)
+		}
+	}
+	if contains(rec.Body.Bytes(), key.Id.String(), "unmatched") {
+		t.Error("unexpected raw or unmatched route")
+	}
+}

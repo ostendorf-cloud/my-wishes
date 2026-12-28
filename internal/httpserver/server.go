@@ -40,6 +40,33 @@ type Authenticator interface {
 	CheckCSRF(r *http.Request, session auth.Session) error
 }
 
+// The generated router omits the shared operations. Register their templates
+// for observation while the account handler retains its own request validation.
+var accountPatterns = []string{
+	"GET /api/v1/sign-in-methods",
+	"GET /api/v1/accounts/current/sign-in-methods",
+	"POST /api/v1/accounts/current/deletion",
+	"POST /api/v1/accounts/current/deletion/oidc/start",
+	"POST /api/v1/accounts/current/credential-changes/oidc/start",
+	"POST /api/v1/accounts/current/totp/recovery-codes",
+	"POST /api/v1/accounts/current/oidc/unlink",
+	"GET /api/v1/accounts/current/api-keys",
+	"POST /api/v1/accounts/current/api-keys",
+	"DELETE /api/v1/accounts/current/api-keys/{id}",
+	"POST /api/v1/accounts",
+	"POST /api/v1/sessions",
+	"GET /api/v1/sessions/current",
+	"DELETE /api/v1/sessions/current",
+	"POST /api/v1/accounts/current/password",
+	"POST /api/v1/sessions/complete",
+	"POST /api/v1/accounts/current/totp-enrollments",
+	"POST /api/v1/accounts/current/totp-enrollments/confirm",
+	"POST /api/v1/accounts/current/totp/disable",
+	"POST /api/v1/sessions/oidc/start",
+	"POST /api/v1/accounts/current/oidc/start",
+	"POST /api/v1/oidc/results",
+}
+
 // Options are the inputs of the API handler.
 type Options struct {
 	Logger         *slog.Logger
@@ -96,6 +123,9 @@ func New(opts Options) (http.Handler, error) {
 	root := http.NewServeMux()
 	if opts.Accounts != nil {
 		accountHandler := http.StripPrefix(APIBasePath, opts.Accounts)
+		for _, pattern := range accountPatterns {
+			mux.Handle(pattern, accountHandler)
+		}
 		root.Handle(APIBasePath+"/v1/", accountHandler)
 		root.Handle(APIBasePath+"/auth/", accountHandler)
 		root.Handle(APIBasePath+"/me", handler)
