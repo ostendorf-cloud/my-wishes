@@ -601,7 +601,7 @@ func TestOIDCRequiredValue(t *testing.T) {
 			if _, ok := c.cookies["wishlist_session"]; ok {
 				t.Error("a session was started")
 			}
-			for _, table := range []string{"sessions", "owners", "owner_identities"} {
+			for _, table := range []string{"owner_sessions", "owners", "owner_identities"} {
 				if n := e.count("SELECT count(*) FROM " + table); n != 0 {
 					t.Errorf("%s = %d, want 0", table, n)
 				}
@@ -622,7 +622,7 @@ func TestOIDCKnownIdentityThatLostTheGroup(t *testing.T) {
 	if _, ok := c.cookies["wishlist_session"]; ok {
 		t.Error("a session was started")
 	}
-	if n := e.count("SELECT count(*) FROM sessions"); n != 1 {
+	if n := e.count("SELECT count(*) FROM owner_sessions"); n != 1 {
 		t.Errorf("sessions = %d, want only the one of the first sign-in", n)
 	}
 }

@@ -92,6 +92,16 @@ type OwnerRecoveryCode struct {
 	UpdatedAt time.Time
 }
 
+type OwnerSession struct {
+	ID        uuid.UUID
+	TokenHash []byte
+	CsrfHash  []byte
+	OwnerID   uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	ExpiresAt time.Time
+}
+
 type OwnerTotp struct {
 	ID               uuid.UUID
 	OwnerID          uuid.UUID

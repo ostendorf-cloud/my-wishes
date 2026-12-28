@@ -113,7 +113,7 @@ func (q *Queries) CreateOwnerIdentity(ctx context.Context, arg CreateOwnerIdenti
 }
 
 const createSession = `-- name: CreateSession :exec
-INSERT INTO sessions (id, token_hash, csrf_hash, owner_id, created_at, updated_at, expires_at)
+INSERT INTO owner_sessions (id, token_hash, csrf_hash, owner_id, created_at, updated_at, expires_at)
 VALUES ($1, $2, $3, $4, $5, $5, $6)
 `
 
@@ -139,7 +139,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 }
 
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :execrows
-DELETE FROM sessions WHERE expires_at <= $1
+DELETE FROM owner_sessions WHERE expires_at <= $1
 `
 
 func (q *Queries) DeleteExpiredSessions(ctx context.Context, now time.Time) (int64, error) {
@@ -151,7 +151,7 @@ func (q *Queries) DeleteExpiredSessions(ctx context.Context, now time.Time) (int
 }
 
 const deleteOtherSessions = `-- name: DeleteOtherSessions :exec
-DELETE FROM sessions WHERE owner_id = $1 AND token_hash <> $2
+DELETE FROM owner_sessions WHERE owner_id = $1 AND token_hash <> $2
 `
 
 type DeleteOtherSessionsParams struct {
@@ -178,7 +178,7 @@ func (q *Queries) DeleteOwner(ctx context.Context, id uuid.UUID) (int64, error) 
 }
 
 const deleteSessionByTokenHash = `-- name: DeleteSessionByTokenHash :exec
-DELETE FROM sessions WHERE token_hash = $1
+DELETE FROM owner_sessions WHERE token_hash = $1
 `
 
 func (q *Queries) DeleteSessionByTokenHash(ctx context.Context, tokenHash []byte) error {
@@ -187,7 +187,7 @@ func (q *Queries) DeleteSessionByTokenHash(ctx context.Context, tokenHash []byte
 }
 
 const deleteSessionsOfOwner = `-- name: DeleteSessionsOfOwner :exec
-DELETE FROM sessions WHERE owner_id = $1
+DELETE FROM owner_sessions WHERE owner_id = $1
 `
 
 func (q *Queries) DeleteSessionsOfOwner(ctx context.Context, ownerID uuid.UUID) error {
@@ -254,7 +254,7 @@ const getSessionByTokenHash = `-- name: GetSessionByTokenHash :one
 SELECT s.id AS session_id, s.csrf_hash, s.expires_at, o.id AS owner_id, o.email,
        (o.password_hash IS NOT NULL)::boolean AS has_password,
        (t.confirmed_at IS NOT NULL)::boolean AS totp_enabled
-FROM sessions s
+FROM owner_sessions s
 JOIN owners o ON o.id = s.owner_id
 LEFT JOIN owner_totp t ON t.owner_id = o.id
 WHERE s.token_hash = $1

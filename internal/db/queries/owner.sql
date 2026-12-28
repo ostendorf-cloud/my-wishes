@@ -23,27 +23,27 @@ INSERT INTO owner_identities (id, issuer, subject, owner_id, created_at, updated
 VALUES (@id, @issuer, @subject, @owner_id, @now, @now);
 
 -- name: CreateSession :exec
-INSERT INTO sessions (id, token_hash, csrf_hash, owner_id, created_at, updated_at, expires_at)
+INSERT INTO owner_sessions (id, token_hash, csrf_hash, owner_id, created_at, updated_at, expires_at)
 VALUES (@id, @token_hash, @csrf_hash, @owner_id, @now, @now, @expires_at);
 
 -- name: GetSessionByTokenHash :one
 SELECT s.id AS session_id, s.csrf_hash, s.expires_at, o.id AS owner_id, o.email,
        (o.password_hash IS NOT NULL)::boolean AS has_password,
        (t.confirmed_at IS NOT NULL)::boolean AS totp_enabled
-FROM sessions s
+FROM owner_sessions s
 JOIN owners o ON o.id = s.owner_id
 LEFT JOIN owner_totp t ON t.owner_id = o.id
 WHERE s.token_hash = @token_hash
   AND s.expires_at > @now;
 
 -- name: DeleteSessionByTokenHash :exec
-DELETE FROM sessions WHERE token_hash = @token_hash;
+DELETE FROM owner_sessions WHERE token_hash = @token_hash;
 
 -- name: DeleteOtherSessions :exec
-DELETE FROM sessions WHERE owner_id = @owner_id AND token_hash <> @keep;
+DELETE FROM owner_sessions WHERE owner_id = @owner_id AND token_hash <> @keep;
 
 -- name: DeleteExpiredSessions :execrows
-DELETE FROM sessions WHERE expires_at <= @now;
+DELETE FROM owner_sessions WHERE expires_at <= @now;
 
 -- name: DeleteOwner :execrows
 -- Everything that belongs to the owner goes with the row, by the cascades of the schema.
@@ -59,7 +59,7 @@ UPDATE owners SET password_hash = @new_hash, updated_at = @now
 WHERE id = @id AND password_hash = @old_hash;
 
 -- name: DeleteSessionsOfOwner :exec
-DELETE FROM sessions WHERE owner_id = @owner_id;
+DELETE FROM owner_sessions WHERE owner_id = @owner_id;
 
 -- name: SetOwnerPassword :execrows
 UPDATE owners SET password_hash = @password_hash, updated_at = @now WHERE id = @id;
