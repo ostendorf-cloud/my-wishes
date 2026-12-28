@@ -3,6 +3,7 @@
 package db_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/ostendorf-cloud/accounts-go"
@@ -27,6 +28,10 @@ func TestAccountsMigrationAfterSessionViewRetirement(t *testing.T) {
 	if err := pool.QueryRow(ctx, versions).Scan(&history); err != nil {
 		t.Fatal(err)
 	}
+	if err := accounts.Migrate(ctx, pool); err == nil || !strings.Contains(err.Error(), "accounts tables already exist") {
+		t.Fatalf("expected accounts-go to reject the compatibility view, got %v", err)
+	}
+	checkSession(t, q, live, now, true)
 	if _, err := pool.Exec(ctx, "DROP VIEW public.sessions"); err != nil {
 		t.Fatal(err)
 	}
