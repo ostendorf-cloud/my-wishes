@@ -20,6 +20,9 @@ import (
 //go:embed cutover/lock.sql
 var lockCutover string
 
+//go:embed cutover/preflight.sql
+var checkSubjects string
+
 //go:embed cutover/prepare.sql
 var prepareSessions string
 
@@ -49,6 +52,9 @@ func Cutover(ctx context.Context, url string, logger *slog.Logger, key FactorRea
 	defer func() { _ = lock.Close(context.WithoutCancel(ctx)) }()
 	if _, err = lock.Exec(ctx, lockCutover); err != nil {
 		return fmt.Errorf("lock account cutover: %w", err)
+	}
+	if _, err = lock.Exec(ctx, checkSubjects); err != nil {
+		return fmt.Errorf("check provider subjects: %w", err)
 	}
 	if err = Migrate(ctx, url, logger, opts...); err != nil {
 		return err
