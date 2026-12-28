@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  checkCopy,
   checkFamilies,
   compareLocales,
   findCalledKeys,
@@ -57,5 +58,40 @@ describe('the i18n check', () => {
     const source = `<template><p>Hello</p><button :aria-label="t('a.b')">{{ t('a.c') }}</button><img alt="A cat"></template>`
     const details = findFixedText('x.vue', source).map((f) => f.detail)
     expect(details).toEqual(['Hello', 'alt="A cat"'])
+  })
+})
+
+describe.each(['en-US', 'de-DE'])('display copy in %s', (name) => {
+  const check = (text: string, landing = false) => checkCopy({ name, messages: { title: text } }, landing)
+  it.each([
+    'Open My-WISHES.',
+    'Willkommen bei my-wishes.de!',
+    'WishList', // name-ok: mixed-case fixture for the former product name
+    'https://my-wishes.de/ and my-wishes',
+    'my-wishes-recovery-codes.txt',
+  ])('reports the locale and key for %s', (text) => {
+    expect(check(text)).toEqual([{ kind: 'product-name', where: name, detail: 'title' }])
+  })
+  it.each([
+    'Install MiSe',
+    'Use TASK build',
+    'Build from source',
+    'Compile the source code',
+    'Quelltext kompilieren',
+    'Aus dem Quellcode bauen',
+    'Selbst kompilieren',
+  ])('limits %s only on the landing page', (text) => {
+    expect(check(text)).toEqual([])
+    expect(check(text, true)).toEqual([{ kind: 'developer-copy', where: name, detail: 'title' }])
+  })
+  it('allows commands, addresses, filenames and harmless substrings', () => {
+    expect(
+      check(
+        'My Wishes promises multitasking. https://my-wishes.de/task-test `my-wishes` and `my-wishes reset-password`',
+        true,
+      ),
+    ).toEqual([])
+    const file = name === 'en-US' ? 'my-wishes-recovery-codes.txt' : 'my-wishes-wiederherstellungscodes.txt'
+    expect(checkCopy({ name, messages: { 'settings.totp.fileName': file } })).toEqual([])
   })
 })

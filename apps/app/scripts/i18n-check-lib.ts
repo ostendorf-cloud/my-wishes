@@ -16,6 +16,8 @@ export type FindingKind =
   | 'undefined-key'
   | 'family'
   | 'fixed-text'
+  | 'product-name'
+  | 'developer-copy'
 
 export interface Finding {
   kind: FindingKind
@@ -254,5 +256,31 @@ export function findFixedText(file: string, source: string): Finding[] {
     for (const child of node.children ?? []) visit(child)
   }
   visit(root)
+  return findings
+}
+
+const wrongName = /\b(?:wishlist|my-?wishes(?:\.de)?)\b/i // name-ok: detect the former product name in translations
+const developerTool = /\b(?:mise|task)\b/i
+const sourceBuild =
+  /\b(?:from (?:the )?source(?: code)?|source[- ]builds?|(?:build|compile) (?:the )?source(?: code)?|aus (?:dem )?quell(?:code|text)|aus (?:den )?quellen|(?:selbst|selber) (?:bauen|kompilieren)|quell(?:code|text) (?:bauen|kompilieren))\b/i
+
+export function checkCopy(locale: Locale, landing = false): Finding[] {
+  const findings: Finding[] = []
+  for (const [key, value] of Object.entries(locale.messages)) {
+    if (
+      key === 'settings.totp.fileName' &&
+      ((locale.name === 'en-US' && value === 'my-wishes-recovery-codes.txt') ||
+        (locale.name === 'de-DE' && value === 'my-wishes-wiederherstellungscodes.txt'))
+    )
+      continue
+    // Strip individual URLs so a second name in the same sentence still counts.
+    const text = value.replace(/https?:\/\/[^\s<>"'`]+/gi, '').replace(/\s+/g, ' ')
+    if (wrongName.test(text.replace(/`my-wishes(?: [^`]+)?`/g, ''))) {
+      findings.push({ kind: 'product-name', where: locale.name, detail: key })
+    }
+    if (landing && (developerTool.test(text) || sourceBuild.test(text))) {
+      findings.push({ kind: 'developer-copy', where: locale.name, detail: key })
+    }
+  }
   return findings
 }
