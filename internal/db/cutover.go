@@ -15,6 +15,7 @@ import (
 	"github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen/shared"
 )
 
 //go:embed cutover/lock.sql
@@ -32,7 +33,7 @@ var importAccounts string
 //go:embed cutover/verify.sql
 var verifyBindings string
 
-// FactorReader opens a legacy enrollment with the configured initial key.
+// FactorReader opens an enrollment with the configured initial key.
 type FactorReader interface {
 	Open(uuid.UUID, []byte) ([]byte, error)
 }
@@ -72,15 +73,12 @@ func Cutover(ctx context.Context, url string, logger *slog.Logger, key FactorRea
 			return fmt.Errorf("read import history: %w", err)
 		}
 		if complete {
-			return checkBindings(ctx, tx)
-		}
-		if err = checkFactors(ctx, q, key); err != nil {
-			return err
+			return checkActivation(ctx, tx, key)
 		}
 		if _, err = tx.Exec(ctx, importAccounts); err != nil {
 			return fmt.Errorf("copy owner credentials: %w", err)
 		}
-		if err = checkBindings(ctx, tx); err != nil {
+		if err = checkActivation(ctx, tx, key); err != nil {
 			return err
 		}
 		id, err := uuid.NewV7()
@@ -118,8 +116,12 @@ func checkBindings(ctx context.Context, q sqlcgen.DBTX) error {
 	return nil
 }
 
-func checkFactors(ctx context.Context, q *sqlcgen.Queries, key FactorReader) error {
-	page := sqlcgen.ConfirmedFactorSecretsParams{PageSize: 100}
+func checkActivation(ctx context.Context, conn sqlcgen.DBTX, key FactorReader) error {
+	if err := checkBindings(ctx, conn); err != nil {
+		return err
+	}
+	q := shared.New(conn)
+	page := shared.ConfirmedFactorSecretsParams{PageSize: 100}
 	for {
 		rows, err := q.ConfirmedFactorSecrets(ctx, page)
 		if err != nil {
@@ -129,12 +131,15 @@ func checkFactors(ctx context.Context, q *sqlcgen.Queries, key FactorReader) err
 			if key == nil {
 				return errors.New("confirmed factors require a TOTP key")
 			}
-			secret, err := key.Open(row.OwnerID, row.SecretCiphertext)
+			if row.KeyVersion != "initial" {
+				return errors.New("unknown confirmed factor key version")
+			}
+			secret, err := key.Open(row.AccountID, row.SecretCiphertext)
 			clear(secret)
 			if err != nil {
 				return errors.New("configured TOTP key cannot open confirmed factor")
 			}
-			page.AfterID = row.OwnerID
+			page.AfterID = row.AccountID
 		}
 		if len(rows) < int(page.PageSize) {
 			return nil

@@ -24,42 +24,6 @@ func (q *Queries) AccountImportComplete(ctx context.Context) (bool, error) {
 	return exists, err
 }
 
-const confirmedFactorSecrets = `-- name: ConfirmedFactorSecrets :many
-SELECT owner_id, secret_ciphertext FROM owner_totp
-WHERE confirmed_at IS NOT NULL AND owner_id > $1
-ORDER BY owner_id LIMIT $2
-`
-
-type ConfirmedFactorSecretsParams struct {
-	AfterID  uuid.UUID
-	PageSize int32
-}
-
-type ConfirmedFactorSecretsRow struct {
-	OwnerID          uuid.UUID
-	SecretCiphertext []byte
-}
-
-func (q *Queries) ConfirmedFactorSecrets(ctx context.Context, arg ConfirmedFactorSecretsParams) ([]ConfirmedFactorSecretsRow, error) {
-	rows, err := q.db.Query(ctx, confirmedFactorSecrets, arg.AfterID, arg.PageSize)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ConfirmedFactorSecretsRow{}
-	for rows.Next() {
-		var i ConfirmedFactorSecretsRow
-		if err := rows.Scan(&i.OwnerID, &i.SecretCiphertext); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const recordAccountImport = `-- name: RecordAccountImport :exec
 INSERT INTO account_imports (id, name, created_at, updated_at)
 VALUES ($1, 'owner_accounts', now(), now())

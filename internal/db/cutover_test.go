@@ -146,6 +146,14 @@ func TestPopulatedCutover(t *testing.T) {
 	if err := db.Cutover(ctx, url, logger, box); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Cutover(ctx, url, logger, wrong); err == nil || !strings.Contains(err.Error(), "cannot open") {
+		t.Fatalf("wrong key on completed import: %v", err)
+	}
+	exec("UPDATE totp_enrollments SET key_version='unknown'")
+	if err := db.Cutover(ctx, url, logger, box); err == nil || !strings.Contains(err.Error(), "key version") {
+		t.Fatalf("unknown key version: %v", err)
+	}
+	exec("UPDATE totp_enrollments SET key_version='initial'")
 	check("SELECT token_hash=$1 AND csrf_hash=$2 AND revoked_at IS NULL FROM sessions", live.TokenHash, live.CsrfHash)
 	check("SELECT secret_ciphertext=$1 AND session_id IS NULL FROM totp_enrollments", sealed)
 	check("SELECT code_hash=$1 AND used_at IS NULL FROM totp_recovery_codes", recoveryHash)
@@ -226,7 +234,8 @@ func TestPopulatedCutover(t *testing.T) {
 	exec("DELETE FROM sessions WHERE account_id=$1", live.ID)
 	exec("DELETE FROM accounts WHERE id=$1", live.ID)
 	exec("UPDATE api_keys SET revoked_at=now(); UPDATE sessions SET revoked_at=now() WHERE revoked_at IS NULL")
-	if err := db.Cutover(ctx, url, logger, box); err != nil {
+	// Operator removal retires the factor. The legacy ciphertext must no longer gate startup.
+	if err := db.Cutover(ctx, url, logger, wrong); err != nil {
 		t.Fatal(err)
 	}
 	check("SELECT NOT EXISTS(SELECT 1 FROM accounts WHERE id=$1) AND NOT EXISTS(SELECT 1 FROM owners WHERE id=$1)", live.ID)

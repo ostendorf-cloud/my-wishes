@@ -4,7 +4,7 @@ CREATE TABLE accounts (id uuid NOT NULL, email text NOT NULL, email_key text NOT
     password_hash text, deleted_at timestamptz, updated_at timestamptz NOT NULL);
 CREATE TABLE sessions (account_id uuid NOT NULL, revoked_at timestamptz, updated_at timestamptz NOT NULL);
 CREATE TABLE totp_enrollments (id uuid NOT NULL, account_id uuid NOT NULL, confirmed_at timestamptz,
-    retired_at timestamptz, updated_at timestamptz NOT NULL);
+    key_version text NOT NULL, secret_ciphertext bytea NOT NULL, retired_at timestamptz, updated_at timestamptz NOT NULL);
 CREATE TABLE totp_challenges (enrollment_id uuid NOT NULL);
 CREATE TABLE totp_recovery_codes (enrollment_id uuid NOT NULL);
 CREATE TABLE credential_authorizations (account_id uuid NOT NULL);
