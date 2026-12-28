@@ -2,7 +2,7 @@
 
 // Serves the static build for the browser tests, like a static host with a
 // fallback to the app shell. /config.json names the mock API.
-import { createServer } from 'node:http'
+import { createServer, request as forward } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,6 +38,19 @@ async function find(pathname: string): Promise<string | null> {
 
 createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`)
+  if (url.pathname.startsWith('/api/v1/')) {
+    const upstream = forward(
+      apiUrl + url.pathname + url.search,
+      { method: request.method, headers: request.headers },
+      (reply) => {
+        response.writeHead(reply.statusCode ?? 502, reply.headers)
+        reply.pipe(response)
+      },
+    )
+    upstream.on('error', () => response.writeHead(502).end())
+    request.pipe(upstream)
+    return
+  }
   if (url.pathname === '/config.json') {
     response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
     response.end(

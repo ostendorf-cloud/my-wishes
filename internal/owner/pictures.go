@@ -11,11 +11,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
 	"github.com/ostendorf-cloud/my-wishes/internal/auth"
 	"github.com/ostendorf-cloud/my-wishes/internal/db"
 	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen/shared"
+	"github.com/ostendorf-cloud/my-wishes/internal/objectstore"
 	"github.com/ostendorf-cloud/my-wishes/internal/picture"
 	"github.com/ostendorf-cloud/my-wishes/internal/preview"
 	"github.com/ostendorf-cloud/my-wishes/internal/problem"
@@ -151,18 +154,49 @@ func (s *Service) storePicture(ctx context.Context, owner, wishID uuid.UUID, img
 	if err != nil {
 		return row, problem.ErrInternal.WithCause(err)
 	}
-	if err := s.pictures.Put(ctx, key, img.Type, img.Data); err != nil {
-		return row, internal("store the picture", err)
+	// The reservation must survive a rollback and an ambiguous store response.
+	id, err := uuid.NewV7()
+	if err != nil {
+		return row, internal("make object id", err)
+	}
+	if err := s.q.TrackPicture(ctx, sqlcgen.TrackPictureParams{ID: id, OwnerID: owner, ImageKey: key, Now: s.now()}); err != nil {
+		return row, internal("track picture", err)
 	}
 	var old string
-	err = db.InTx(ctx, s.pool, func(q *sqlcgen.Queries) error {
-		var err error
+	var attempted, published bool
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		imported, err := q.AccountImportComplete(ctx)
+		if err != nil {
+			return internal("read account import", err)
+		}
+		if imported {
+			active, err := shared.New(tx).LockAccountForPictures(ctx, owner)
+			if db.IsNoRows(err) || err == nil && !active {
+				return problem.ErrUnauthenticated
+			}
+			if err != nil {
+				return internal("lock account", err)
+			}
+		}
+		if _, err := q.LockOwner(ctx, owner); db.IsNoRows(err) {
+			return problem.ErrUnauthenticated
+		} else if err != nil {
+			return internal("lock owner", err)
+		}
+		if _, err := q.LockListsOfOwner(ctx, owner); err != nil {
+			return internal("lock lists", err)
+		}
 		old, err = q.LockWishImageKey(ctx, sqlcgen.LockWishImageKeyParams{ID: wishID, OwnerID: owner})
 		if db.IsNoRows(err) {
 			return problem.ErrNotFound
 		}
 		if err != nil {
 			return internal("lock wish", err)
+		}
+		attempted = true
+		if err := s.pictures.Put(ctx, key, img.Type, img.Data); err != nil {
+			return internal("store the picture", err)
 		}
 		set, err := q.SetWishImageKey(ctx, sqlcgen.SetWishImageKeyParams{
 			ID: wishID, OwnerID: owner, ImageKey: key, Now: s.now(),
@@ -171,11 +205,18 @@ func (s *Service) storePicture(ctx context.Context, owner, wishID uuid.UUID, img
 		if err != nil {
 			return internal("set the picture", err)
 		}
+		published = true
 		return nil
 	})
 	if err != nil {
-		// The row does not point at the new object: take it back out of the store.
-		s.deleteObjects(ctx, key)
+		// A lost commit response may still mean the wish references the new key.
+		if !attempted {
+			if forgetErr := s.q.ForgetPicture(context.WithoutCancel(ctx), key); forgetErr != nil {
+				s.log.WarnContext(ctx, "forget unused picture key", "error", forgetErr)
+			}
+		} else if !published {
+			s.deleteObjects(ctx, key)
+		}
 		return wishRow{}, err
 	}
 	s.deleteObjects(ctx, old)
@@ -280,8 +321,7 @@ func pictureError(err error) error {
 	}
 }
 
-// deleteObjects removes objects after the database changed. A failure is logged and leaves an
-// orphan: nothing refers to the object any more, and the answer to the owner is already decided.
+// deleteObjects forgets a key only after removal. Account cleanup retries failures.
 func (s *Service) deleteObjects(ctx context.Context, keys ...string) {
 	if s.pictures == nil {
 		return
@@ -292,8 +332,12 @@ func (s *Service) deleteObjects(ctx context.Context, keys ...string) {
 		if key == "" {
 			continue
 		}
-		if err := s.pictures.Delete(ctx, key); err != nil {
+		if err := s.pictures.Delete(ctx, key); err != nil && !errors.Is(err, objectstore.ErrNotFound) {
 			s.log.WarnContext(ctx, "delete picture object", "error", err)
+			continue
+		}
+		if err := s.q.ForgetPicture(ctx, key); err != nil {
+			s.log.WarnContext(ctx, "forget picture key", "error", err)
 		}
 	}
 }

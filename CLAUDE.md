@@ -11,9 +11,9 @@ A Go API (`cmd/server`, `internal/`) and a Nuxt app (`apps/app`) for wish lists 
 
 ## Layout
 
-- `api/openapi.yaml` is the contract. `internal/api/gen` and `packages/api-client/src/schema.d.ts` are generated from it: `task generate`.
+- `api/openapi.yaml` is the contract. `internal/api/gen` and `packages/api-client/src/schema.d.ts` come from `task generate`. The Go overlay `api/preparation.yaml` leaves /v1 to accounts-go and keeps the previous handlers available to preparation tests. Only the public contract feeds the browser and docs.
 - `internal/db/migrations` (goose) and `internal/db/queries` (sqlc, output in `internal/db/sqlcgen`). A new migration is named `YYYYMMDDHHMMSS_name.sql` (UTC), existing files keep their names. Migrations are applied out of order, so a new one must not rely on an unmerged one.
-- Owner session queries use `public.owner_sessions`. The writable view `public.sessions` keeps the previous server working. The server runs only the My Wishes migrations.
+- Run `/server migrate` before starting the API. Under one lock it applies app migrations, removes the validated preparation view, runs accounts-go migrations and imports once. Live credentials and sessions use accounts-go. Never fall back to `owner_sessions`. Keep the original factor key as version `initial`. Follow CONTRIBUTING.md before upgrading.
 - `internal/objectstore` is the S3 client for the wish pictures, `internal/picture` checks an upload from its bytes, removes its metadata, applies its orientation and decides the answer for a picture request. Neither may reach the database or name a reservation. The picture of a shared wish comes from the wish and its list alone.
 - `internal/preview` makes the only outbound requests for shop pages and picture links, behind one guard. `internal/picture` checks a linked picture like an upload.
 - `internal/auth` sign-up (closed unless `MY_WISHES_SIGNUP_ENABLED` is set), login, sign-in through OIDC, sessions, CSRF. `internal/owner`, `internal/guest` the two sides. `internal/mcp` the MCP endpoint `/api/mcp` behind API tokens (owner side, calls `internal/owner`). `internal/httpserver` the middleware and the routing.

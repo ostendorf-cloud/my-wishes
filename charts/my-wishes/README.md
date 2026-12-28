@@ -45,6 +45,26 @@ cosign verify ghcr.io/ostendorf-cloud/charts/my-wishes:<version> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+## Upgrade from My Wishes 0.4.0 to shared accounts
+
+Run this procedure from the infrastructure repository for the release that switches both the API and the browser to accounts-go. The Helm hook cannot drain old pods.
+
+1. Confirm that every replica runs the 0.4.0 compatibility release with the writable `public.sessions` view over `public.owner_sessions`.
+2. Block traffic and writes, stop jobs and drain all replicas. Keep them stopped through verification.
+3. Before the upgrade, run this query in the rollout script. If it fails or returns a count above zero, stop before Helm runs. Keycloak must supply a stable subject for every identity. Keep the original links for investigation.
+
+   ```sql
+   SELECT count(*) FROM public.owner_identities WHERE btrim(subject) = '';
+   ```
+
+4. Retain the original `MY_WISHES_TOTP_KEY` as version `initial`. Back up PostgreSQL and verify that the backup restores into an isolated database.
+5. Run the migration hook. Check the applied versions in `goose_db_version` and `accounts_go_version` against the release. Confirm one `owner_accounts` row in `account_imports`. Compare counts for owners and accounts, identities, sessions, API tokens including revoked tokens, confirmed factors and their recovery codes. Owners restart unfinished factor setups and provider sign-ins.
+6. Stage the matching API and browser. Verify the import and configuration with read-only checks before starting any worker or accepting writes. A worker can write as soon as the server starts.
+
+Before the first application write, you can stop the new release, restore the verified backup and original key, then start the compatibility API and browser together. Helm rollback alone leaves the shared sessions table in place. Never run the preparation Down migration against it.
+
+After any application write, or if you cannot rule one out, keep the old release stopped. Preserve the current database and fix the new release in place. Restoring the earlier backup could revive revoked access or deleted accounts.
+
 ## One host
 
 The session cookies are `__Host-` cookies. The browser sends them only over HTTPS, to the host that set them, and the app and the API must share that host. The chart therefore has one `host`:
@@ -301,7 +321,7 @@ Kubernetes: `>=1.30.0-0`
 | objectStore.secretKeyKey | string | `"secret-key"` | Key of the secret key in that Secret. |
 | oidc.clientId | string | `""` | Client ID the provider gave to the API (`MY_WISHES_OIDC_CLIENT_ID`). |
 | oidc.existingSecret | string | `""` | Name of an existing Secret that holds the client secret (`MY_WISHES_OIDC_CLIENT_SECRET`). The chart does not create it. |
-| oidc.issuer | string | `""` | URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`MY_WISHES_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider. A first sign-in creates an account, also while `api.signupEnabled` is `false`. The chart refuses a partial setting. Register the redirect URL `https://<host><apiPath>/auth/oidc/callback` at the provider, which `helm install` prints. An owner is linked or created only when the provider says the email address is verified. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`. |
+| oidc.issuer | string | `""` | URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`MY_WISHES_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider. A first sign-in creates an account, also while `api.signupEnabled` is `false`. The chart refuses a partial setting. Register the redirect URL `https://<host><apiPath>/auth/oidc/callback` at the provider, which `helm install` prints. A new Keycloak identity needs verified email. Owners must link explicitly from Settings if the address is taken. Require fresh authentication with `auth_time` for provider changes. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`. |
 | oidc.name | string | `""` | Name on the sign-in button (`MY_WISHES_OIDC_NAME`). Empty uses the host of the issuer. |
 | oidc.requiredClaim | string | `""` | Name of the claim of the ID token that holds `requiredValue` (`MY_WISHES_OIDC_REQUIRED_CLAIM`). Empty means `groups`. Set it only with `requiredValue`. |
 | oidc.requiredValue | string | `""` | Group, or other value, that the claim `requiredClaim` of the ID token must hold for every sign-in through the provider (`MY_WISHES_OIDC_REQUIRED_VALUE`). The comparison is exact, with upper and lower case. Empty means no limit. Needs the provider. |
@@ -313,5 +333,5 @@ Kubernetes: `>=1.30.0-0`
 | testImage.digest | string | `"sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"` | Digest of the test image. The default pins the tag. Renovate keeps all three values current. |
 | testImage.repository | string | `"curlimages/curl"` | Repository of the image of `helm test`, a small image with `curl`. The test requests the app and the API through their Services. |
 | testImage.tag | string | `"8.24.0"` | Tag of the test image. |
-| totp.existingSecret | string | `""` | Name of an existing Secret that holds the key of the second factor secrets (`MY_WISHES_TOTP_KEY`): the base64 of 32 random bytes, for example from `openssl rand -base64 32`. Required. The chart does not create it. The API reads it only. Losing or changing the key makes every enabled second factor unusable. |
+| totp.existingSecret | string | `""` | Name of an existing Secret that holds the key of the second factor secrets (`MY_WISHES_TOTP_KEY`): the base64 of 32 random bytes, for example from `openssl rand -base64 32`. Required. The chart does not create it. The API and migration job use the same bytes as version `initial`. Losing or changing the key makes every enabled second factor unusable. |
 | totp.secretKey | string | `"totp-key"` | Key in that Secret. |

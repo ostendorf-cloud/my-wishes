@@ -22,6 +22,9 @@ export const test = base.extend<{ allowStatuses: number[]; allowErrors: string[]
       problems.push(message.text())
     })
     page.on('pageerror', (error) => problems.push(error.message))
+    await page.route('https://provider.example/authorize', (route) =>
+      route.fulfill({ status: 303, headers: { location: new URL('/account/return', page.url()).href } }),
+    )
     await use(page)
     expect(problems).toEqual([])
   },
@@ -62,9 +65,10 @@ export async function expectNoSidewaysScroll(page: Page) {
 /** Signs a new owner up and returns the page on their lists. */
 export async function signUp(page: Page, email = 'ada@example.com', password = 'correct horse battery') {
   await page.goto('/en-US/signup')
+  await page.getByRole('button', { name: 'Create account', exact: true }).click()
   await page.getByLabel('Email address').fill(email)
-  await page.getByLabel('Password').fill(password)
-  await page.getByRole('button', { name: 'Create account' }).click()
+  await page.getByLabel('New password').fill(password)
+  await page.getByRole('dialog').getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
 }
 
@@ -121,4 +125,38 @@ export async function commentAsGuest(browser: Browser, link: string, body: strin
   await guest.getByRole('button', { name: 'Send comment' }).click()
   await expect(guest.getByText(body)).toBeVisible()
   return guest
+}
+
+export function button(page: Page, name: string) {
+  return page.getByRole('button', { name, exact: true })
+}
+export function submit(page: Page, name: string) {
+  return page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
+}
+export async function providerLogin(page: Page) {
+  await page.goto('/en-US/login')
+  await page.getByRole('button', { name: /Sign in with.*Example ID/ }).click()
+  await submit(page, 'Sign in with')
+}
+export async function login(page: Page, password = 'correct horse battery') {
+  await page.goto('/en-US/login')
+  await button(page, 'Sign in').click()
+  await page.getByLabel('Email address').fill('ada@example.com')
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await submit(page, 'Sign in')
+}
+export async function enterCode(page: Page) {
+  await page.getByLabel('Authenticator code', { exact: true }).first().focus()
+  await page.keyboard.type('123456')
+}
+export async function enableFactor(page: Page) {
+  await page.goto('/en-US/settings')
+  await button(page, 'Set up an authenticator').click()
+  await submit(page, 'Set up an authenticator')
+  await expect(page.getByRole('dialog')).toContainText('otpauth://')
+  await enterCode(page)
+  await submit(page, 'Confirm setup')
+  await expect(page.getByRole('dialog')).toContainText('mockc-00000')
+  await button(page, 'Close').first().click()
+  await expect(page.getByRole('dialog')).toBeHidden()
 }

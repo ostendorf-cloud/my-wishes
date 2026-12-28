@@ -28,13 +28,44 @@ task dev     # PostgreSQL through Compose, the API with reload, the app and the 
 
 The settings of the API are in the table in the [README](README.md).
 
-## Session migrations
+## Browser sign-in
 
-My Wishes 0.4.0 stores sessions in `public.owner_sessions`. The previous server reads and writes the same rows through the writable view `public.sessions`. Both versions can run together. Logout and password reset end sessions for both versions.
+Use the app origin for `/api/v1`. Compose and the development server proxy that path. Plain HTTP is for localhost only. To test HTTPS, put a trusted TLS proxy in front of both services, point `MY_WISHES_ALLOWED_ORIGINS` at that origin and turn off insecure cookies. Register `https://<host>/api/auth/oidc/callback` in Keycloak. The callback redirects to `/account/return` on the same origin. The initiating tab redeems the result once.
 
-To roll back, replace every 0.4.0 server with the previous version first. You can leave the view in place. If you also roll back the schema, the Down migration removes the view and restores the original table name. Owners keep their credentials and any sessions that are still valid.
+The generated API reference lists the request bodies. These routes replace the preparation endpoints under `/api`.
 
-Before you run the accounts-go migrations in a later release, retire every server that uses `public.sessions` for owner sessions. Only then can you remove the view. accounts-go needs that name for a separate table.
+| Previous operation | Current operation |
+|---|---|
+| POST /auth/signup | POST /v1/accounts |
+| POST /auth/login | POST /v1/sessions, then POST /v1/sessions/complete on a challenge |
+| POST /auth/logout | DELETE /v1/sessions/current |
+| GET /auth/oidc/login | POST /v1/sessions/oidc/start, then POST /v1/oidc/results after the callback |
+| POST /me/totp/setup or /me/totp/confirm | POST /v1/accounts/current/totp-enrollments or its /confirm path |
+| POST /me/totp/disable | POST /v1/accounts/current/totp/disable |
+| POST /me/password or /me/delete | POST /v1/accounts/current/password or /v1/accounts/current/deletion |
+| /tokens and /tokens/{token_id} | /v1/accounts/current/api-keys and /v1/accounts/current/api-keys/{id} |
+
+GET /me, the signup and provider settings reads and GET /mcp/refusals remain available. Deletion returns 202. The worker retries picture removal before deleting the owner and erasing credentials.
+
+## Upgrade from My Wishes 0.4.0 to shared accounts
+
+Run this procedure from the infrastructure repository for the release that switches both the API and the browser to accounts-go. The Helm hook cannot drain old pods.
+
+1. Confirm that every replica runs the 0.4.0 compatibility release with the writable `public.sessions` view over `public.owner_sessions`.
+2. Block traffic and writes, stop jobs and drain all replicas. Keep them stopped through verification.
+3. Before the upgrade, run this query in the rollout script. If it fails or returns a count above zero, stop before Helm runs. Keycloak must supply a stable subject for every identity. Keep the original links for investigation.
+
+   ```sql
+   SELECT count(*) FROM public.owner_identities WHERE btrim(subject) = '';
+   ```
+
+4. Retain the original `MY_WISHES_TOTP_KEY` as version `initial`. Back up PostgreSQL and verify that the backup restores into an isolated database.
+5. Run the migration hook. Check the applied versions in `goose_db_version` and `accounts_go_version` against the release. Confirm one `owner_accounts` row in `account_imports`. Compare counts for owners and accounts, identities, sessions, API tokens including revoked tokens, confirmed factors and their recovery codes. Owners restart unfinished factor setups and provider sign-ins.
+6. Stage the matching API and browser. Verify the import and configuration with read-only checks before starting any worker or accepting writes. A worker can write as soon as the server starts.
+
+Before the first application write, you can stop the new release, restore the verified backup and original key, then start the compatibility API and browser together. Helm rollback alone leaves the shared sessions table in place. Never run the preparation Down migration against it.
+
+After any application write, or if you cannot rule one out, keep the old release stopped. Preserve the current database and fix the new release in place. Restoring the earlier backup could revive revoked access or deleted accounts.
 
 ## Checks
 

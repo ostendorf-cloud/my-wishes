@@ -4,15 +4,18 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/db"
 	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen/shared"
 	"github.com/ostendorf-cloud/my-wishes/internal/problem"
 	"github.com/ostendorf-cloud/my-wishes/internal/token"
 )
@@ -83,25 +86,60 @@ func errBearer() *problem.Error {
 // failures have no owner to show them to: they go to the log and to a counter, and past the limit of
 // a client they answer rate_limited. The cookie of a session does not open this door.
 func (s *Service) AuthenticateToken(ctx context.Context, r *http.Request) (Session, TokenInfo, error) {
-	key := "mcp:" + ClientKey(r, s.opts.ClientIPHeader)
-	if s.opts.Limiter != nil {
-		if over, wait := s.opts.Limiter.Over(key); over {
+	return authenticateBearer(ctx, r, s.opts, s.legacyToken)
+}
+
+// MCPKeys authenticates MCP requests against shared accounts.
+type MCPKeys struct {
+	Accounts *accounts.Service
+	Options  Options
+}
+
+// AuthenticateToken admits read keys too. The tool records refused write attempts.
+func (m MCPKeys) AuthenticateToken(ctx context.Context, r *http.Request) (Session, TokenInfo, error) {
+	return authenticateBearer(ctx, r, m.Options, m.lookup)
+}
+
+func (m MCPKeys) lookup(ctx context.Context, secret string) (Session, TokenInfo, error) {
+	p, err := m.Accounts.VerifyAPIKey(ctx, secret, "mcp", ScopeRead)
+	if err != nil {
+		return Session{}, TokenInfo{}, err
+	}
+	name, err := shared.New(m.Options.DB).ActiveKeyName(ctx, shared.ActiveKeyNameParams{KeyID: p.KeyID, Owner: p.Account.ID})
+	if db.IsNoRows(err) {
+		return Session{}, TokenInfo{}, accounts.ErrUnauthorized
+	}
+	if err != nil {
+		return Session{}, TokenInfo{}, fmt.Errorf("read API key name: %w", err)
+	}
+	return Session{OwnerID: p.Account.ID, Email: p.Account.Email}, TokenInfo{ID: p.KeyID, Name: name, Scope: p.Scope}, nil
+}
+
+type bearerLookup func(context.Context, string) (Session, TokenInfo, error)
+
+func authenticateBearer(ctx context.Context, r *http.Request, opts Options, lookup bearerLookup) (Session, TokenInfo, error) {
+	key := "mcp:" + ClientKey(r, opts.ClientIPHeader)
+	if opts.Limiter != nil {
+		if over, wait := opts.Limiter.Over(key); over {
 			return Session{}, TokenInfo{}, problem.RateLimited(wait)
 		}
 	}
 	fail := func(reason string) (Session, TokenInfo, error) {
-		if s.opts.TokenFailures != nil {
-			s.opts.TokenFailures.Inc()
+		if opts.TokenFailures != nil {
+			opts.TokenFailures.Inc()
 		}
-		s.opts.Logger.WarnContext(ctx, "api token refused", "reason", reason)
-		if s.opts.Limiter != nil {
-			if ok, wait := s.opts.Limiter.Allow(key); !ok {
+		opts.Logger.WarnContext(ctx, "api token refused", "reason", reason)
+		if opts.Limiter != nil {
+			if ok, wait := opts.Limiter.Allow(key); !ok {
 				return Session{}, TokenInfo{}, problem.RateLimited(wait)
 			}
 		}
 		return Session{}, TokenInfo{}, errBearer()
 	}
 
+	if len(r.Header.Values("Authorization")) > 1 {
+		return fail("malformed")
+	}
 	header := r.Header.Get("Authorization")
 	if header == "" {
 		return fail("missing")
@@ -110,19 +148,31 @@ func (s *Service) AuthenticateToken(ctx context.Context, r *http.Request) (Sessi
 	if !ok {
 		return fail("malformed")
 	}
-	row, err := s.q.GetActiveTokenByHash(ctx, token.Hash(secret))
-	if db.IsNoRows(err) {
+
+	session, info, err := lookup(ctx, secret)
+	if errors.Is(err, accounts.ErrUnauthorized) {
 		return fail("unknown or revoked")
 	}
 	if err != nil {
-		return Session{}, TokenInfo{}, problem.ErrInternal.WithCause(fmt.Errorf("get api token: %w", err))
+		return Session{}, TokenInfo{}, problem.ErrInternal.WithCause(err)
+	}
+	return session, info, nil
+}
+
+func (s *Service) legacyToken(ctx context.Context, secret string) (Session, TokenInfo, error) {
+	row, err := s.q.GetActiveTokenByHash(ctx, token.Hash(secret))
+	if db.IsNoRows(err) {
+		return Session{}, TokenInfo{}, accounts.ErrUnauthorized
+	}
+	if err != nil {
+		return Session{}, TokenInfo{}, fmt.Errorf("get api token: %w", err)
 	}
 	now := s.opts.Now()
 	if row.LastUsedAt == nil || now.Sub(*row.LastUsedAt) >= touchInterval {
 		older := now.Add(-touchInterval)
 		err := s.q.TouchApiToken(ctx, sqlcgen.TouchApiTokenParams{ID: row.TokenID, Now: &now, OlderThan: &older})
 		if err != nil {
-			return Session{}, TokenInfo{}, problem.ErrInternal.WithCause(fmt.Errorf("touch api token: %w", err))
+			return Session{}, TokenInfo{}, fmt.Errorf("touch api token: %w", err)
 		}
 	}
 	return Session{OwnerID: row.OwnerID, Email: row.Email},

@@ -102,6 +102,15 @@ func (q *Queries) DeleteStaleImages(ctx context.Context, arg DeleteStaleImagesPa
 	return result.RowsAffected(), nil
 }
 
+const forgetPicture = `-- name: ForgetPicture :exec
+DELETE FROM picture_objects WHERE image_key = $1
+`
+
+func (q *Queries) ForgetPicture(ctx context.Context, imageKey string) error {
+	_, err := q.db.Exec(ctx, forgetPicture, imageKey)
+	return err
+}
+
 const getOwnerImage = `-- name: GetOwnerImage :one
 SELECT content_type, data
 FROM wish_images
@@ -141,4 +150,50 @@ func (q *Queries) OwnerImageExists(ctx context.Context, arg OwnerImageExistsPara
 	var image_exists bool
 	err := row.Scan(&image_exists)
 	return image_exists, err
+}
+
+const trackPicture = `-- name: TrackPicture :exec
+INSERT INTO picture_objects (id, owner_id, image_key, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $4)
+`
+
+type TrackPictureParams struct {
+	ID       uuid.UUID
+	OwnerID  uuid.UUID
+	ImageKey string
+	Now      time.Time
+}
+
+func (q *Queries) TrackPicture(ctx context.Context, arg TrackPictureParams) error {
+	_, err := q.db.Exec(ctx, trackPicture,
+		arg.ID,
+		arg.OwnerID,
+		arg.ImageKey,
+		arg.Now,
+	)
+	return err
+}
+
+const trackedPictures = `-- name: TrackedPictures :many
+SELECT image_key FROM picture_objects WHERE owner_id = $1 ORDER BY id
+`
+
+func (q *Queries) TrackedPictures(ctx context.Context, ownerID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, trackedPictures, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var image_key string
+		if err := rows.Scan(&image_key); err != nil {
+			return nil, err
+		}
+		items = append(items, image_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

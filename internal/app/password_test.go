@@ -45,7 +45,7 @@ func (e *env) signsIn(pw string) bool {
 
 func TestChangePassword(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 	second := e.client()
@@ -79,7 +79,7 @@ func TestChangePassword(t *testing.T) {
 
 func TestChangePasswordRefusals(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 	second := e.client()
@@ -124,7 +124,7 @@ func TestChangePasswordAtTheLengthLimits(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			e := newEnv(t)
+			e := preparedEnv(t)
 			c := e.client()
 			c.signup(totpEmail)
 			requireChanged(t, c.changePassword(passwords(password, next)))
@@ -137,7 +137,7 @@ func TestChangePasswordAtTheLengthLimits(t *testing.T) {
 
 func TestChangePasswordWithTheSecondFactor(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 	acc := c.enableTotp()
@@ -162,7 +162,7 @@ func TestChangePasswordWithTheSecondFactor(t *testing.T) {
 
 func TestChangePasswordWithARecoveryCode(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 	acc := c.enableTotp()
@@ -175,7 +175,7 @@ func TestChangePasswordWithARecoveryCode(t *testing.T) {
 
 func TestChangePasswordLocksAfterWrongCodes(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 	acc := c.enableTotp()
@@ -190,7 +190,7 @@ func TestChangePasswordLocksAfterWrongCodes(t *testing.T) {
 func TestChangePasswordThroughTheProvider(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
+	e := preparedEnv(t, withOIDC(p))
 	c := e.client()
 	requireLanding(t, providerSignIn(t, p, c, nil), origin+"/en-US/")
 
@@ -202,7 +202,7 @@ func TestChangePasswordThroughTheProvider(t *testing.T) {
 
 func TestChangePasswordIsLimited(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, func(c *config.Config) { c.AuthAttempts = 3 })
+	e := preparedEnv(t, func(c *config.Config) { c.AuthAttempts = 3 })
 	c := e.client()
 	c.signup(totpEmail)
 	for range 2 {
@@ -217,7 +217,7 @@ func TestChangePasswordIsLimited(t *testing.T) {
 // own until the change waits for it.
 func TestChangePasswordDuringATakeover(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 

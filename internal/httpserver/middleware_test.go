@@ -6,7 +6,11 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/picture"
 )
@@ -48,5 +52,27 @@ func TestBodyLimit(t *testing.T) {
 				t.Fatalf("read %d bytes, want the limit %d", limit, tt.want)
 			}
 		})
+	}
+}
+
+func TestAccountPatternsMatchContract(t *testing.T) {
+	t.Parallel()
+	spec, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for path, item := range spec.Paths.Map() {
+		if strings.HasPrefix(path, "/v1/") {
+			for method := range item.Operations() {
+				want = append(want, method+" "+APIBasePath+path)
+			}
+		}
+	}
+	got := slices.Clone(accountPatterns)
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("account routes = %v, want %v", got, want)
 	}
 }

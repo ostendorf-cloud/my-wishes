@@ -100,7 +100,7 @@ func (e *env) count(query string, args ...any) int {
 
 func TestTOTPSetupAndConfirm(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	first := e.client()
 	owner := first.signup(totpEmail)
 	if owner.TotpEnabled {
@@ -178,7 +178,7 @@ func EncodeForTest(secret []byte) string { return auth.EncodeSecret(secret) }
 
 func TestTOTPConfirmWithoutSetup(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 	if res := c.post("/me/totp/confirm", map[string]string{"code": "123456"}); res.Status != http.StatusConflict || res.code(t) != gen.TotpNotPending {
@@ -191,7 +191,7 @@ func TestTOTPConfirmWithoutSetup(t *testing.T) {
 
 func TestTOTPLogin(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 	acc := c.enableTotp()
@@ -254,7 +254,7 @@ func TestTOTPLogin(t *testing.T) {
 
 func TestTOTPParallelLoginsUseACodeOnce(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 	acc := c.enableTotp()
@@ -284,7 +284,7 @@ func TestTOTPParallelLoginsUseACodeOnce(t *testing.T) {
 
 func TestTOTPLockout(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	owner := c.signup(totpEmail)
 	acc := c.enableTotp()
@@ -319,7 +319,7 @@ func TestTOTPLockout(t *testing.T) {
 
 func TestTOTPConfirmCountsAgainstTheLockout(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 	acc := totpAccount{secret: c.startSetup()}
@@ -333,7 +333,7 @@ func TestTOTPConfirmCountsAgainstTheLockout(t *testing.T) {
 
 func TestTOTPRecoveryCodes(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	owner := c.signup(totpEmail)
 	acc := c.enableTotp()
@@ -374,7 +374,7 @@ func TestTOTPRecoveryCodes(t *testing.T) {
 
 func TestTOTPDisable(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	owner := c.signup(totpEmail)
 	if res := c.post("/me/totp/disable", map[string]string{"password": password, "code": "123456"}); res.Status != http.StatusConflict {
@@ -430,7 +430,7 @@ func TestTOTPDisable(t *testing.T) {
 
 func TestTOTPDisableWithRecoveryCode(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 	acc := c.enableTotp()
@@ -441,7 +441,7 @@ func TestTOTPDisableWithRecoveryCode(t *testing.T) {
 
 func TestTOTPSecretIsEncryptedAtRest(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	owner := c.signup(totpEmail)
 	acc := c.enableTotp()
@@ -461,7 +461,7 @@ func TestTOTPSecretIsEncryptedAtRest(t *testing.T) {
 
 func TestTOTPOperationsNeedSessionAndCSRF(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	bodies := map[string]any{
 		"/me/totp/setup":   nil,
 		"/me/totp/confirm": map[string]string{"code": "123456"},
@@ -492,7 +492,7 @@ func TestTOTPOperationsNeedSessionAndCSRF(t *testing.T) {
 // that spend a code check the lock themselves, so no timing lets a guess through.
 func TestTOTPLockStopsTheQueriesThatSpendACode(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	owner := c.signup(totpEmail)
 	acc := c.enableTotp()

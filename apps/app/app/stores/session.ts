@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { accountClient } from '#ui/accounts'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { ApiError } from '@my-wishes/api-client'
@@ -49,8 +50,10 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Ends the session on the server, then forgets it. Throws when the server does not answer. */
   async function signOut() {
-    const { $api } = useNuxtApp()
-    await $api.POST('/auth/logout')
+    const { $accounts } = useNuxtApp()
+    await accountClient($accounts).DELETE('/v1/sessions/current', {
+      params: { header: { Origin: location.origin } },
+    })
     clear()
   }
 

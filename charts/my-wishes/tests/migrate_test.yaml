@@ -31,6 +31,18 @@ tests:
             name: MY_WISHES_DATABASE_URL
             valueFrom: { secretKeyRef: { name: my-wishes-database, key: database-url } }
 
+  - it: reads the original factor key from the configured API Secret
+    template: templates/job-migrate.yaml
+    set:
+      totp.existingSecret: original-factors
+      totp.secretKey: initial
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MY_WISHES_TOTP_KEY
+            valueFrom: { secretKeyRef: { name: original-factors, key: initial } }
+
   - it: follows a digest of the API image
     template: templates/job-migrate.yaml
     set:

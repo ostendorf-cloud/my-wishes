@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"io"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/ostendorf-cloud/my-wishes/internal/db"
 	"github.com/ostendorf-cloud/my-wishes/internal/db/dbtest"
 	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen/shared"
 )
 
 func TestMain(m *testing.M) {
@@ -141,7 +143,7 @@ func TestResetPassword(t *testing.T) {
 			if strings.Contains(stderr.String(), match[1]) {
 				t.Error("stderr holds the password")
 			}
-			owner, err := q.GetOwnerByEmailKey(t.Context(), "ada@example.com")
+			owner, err := q.LockResetAccount(t.Context(), "ada@example.com")
 			if err != nil || owner.PasswordHash == nil {
 				t.Fatalf("owner = %+v, %v", owner, err)
 			}
@@ -177,7 +179,7 @@ func TestResetPasswordFailures(t *testing.T) {
 }
 
 // newOwner points the command at a fresh database that holds one owner, ada@example.com.
-func newOwner(t *testing.T, hasPassword, secondFactor bool) *sqlcgen.Queries {
+func newOwner(t *testing.T, hasPassword, secondFactor bool) *shared.Queries {
 	t.Helper()
 	url := dbtest.NewMigrated(t)
 	t.Setenv("MY_WISHES_DATABASE_URL", url)
@@ -197,9 +199,18 @@ func newOwner(t *testing.T, hasPassword, secondFactor bool) *sqlcgen.Queries {
 	if _, err := q.CreateOwner(t.Context(), params); err != nil {
 		t.Fatalf("CreateOwner: %v", err)
 	}
+	key := make([]byte, 32)
+	box, err := auth.NewSecretBox(key)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if secondFactor {
+		sealed, err := box.Seal(id, make([]byte, 20))
+		if err != nil {
+			t.Fatal(err)
+		}
 		if _, err := q.UpsertPendingTOTP(t.Context(), sqlcgen.UpsertPendingTOTPParams{
-			ID: uuid.New(), OwnerID: id, SecretCiphertext: []byte("secret"), Now: now,
+			ID: uuid.New(), OwnerID: id, SecretCiphertext: sealed, Now: now,
 		}); err != nil {
 			t.Fatalf("UpsertPendingTOTP: %v", err)
 		}
@@ -207,5 +218,11 @@ func newOwner(t *testing.T, hasPassword, secondFactor bool) *sqlcgen.Queries {
 			t.Fatalf("ConfirmTOTP: %v", err)
 		}
 	}
-	return q
+	t.Setenv("MY_WISHES_TOTP_KEY", base64.StdEncoding.EncodeToString(key))
+	var stderr bytes.Buffer
+	if run([]string{"migrate"}, io.Discard, &stderr) != 0 {
+		t.Fatal(stderr.String())
+	}
+	t.Setenv("MY_WISHES_TOTP_KEY", "")
+	return shared.New(pool)
 }

@@ -8,10 +8,13 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/db"
 	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen/shared"
 )
 
 // resetPasswordGroups makes a generated password of 100 bits.
@@ -80,6 +83,57 @@ func ResetPassword(ctx context.Context, pool *pgxpool.Pool, email string, remove
 			HadPassword:         owner.PasswordHash != nil,
 			SecondFactorOn:      owner.TotpEnabled && !removeSecondFactor,
 			SecondFactorRemoved: owner.TotpEnabled && removeSecondFactor,
+		}
+		return nil
+	})
+	if err != nil {
+		return PasswordReset{}, err
+	}
+	return reset, nil
+}
+
+// ResetAccountPassword resets an imported account without requiring its factor key.
+func ResetAccountPassword(ctx context.Context, pool *pgxpool.Pool, email string, removeSecondFactor bool, now time.Time) (PasswordReset, error) {
+	if err := db.RequireAccounts(ctx, pool); err != nil {
+		return PasswordReset{}, err
+	}
+	password, err := randomCode(resetPasswordGroups)
+	if err != nil {
+		return PasswordReset{}, fmt.Errorf("generate a password: %w", err)
+	}
+	// Before the transaction, so it stays short.
+	hash, err := HashPassword(password)
+	if err != nil {
+		return PasswordReset{}, fmt.Errorf("hash the password: %w", err)
+	}
+
+	var reset PasswordReset
+
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		q := shared.New(tx)
+		owner, err := q.LockResetAccount(ctx, emailKey(email))
+		if db.IsNoRows(err) {
+			return ErrUnknownOwner
+		}
+		if err != nil {
+			return fmt.Errorf("lock account: %w", err)
+		}
+		factor, err := q.HasConfirmedFactor(ctx, owner.ID)
+		if err != nil {
+			return fmt.Errorf("read factor: %w", err)
+		}
+		if err := q.ResetCredentials(ctx, shared.ResetCredentialsParams{Hash: hash, AtTime: now, Owner: owner.ID, RemoveFactor: removeSecondFactor}); err != nil {
+			return fmt.Errorf("reset credentials: %w", err)
+		}
+		if err := accounts.RevokeAccountAPIKeys(ctx, tx, owner.ID, now); err != nil {
+			return fmt.Errorf("revoke API keys: %w", err)
+		}
+		reset = PasswordReset{
+			Email:               owner.Email,
+			Password:            password,
+			HadPassword:         owner.PasswordHash != nil,
+			SecondFactorOn:      factor && !removeSecondFactor,
+			SecondFactorRemoved: factor && removeSecondFactor,
 		}
 		return nil
 	})

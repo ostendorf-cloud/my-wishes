@@ -37,6 +37,34 @@ type Pinger interface {
 // Authenticator finds the session of a request.
 type Authenticator interface {
 	Authenticate(ctx context.Context, r *http.Request) (auth.Session, error)
+	CheckCSRF(r *http.Request, session auth.Session) error
+}
+
+// The generated router omits the shared operations. Register their templates
+// for observation while the account handler retains its own request validation.
+var accountPatterns = []string{
+	"GET /api/v1/sign-in-methods",
+	"GET /api/v1/accounts/current/sign-in-methods",
+	"POST /api/v1/accounts/current/deletion",
+	"POST /api/v1/accounts/current/deletion/oidc/start",
+	"POST /api/v1/accounts/current/credential-changes/oidc/start",
+	"POST /api/v1/accounts/current/totp/recovery-codes",
+	"POST /api/v1/accounts/current/oidc/unlink",
+	"GET /api/v1/accounts/current/api-keys",
+	"POST /api/v1/accounts/current/api-keys",
+	"DELETE /api/v1/accounts/current/api-keys/{id}",
+	"POST /api/v1/accounts",
+	"POST /api/v1/sessions",
+	"GET /api/v1/sessions/current",
+	"DELETE /api/v1/sessions/current",
+	"POST /api/v1/accounts/current/password",
+	"POST /api/v1/sessions/complete",
+	"POST /api/v1/accounts/current/totp-enrollments",
+	"POST /api/v1/accounts/current/totp-enrollments/confirm",
+	"POST /api/v1/accounts/current/totp/disable",
+	"POST /api/v1/sessions/oidc/start",
+	"POST /api/v1/accounts/current/oidc/start",
+	"POST /api/v1/oidc/results",
 }
 
 // Options are the inputs of the API handler.
@@ -49,6 +77,8 @@ type Options struct {
 	API gen.StrictServerInterface
 	// Sessions authenticates the operations that need a session.
 	Sessions Authenticator
+	// Accounts serves the versioned shared account operations.
+	Accounts http.Handler
 	// MCP serves the MCP endpoint at MCPPath. It checks the API token itself. Nil leaves the path to
 	// the contract, which answers not found.
 	MCP http.Handler
@@ -91,6 +121,18 @@ func New(opts Options) (http.Handler, error) {
 	})
 	// A path or a method the contract does not know gets the problem answer, not the plain text of the mux.
 	root := http.NewServeMux()
+	if opts.Accounts != nil {
+		accountHandler := http.StripPrefix(APIBasePath, opts.Accounts)
+		for _, pattern := range accountPatterns {
+			mux.Handle(pattern, accountHandler)
+		}
+		root.Handle(APIBasePath+"/v1/", accountHandler)
+		root.Handle(APIBasePath+"/auth/", accountHandler)
+		root.Handle(APIBasePath+"/me", handler)
+		for _, path := range []string{"/tokens", "/tokens/", "/me/"} {
+			root.HandleFunc(APIBasePath+path, func(w http.ResponseWriter, r *http.Request) { WriteProblem(w, r, ErrNotFound) })
+		}
+	}
 	if opts.MCP != nil {
 		root.Handle(MCPPath, opts.MCP)
 	}
@@ -198,7 +240,7 @@ func securityMiddleware(reqs map[string]requirement, sessions Authenticator) gen
 					return nil, err
 				}
 				if req.csrf {
-					if err := auth.CheckCSRF(r, sess); err != nil {
+					if err := sessions.CheckCSRF(r, sess); err != nil {
 						return nil, err
 					}
 				}

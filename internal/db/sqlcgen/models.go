@@ -10,6 +10,13 @@ import (
 	"github.com/google/uuid"
 )
 
+type AccountImport struct {
+	ID        uuid.UUID
+	Name      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type ApiToken struct {
 	ID         uuid.UUID
 	OwnerID    uuid.UUID
@@ -112,6 +119,14 @@ type OwnerTotp struct {
 	LockedUntil      *time.Time
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+}
+
+type PictureObject struct {
+	ID        uuid.UUID
+	OwnerID   uuid.UUID
+	ImageKey  string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type Pledge struct {

@@ -60,10 +60,12 @@ func (c *clock) Advance(d time.Duration) {
 
 // env is a running API on a fresh database.
 type env struct {
-	t       *testing.T
-	server  *httptest.Server
-	clock   *clock
-	metrics *httpserver.Metrics
+	inputs   app.Options
+	prepared bool
+	t        *testing.T
+	server   *httptest.Server
+	clock    *clock
+	metrics  *httpserver.Metrics
 	// dbURL is the database of the API, for a test that looks at rows no operation shows.
 	dbURL string
 	pool  *pgxpool.Pool
@@ -121,6 +123,16 @@ func newEnvWith(t *testing.T, previewer owner.Previewer, opts ...option) *env {
 // newEnvFull starts the API with a previewer and an object store. Either may be nil.
 func newEnvFull(t *testing.T, previewer owner.Previewer, pictures picture.Store, opts ...option) *env {
 	t.Helper()
+	return buildEnv(t, false, previewer, pictures, opts...)
+}
+
+func preparedEnv(t *testing.T, opts ...option) *env {
+	t.Helper()
+	return buildEnv(t, true, nil, nil, opts...)
+}
+
+func buildEnv(t *testing.T, prepared bool, previewer owner.Previewer, pictures picture.Store, opts ...option) *env {
+	t.Helper()
 	url := dbtest.NewMigrated(t)
 	pool, err := db.Connect(t.Context(), url)
 	if err != nil {
@@ -145,16 +157,25 @@ func newEnvFull(t *testing.T, previewer owner.Previewer, pictures picture.Store,
 	}
 	clk := &clock{now: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)}
 	metrics := httpserver.NewMetrics()
-	a, err := app.New(app.Options{
+	inputs := app.Options{
 		Config: cfg, Pool: pool, Logger: slog.New(slog.DiscardHandler), Metrics: metrics, Pictures: pictures, Now: clk.Now,
 		Previewer: previewer,
-	})
+	}
+	var a *app.App
+	if prepared {
+		a, err = app.NewPrepared(inputs)
+	} else {
+		if err := db.Cutover(t.Context(), url, inputs.Logger, nil); err != nil {
+			t.Fatal(err)
+		}
+		a, err = app.New(t.Context(), inputs)
+	}
 	if err != nil {
 		t.Fatalf("app.New: %v", err)
 	}
 	srv := httptest.NewServer(a.Handler)
 	t.Cleanup(srv.Close)
-	return &env{t: t, server: srv, clock: clk, metrics: metrics, pool: pool, dbURL: url, app: a}
+	return &env{inputs: inputs, prepared: prepared, t: t, server: srv, clock: clk, metrics: metrics, pool: pool, dbURL: url, app: a}
 }
 
 // client is a browser: it keeps cookies and sends the CSRF token and the Origin header on its own.
@@ -276,7 +297,11 @@ const password = "correct horse battery"
 // signup signs a new owner up and returns the owner.
 func (c *client) signup(email string) gen.Owner {
 	c.env.t.Helper()
-	res := c.post("/auth/signup", map[string]string{"email": email, "password": password})
+	path := "/v1/accounts"
+	if c.env.prepared {
+		path = "/auth/signup"
+	}
+	res := c.post(path, map[string]string{"email": email, "password": password})
 	if res.Status != http.StatusCreated {
 		c.env.t.Fatalf("signup %s = %d %s", email, res.Status, res.Body)
 	}

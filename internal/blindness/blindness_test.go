@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/getkin/kin-openapi/openapi3"
+
 	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
 	"github.com/ostendorf-cloud/my-wishes/internal/blindness"
 	"github.com/ostendorf-cloud/my-wishes/internal/mcp"
@@ -317,4 +319,45 @@ func TestEveryGuardFailsOnABrokenFixture(t *testing.T) {
 			t.Errorf("violations = %v, want only the operation that has no response", vs)
 		}
 	})
+}
+
+// The library serves /v1 outside the generated Go interface. Check its public
+// response definitions and inline properties alongside the application types.
+func TestPublicAccountSchemas(t *testing.T) {
+	t.Parallel()
+	spec, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	schemas := map[string][]byte{}
+	check := func(name string, v any) {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		schemas[name] = b
+	}
+	for path, item := range spec.Paths.Map() {
+		tag := "owner"
+		if strings.HasPrefix(path, "/shared/") {
+			tag = "guest"
+		}
+		for _, op := range item.Operations() {
+			if !slices.Equal(op.Tags, []string{tag}) {
+				t.Errorf("%s must be tagged %s", path, tag)
+			}
+			if strings.HasPrefix(path, "/v1/") {
+				check(op.OperationID, op.Responses)
+			}
+		}
+	}
+	if len(schemas) == 0 {
+		t.Fatal("missing shared account operations")
+	}
+	for name, schema := range spec.Components.Schemas {
+		if strings.HasPrefix(name, "SharedAccount") {
+			check(name, schema.Value)
+		}
+	}
+	report(t, blindness.ToolSchemas(schemas))
 }

@@ -34,9 +34,9 @@ You never see what the guests took. The API does not send it to you, the databas
 - Guests can pool money for a wish with a price and one piece. Each guest pledges an amount, the pledges stop at the price, and the owner sees none of it.
 - Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
 - Paste the link of a product page into the wish form to fill the wish. The server fetches the page, reads the title, the shop, the price and the picture, and stores the picture. You check the fields and save. Guests see the picture.
-- A second factor is optional: in the settings you scan a QR code with an authenticator app (TOTP), keep ten recovery codes and then sign in with the password and a code. A code works once, five wrong codes lock the code entry of the account for 15 minutes, and the secret is stored encrypted.
-- You can change your password in the settings. Your other sessions end, your API tokens stay valid.
-- You can delete your account in the settings, with your lists, their pictures and everything guests entered on them.
+- In Settings, import the setup address into an authenticator app and save your recovery codes. My Wishes then asks for a code after password and provider sign-in.
+- A password change ends all sessions. API tokens stay valid.
+- Deleting your account ends access immediately. The server retries removal of pictures and account data in the background.
 
 The app is a rebuild of an earlier app on a Go API and a Nuxt app.
 
@@ -66,7 +66,7 @@ Compose binds these ports to 127.0.0.1: PostgreSQL 5432, the object store 8333, 
 
 ## 🔌 API tokens and MCP
 
-An AI assistant or a script can read your lists and wishes through the Model Context Protocol. Open "API tokens" in the app, name a token and choose its access: read only, or read and write. The app shows the token once, with the endpoint. Connect the client to `https://<your host>/api/mcp` and send the token as `Authorization: Bearer <token>`.
+An AI assistant or a script can read your lists and wishes through the Model Context Protocol. Open "API tokens" in the app, choose "Create API token" and enter a name. Enter `read` or `write` for the scope. Confirm your identity when asked. The app shows the token once, with the endpoint. Connect the client to `https://<your host>/api/mcp` and send the token as `Authorization: Bearer <token>`.
 
 A read token lists lists and reads a list with its wishes. A read and write token also creates and changes lists and wishes and deletes wishes. No token deletes a list, shares it or shows what guests took. Calls the server refuses for a valid token show under "Refused calls" for 90 days. [`skills/my-wishes-mcp`](skills/my-wishes-mcp/SKILL.md) tells an agent how to connect, and [the decision record](decisions/0001-mcp-endpoint-behind-api-tokens.md) gives the reasons.
 
@@ -118,7 +118,7 @@ The app image is [static-server](https://github.com/ostendorf-cloud/static-serve
 
 ## 👤 Who gets an account
 
-Sign-up with an email address and a password is closed unless `MY_WISHES_SIGNUP_ENABLED` is `true` (chart: `api.signupEnabled`). While it is closed, the app shows no sign-up and the API answers `signup_closed`. Accounts that exist still sign in with their password. New accounts come through the [OpenID Connect provider](#-sign-in-with-oidc), and `MY_WISHES_OIDC_REQUIRED_VALUE` limits them to a group.
+Sign-up with an email address and a password is closed unless `MY_WISHES_SIGNUP_ENABLED` is `true` (chart: `api.signupEnabled`). While it is closed, the app shows no sign-up and the API answers `403 forbidden`. Accounts that exist still sign in with their password. New accounts come through the [OpenID Connect provider](#-sign-in-with-oidc), and `MY_WISHES_OIDC_REQUIRED_VALUE` limits them to a group.
 
 To make the first account of an installation without a provider:
 
@@ -134,13 +134,13 @@ An operator can set one OpenID Connect provider. Owners then sign in through it,
 
 - Register the redirect URL at the provider: `https://<host>/api/auth/oidc/callback`, and for `task dev` `http://localhost:3000/api/auth/oidc/callback`. `helm install` prints it too.
 - An owner is identified by the issuer and the subject of the provider, not by the email address.
-- A first sign-in whose address matches an existing owner links to that owner only when the ID token says `email_verified: true`. Without a verified address the sign-in is refused. Sign-up does not prove that a person owns the address, so a link ends the password, the sessions and the API tokens of that owner and makes the provider the only way in. An owner with a second factor is not linked and cannot sign in through the provider.
-- A first sign-in with no matching owner creates one without a password, also only with a verified address.
+- A new identity needs a verified address. If an account already uses it, sign in to that account and choose Connect in Settings. My Wishes never links by email. A linked account still requires its second factor.
+- Keycloak returns the browser to the app through the registered callback. Keep the same tab open. Connecting or disconnecting a provider requires fresh proof. Keycloak must return `auth_time` when asked to authenticate again.
 - With `MY_WISHES_OIDC_REQUIRED_VALUE` set, every sign-in needs the value in the claim of the **ID token**: a text equal to it, or a list that has it, with the same upper and lower case. Otherwise nothing is signed in, linked or created. The scopes stay `openid email`, so the provider must send the claim without another scope.
 - In Keycloak, add a mapper of the type "Group Membership" with the claim name `groups` and "Add to ID token" on. With "Full group path" on, the value is `/Name`, not `Name`.
 - Losing the group stops the next sign-in. A running session lasts until `MY_WISHES_SESSION_TTL` ends (30 days by default), and API tokens work until they are revoked.
 - Signing out ends only the session of My Wishes, not the one at the provider.
-- The footer links the privacy policy that `STATIC_SERVER_VAR_PRIVACY_URL` (`legal.privacyUrl` in the chart) names: the page of the landing page or any other address. The button on the sign-in page names the provider, and the privacy policy says what it receives and names the cookie `__Host-wishlist_oidc` that holds the state of a sign-in for at most 10 minutes.
+- The footer links the privacy policy that `STATIC_SERVER_VAR_PRIVACY_URL` (`legal.privacyUrl` in the chart) names: the page of the landing page or any other address. The button on the sign-in page names the provider, and the privacy policy says what it receives and names the cookie `__Host-wishlist_oidc` that holds the state of a sign-in for at most five minutes.
 
 ### 🛟 Let a locked-out owner back in
 

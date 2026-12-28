@@ -3,24 +3,31 @@
 package app_test
 
 import (
+	"bytes"
+	"context"
 	"errors"
+	"log/slog"
 	"maps"
 	"net/http"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/auth"
 	"github.com/ostendorf-cloud/my-wishes/internal/config"
+	"github.com/ostendorf-cloud/my-wishes/internal/db"
 	"github.com/ostendorf-cloud/my-wishes/internal/picture/picturetest"
 )
 
 // ownerTables are all tables that hold something of an owner.
 var ownerTables = []string{
 	"owners", "owner_identities", "owner_totp", "owner_recovery_codes", "owner_sessions", "api_tokens", "mcp_refusals",
-	"lists", "wishes", "wish_images", "comments", "comment_answers", "reservations", "pledges",
+	"lists", "wishes", "wish_images", "picture_objects", "comments", "comment_answers", "reservations", "pledges",
 }
 
 func (e *env) rows() map[string]int {
@@ -89,7 +96,7 @@ func fillAccount(t *testing.T, e *env, email string) filledAccount {
 func TestDeleteAccountRemovesEverything(t *testing.T) {
 	t.Parallel()
 	store := &picturetest.Memory{}
-	e := newEnvFull(t, &fakePreviewer{result: shopResult()}, store)
+	e := buildEnv(t, true, &fakePreviewer{result: shopResult()}, store)
 	a := fillAccount(t, e, "ada@example.com")
 	if res := a.owner.preview("https://shop.example/p/1"); res.Status != http.StatusOK {
 		t.Fatalf("preview = %d %s", res.Status, res.Body)
@@ -141,7 +148,7 @@ func TestDeleteAccountRemovesEverything(t *testing.T) {
 func TestDeleteAccountKeepsOtherOwners(t *testing.T) {
 	t.Parallel()
 	store := &picturetest.Memory{}
-	e := newEnvWithPictures(t, store)
+	e := buildEnv(t, true, nil, store)
 	other := fillAccount(t, e, "bob@example.com")
 	rows, keys := e.rows(), store.Keys()
 	a := fillAccount(t, e, "ada@example.com")
@@ -164,7 +171,7 @@ func TestDeleteAccountKeepsOtherOwners(t *testing.T) {
 
 func TestDeleteAccountRefusals(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 
@@ -211,7 +218,7 @@ func TestDeleteAccountWithTheSecondFactor(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			e := newEnv(t)
+			e := preparedEnv(t)
 			c := e.client()
 			c.signup(totpEmail)
 			field, value := factor(e, c.enableTotp())
@@ -236,7 +243,7 @@ func providerSignIn(t *testing.T, p *fakeProvider, c *client, claims map[string]
 func TestDeleteAccountThroughTheProvider(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p), withRequired("groups", "Family"))
+	e := preparedEnv(t, withOIDC(p), withRequired("groups", "Family"))
 	member := map[string]any{"groups": []any{"Family"}}
 	c := e.client()
 	requireLanding(t, providerSignIn(t, p, c, member), origin+"/en-US/")
@@ -298,7 +305,7 @@ func TestDeleteAccountIsLimited(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			e := newEnv(t, withOIDC(p), limit)
+			e := preparedEnv(t, withOIDC(p), limit)
 			c := e.client()
 			tt.signIn(t, c)
 			limited := false
@@ -320,7 +327,7 @@ func TestDeleteAccountIsLimited(t *testing.T) {
 func TestDeleteAccountWithAFailingStore(t *testing.T) {
 	t.Parallel()
 	store := &picturetest.Memory{}
-	e := newEnvWithPictures(t, store)
+	e := buildEnv(t, true, nil, store)
 	a := fillAccount(t, e, "ada@example.com")
 	store.DeleteErr = errors.New("gateway down")
 
@@ -346,7 +353,7 @@ func TestDeleteAccountWaitsForAnOpenUpload(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			store := &picturetest.Memory{}
-			e := newEnvWithPictures(t, store)
+			e := buildEnv(t, true, nil, store)
 			c := e.client()
 			c.signup("ada@example.com")
 			list := c.createList("Birthday")
@@ -402,13 +409,215 @@ func TestDeleteAccountAnswersTheSameForATakenWish(t *testing.T) {
 				t.Fatalf("reserve = %d %s", res.Status, res.Body)
 			}
 		}
-		res := f.owner.deleteAccount(withPassword())
-		requireDeleted(t, res)
+		res := f.owner.post("/v1/accounts/current/deletion", map[string]string{"current_password": password})
+		if res.Status != http.StatusAccepted {
+			t.Fatalf("delete: %d", res.Status)
+		}
 		res.Header = normalize(res.Header)
+		slices.Sort(res.Header.Values("Set-Cookie"))
 		res.Header.Del("X-Request-Id")
 		return res
 	}
 	if taken, free := answer(true), answer(false); !reflect.DeepEqual(taken, free) {
 		t.Errorf("answers differ: %+v and %+v", taken, free)
+	}
+}
+
+func TestSharedDeletionRetriesPictureCleanup(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := newPictures(t)
+	e := f.env
+	f.upload(t, picturetest.PNG(2, 2))
+	f.store.DeleteErr = errors.New("store offline")
+	f.upload(t, picturetest.PNG(3, 3))
+	if e.count("SELECT count(*) FROM picture_objects") != 2 {
+		t.Fatal("replacement lost old object key")
+	}
+	if err := db.Cutover(ctx, e.dbURL, slog.New(slog.DiscardHandler), nil); err != nil {
+		t.Fatal(err)
+	}
+	service := func() *accounts.Service {
+		t.Helper()
+		svc, err := auth.NewAccounts(auth.Options{DB: e.pool, Cookies: auth.Cookies{SessionTTL: time.Hour}, TOTPKey: make([]byte, 32)}, e.clock, func(context.Context, string) bool { return true })
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc, err = svc.WithDeletion(accounts.DeletionConfig{Cleanup: e.app.Owner.CleanupAccount})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return svc
+	}
+	svc := service()
+	g, err := svc.Login(ctx, "ada@example.com", password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteAccount(ctx, g.Token, g.CSRF, accounts.DeletionProof{Password: password}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Current(ctx, g.Token); !errors.Is(err, accounts.ErrUnauthorized) {
+		t.Fatalf("session after acceptance: %v", err)
+	}
+	// A request authenticated before acceptance reaches publication after it.
+	stale := auth.WithSession(ctx, auth.Session{OwnerID: g.Account.ID})
+	_, err = e.app.Owner.SetWishPicture(stale, gen.SetWishPictureRequestObject{WishId: f.wish.Id, Body: bytes.NewReader(picturetest.PNG(1, 1))})
+	if err == nil || len(f.store.Keys()) != 2 {
+		t.Fatal("stale upload wrote an object after acceptance")
+	}
+	if err := svc.RunPendingDeletions(ctx); err == nil {
+		t.Fatal("store failure did not defer cleanup")
+	}
+	if e.count("SELECT count(*) FROM picture_objects") != 2 || e.count("SELECT count(*) FROM owners") != 1 {
+		t.Fatal("failed cleanup lost owner or objects")
+	}
+	f.store.DeleteErr = nil
+	if err := f.store.Delete(ctx, f.store.Keys()[0]); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	for range 2 {
+		worker := service()
+		go func() { results <- worker.RunPendingDeletions(ctx) }()
+	}
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	if len(f.store.Keys()) != 0 || e.count("SELECT count(*) FROM owners") != 0 || e.count("SELECT count(*) FROM accounts") != 0 {
+		t.Fatal("cleanup incomplete after retry")
+	}
+	if err := db.Cutover(ctx, e.dbURL, slog.New(slog.DiscardHandler), nil); err != nil {
+		t.Fatal(err)
+	}
+	if e.count("SELECT count(*) FROM accounts") != 0 {
+		t.Fatal("retry restored deleted account")
+	}
+}
+
+// pausePublication holds the object write while a deletion reaches the same account.
+type pausePublication struct {
+	picturetest.Memory
+	started chan struct{}
+	resume  chan struct{}
+}
+
+func (s *pausePublication) Put(ctx context.Context, key, mime string, body []byte) error {
+	close(s.started)
+	select {
+	case <-s.resume:
+		return s.Memory.Put(ctx, key, mime, body)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestSharedDeletionWaitsForPublication(t *testing.T) {
+	t.Parallel()
+	for _, source := range []string{"upload", "link"} {
+		t.Run(source, func(t *testing.T) {
+			t.Parallel()
+			store := &pausePublication{started: make(chan struct{}), resume: make(chan struct{})}
+			image := picturetest.PNG(2, 2)
+			e := newEnvFull(t, &fakePreviewer{picture: image}, store)
+			c := e.client()
+			c.signup(totpEmail)
+			list := c.createList("Birthday")
+			wish := c.createWish(list, map[string]any{"title": "Book"})
+			path := "/wishes/" + wish.Id.String() + "/picture"
+			uploader := c.copy()
+			published := make(chan response, 1)
+			go func() {
+				if source == "link" {
+					published <- uploader.post(path+"-link", map[string]string{"picture_url": pictureLink})
+				} else {
+					published <- uploader.putRaw(path, octet, image)
+				}
+			}()
+			select {
+			case <-store.started:
+			case res := <-published:
+				t.Fatalf("store was not reached: %d", res.Status)
+			case <-time.After(10 * time.Second):
+				t.Fatal("no publication")
+			}
+			accepted := make(chan response, 1)
+			go func() {
+				accepted <- c.post("/v1/accounts/current/deletion", map[string]string{"current_password": password})
+			}()
+			func() {
+				defer close(store.resume)
+				deadline := time.Now().Add(10 * time.Second)
+				for e.count("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'") == 0 {
+					select {
+					case res := <-accepted:
+						t.Fatalf("deletion overtook publication: %d", res.Status)
+					default:
+					}
+					if time.Now().After(deadline) {
+						t.Fatal("deletion did not wait for picture")
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}()
+			if r := <-published; r.Status != 200 {
+				t.Fatalf("publish: %d", r.Status)
+			}
+			if r := <-accepted; r.Status != 202 {
+				t.Fatalf("accept: %d", r.Status)
+			}
+			browser, ok := e.app.Auth.(*auth.BrowserAccounts)
+			if !ok {
+				t.Fatal("missing shared accounts")
+			}
+			if err := browser.Accounts.RunPendingDeletions(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if len(store.Keys()) != 0 || e.count("SELECT count(*) FROM picture_objects") != 0 {
+				t.Fatal("orphaned picture")
+			}
+		})
+	}
+}
+
+func TestSharedDeletionRevokesAtomically(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	user := e.client()
+	user.signup(totpEmail)
+	const keys = "/v1/accounts/current/api-keys"
+	for _, input := range []map[string]string{
+		{"name": "expiry", "scope": "read", "expires_at": e.clock.Now().Add(time.Hour).Format(time.RFC3339)},
+		{"name": "unknown", "scope": "admin"},
+	} {
+		if res := user.post(keys, input); res.Status != 403 {
+			t.Fatalf("key policy: %d", res.Status)
+		}
+	}
+	key := user.createToken("Reader", "read")
+	other := user.copy()
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := e.pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("ALTER TABLE api_keys ADD CONSTRAINT force_abort CHECK (revoked_at IS NULL) NOT VALID")
+	const endpoint = "/v1/accounts/current/deletion"
+	proof := map[string]string{"current_password": password}
+	if res := user.post(endpoint, proof); res.Status != 500 {
+		t.Fatalf("forced failure: %d", res.Status)
+	}
+	if other.get("/me").Status != 200 || e.rpc(key.Token, "tools/list", nil).Status != 200 {
+		t.Fatal("partial revocation")
+	}
+	exec("ALTER TABLE api_keys DROP CONSTRAINT force_abort")
+	if res := user.post(endpoint, proof); res.Status != 202 {
+		t.Fatalf("retry: %d", res.Status)
+	}
+	if other.get("/me").Status != 401 || e.rpc(key.Token, "tools/list", nil).Status != 401 {
+		t.Fatal("accepted deletion left credentials usable")
 	}
 }

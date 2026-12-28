@@ -4,22 +4,6 @@ import { useQuery } from '@pinia/colada'
 
 // Reads of the owner. Each query throws an ApiError for a failed call, which the view shows.
 
-/** Whether the operator set up a provider for the sign-in, and its name. A failed call means off. */
-export function useOidcSettings() {
-  const { $api } = useNuxtApp()
-  return useQuery({
-    key: () => ['oidc'],
-    query: async () => {
-      try {
-        const { data } = await $api.GET('/auth/oidc')
-        return data ?? { enabled: false, name: '' }
-      } catch {
-        return { enabled: false, name: '' }
-      }
-    },
-  })
-}
-
 /** Whether anyone may create an account. A failed call means closed. */
 export async function fetchSignupSettings(api: ReturnType<typeof useNuxtApp>['$api']) {
   try {
@@ -28,11 +12,6 @@ export async function fetchSignupSettings(api: ReturnType<typeof useNuxtApp>['$a
   } catch {
     return { enabled: false }
   }
-}
-
-export function useSignupSettings() {
-  const { $api } = useNuxtApp()
-  return useQuery({ key: () => ['signup'], query: () => fetchSignupSettings($api) })
 }
 
 export function useLists() {
@@ -91,14 +70,6 @@ export function useSharedList(token: () => string) {
       if (!data) throw new Error('empty answer')
       return data
     },
-  })
-}
-
-export function useApiTokens() {
-  const { $api } = useNuxtApp()
-  return useQuery({
-    key: () => ['tokens'],
-    query: async () => (await $api.GET('/tokens')).data?.items ?? [],
   })
 }
 

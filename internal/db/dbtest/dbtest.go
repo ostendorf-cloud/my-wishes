@@ -362,3 +362,13 @@ func repoRoot() (string, error) {
 		dir = parent
 	}
 }
+
+// Snapshot makes an independent copy of a closed test database on the test server.
+func Snapshot(t *testing.T, source string) string {
+	t.Helper()
+	cfg, err := pgx.ParseConfig(source)
+	if err != nil || shared == nil || !regexp.MustCompile("^t_[0-9a-f]{12}$").MatchString(cfg.Database) {
+		t.Fatal("expected a database created by dbtest.Run")
+	}
+	return shared.newDatabase(t, pgx.Identifier{cfg.Database}.Sanitize())
+}

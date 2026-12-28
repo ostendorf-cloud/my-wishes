@@ -187,7 +187,7 @@ try {
     '/en-US' + intro,
     '/en-US/guides/share-a-guest-link',
     '/de-DE/concepts/the-owner-never-sees-what-guests-took',
-    '/en-US/api/auth/login',
+    '/en-US/api/owner/login',
   ]) {
     const response = await page.goto(at(path), { waitUntil: 'networkidle' })
     if (response?.status() !== 200) problems.push(`${path} answered ${response?.status()}`)

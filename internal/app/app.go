@@ -4,12 +4,14 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
 	"github.com/ostendorf-cloud/my-wishes/internal/auth"
@@ -52,6 +54,8 @@ type Options struct {
 	Pictures picture.Store
 	// Previewer fetches the page of a shop link. It is a preview.Client of the default options when nil.
 	Previewer owner.Previewer
+	// OIDCTransport defaults to http.DefaultTransport when nil.
+	OIDCTransport http.RoundTripper
 	// Now is the clock of the services. It is time.Now when nil.
 	Now func() time.Time
 }
@@ -60,14 +64,16 @@ type Options struct {
 type App struct {
 	// Handler serves the API below /api.
 	Handler http.Handler
-	// Auth is kept for the clean-up of expired sessions.
-	Auth *auth.Service
+	// Auth removes expired sessions, deleted accounts and old refusals.
+	Auth interface {
+		RunCleanup(context.Context, time.Duration)
+	}
 	// Owner is kept for the clean-up of unused pictures.
 	Owner *owner.Service
 }
 
 // New builds the handler of the API.
-func New(opts Options) (*App, error) {
+func New(ctx context.Context, opts Options) (*App, error) {
 	cfg := opts.Config
 	domain := metrics.New(opts.Metrics.Registry())
 	cookies := auth.Cookies{Insecure: cfg.InsecureCookies, SessionTTL: cfg.SessionTTL}
@@ -77,12 +83,13 @@ func New(opts Options) (*App, error) {
 			return nil, fmt.Errorf("build the sign-in: OIDC needs an allowed origin to return to")
 		}
 		oidcOptions = &auth.OIDCOptions{
-			Issuer: o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret.Reveal(),
+			Transport: opts.OIDCTransport,
+			Issuer:    o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret.Reveal(),
 			Name: o.Name, RedirectURL: o.RedirectURL, AppOrigin: cfg.AllowedOrigins[0],
 			RequiredClaim: o.RequiredClaim, RequiredValue: o.RequiredValue,
 		}
 	}
-	authService, err := auth.New(auth.Options{
+	authOptions := auth.Options{
 		DB: opts.Pool, Cookies: cookies, Logger: opts.Logger,
 		Limiter:         auth.NewLimiter(cfg.AuthAttempts, cfg.AuthWindow, opts.Now),
 		ClientIPHeader:  cfg.ClientIPHeader,
@@ -92,18 +99,22 @@ func New(opts Options) (*App, error) {
 		Now:             opts.Now,
 		OIDC:            oidcOptions,
 		SignupEnabled:   cfg.SignupEnabled,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("build the sign-in: %w", err)
 	}
 	previewer := opts.Previewer
 	if previewer == nil {
 		previewer = preview.New(preview.Options{})
 	}
 	ownerService := owner.New(owner.Options{
-		DB: opts.Pool, Metrics: domain, Pictures: opts.Pictures, Previewer: previewer, Account: authService,
+		DB: opts.Pool, Metrics: domain, Pictures: opts.Pictures, Previewer: previewer,
 		Logger: opts.Logger, Now: opts.Now,
 	})
+	if len(cfg.AllowedOrigins) == 0 {
+		return nil, fmt.Errorf("missing browser origin")
+	}
+	authService, err := auth.NewBrowserAccounts(ctx, authOptions, cfg.AllowedOrigins[0], accounts.DeletionConfig{Cleanup: ownerService.CleanupAccount})
+	if err != nil {
+		return nil, fmt.Errorf("build the sign-in: %w", err)
+	}
 	mcpServer := mcp.NewServer(mcp.Options{
 		Owner: ownerService, Q: sqlcgen.New(opts.Pool), Logger: opts.Logger, Refused: domain.McpRefusals, Now: opts.Now,
 	})
@@ -113,7 +124,6 @@ func New(opts Options) (*App, error) {
 		AllowedOrigins: cfg.AllowedOrigins,
 		AllowedHosts:   cfg.AllowedHosts,
 		API: Handlers{
-			authHandlers:  authService,
 			ownerHandlers: ownerService,
 			guestHandlers: guest.New(guest.Options{
 				DB: opts.Pool, Cookies: cookies, Metrics: domain, Pictures: opts.Pictures, Logger: opts.Logger,
@@ -122,7 +132,7 @@ func New(opts Options) (*App, error) {
 				Now:            opts.Now,
 			}),
 		},
-		Sessions:  authService,
+		Accounts: authService, Sessions: authService,
 		MCP:       mcpServer.Handler(authService, httpserver.WriteProblem),
 		Lifecycle: opts.Lifecycle,
 	})

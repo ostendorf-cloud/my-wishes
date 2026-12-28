@@ -152,7 +152,7 @@ is on. Empty means no link.
       key: {{ .Values.database.secretKey }}
 {{- end }}
 
-{{/* The key of the second factor secrets. Only the server needs it. */}}
+{{/* The key of the second factor secrets. The migration verifies confirmed factors with the same key as the API. */}}
 {{- define "my-wishes.totpEnv" -}}
 - name: MY_WISHES_TOTP_KEY
   valueFrom:

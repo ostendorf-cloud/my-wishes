@@ -24,36 +24,13 @@ info:
 
     ## Owners
 
-    An owner holds a session cookie, set by `signup`, `login` and the sign-in at the provider.
-    Alongside it the server sets a second cookie with the CSRF token, which the page can read. Every
-    writing request of an owner sends the value of that cookie in the header `X-CSRF-Token`,
-    or the answer is `forbidden`.
-    Signup, login and `changePassword` are limited per client: past the limit the answer is
-    `rate_limited`.
-
-    An owner can turn on a second factor, a TOTP code (RFC 6238, SHA-1, 6 digits, 30 seconds) from
-    an authenticator app. `startTotpSetup` returns a new secret and an `otpauth://` URI. The second
-    factor is on once `confirmTotp` accepts a code of that secret. It then returns 10 recovery
-    codes, once, and ends every other session of the owner. The secret is never returned again.
-    `disableTotp` turns the second factor off and deletes the recovery codes.
-
-    With the second factor on, `login` needs a `code` or a `recovery_code` besides the password.
-    Without one the answer is `totp_required`, and only after the password was right. A wrong
-    code, a code that was used before and a used recovery code answer `totp_invalid`. A code works
-    once: the server accepts only a step of 30 seconds later than the last one it accepted.
-    After 5 wrong codes the account refuses codes for 15 minutes and answers `rate_limited` with
-    `Retry-After`, also for a right code. Confirming, disabling and `changePassword` count against
-    the same lockout.
-    A recovery code works once. Turning the second factor off and on again makes new ones.
-
-    An owner deletes their account with `deleteAccount`, with everything that belongs to it. An
-    owner with a password confirms with it, plus a code or a recovery code when the second factor
-    is on. An owner without one confirms with the email address of the account. The attempts count
-    against the limit of signup and login, and wrong codes count against the same lockout.
-
-    An owner with a password replaces it with `changePassword`. It needs the current password, plus
-    a code or a recovery code when the second factor is on. Every other session of the owner ends.
-    API tokens stay valid.
+    The owner routes use accounts-go 0.3.0 under /v1. The session cookie is HttpOnly.
+    Copy the readable __Host-wishlist_csrf cookie to X-CSRF-Token for authenticated writes.
+    Local HTTP development drops the __Host- prefix. Send the exact app Origin.
+    A 202 at login requires /v1/sessions/complete. Password changes end all sessions.
+    Accepted deletion revokes access immediately. Cleanup retries until it succeeds.
+    Use the Keycloak redirect flow only. The app keeps the attempt ID in the initiating tab.
+    A matching email never links an identity. Link from an authenticated account.
 
     ## Guests
 
@@ -81,7 +58,7 @@ info:
     An owner creates API tokens in the app. A token opens the MCP endpoint `/api/mcp` and nothing
     else: the REST operations stay cookie only, and a token cannot create, list or revoke tokens. An
     MCP client sends `Authorization: Bearer <token>`. The token is shown once, in the answer of
-    `createApiToken`, and the server keeps only its SHA-256 hash. A token has one of two scopes:
+    `CreateAPIKey`, and the server keeps only its SHA-256 hash. A token has one of two scopes:
     `read` may read the lists and wishes of its owner, `write` may also create and change them.
     There are no tools to delete a list or to share it. A call that the server refuses for a valid
     token is kept for 90 days, without its arguments, and `listMcpRefusals` returns it.
@@ -124,8 +101,6 @@ servers:
     description: The API below the host of the app.
 
 tags:
-  - name: auth
-    description: Signup, login and logout of owners.
   - name: owner
     description: Lists, wishes and comments of the signed-in owner. Never shows a reservation or a pledge.
   - name: guest
@@ -134,10 +109,962 @@ tags:
 security: []
 
 paths:
+  /v1/sign-in-methods:
+    get:
+      tags:
+        - owner
+      operationId: SignInMethods
+      summary: Show available sign-in methods
+      description: Ignore credentials. List usable providers by ID. Password signup requires both password and signup.
+      security: []
+      responses:
+        "200":
+          description: Show available sign-in methods.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountOfferedMethods"
+              example:
+                password: true
+                passkey: false
+                signup: false
+                password_reset: false
+                providers:
+                  - id: keycloak
+                    display_name: Keycloak
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts/current/sign-in-methods:
+    get:
+      tags:
+        - owner
+      operationId: AccountSignInMethods
+      summary: Inspect your sign-in methods
+      description: Page through linked identities in attachment order. Removal still requires fresh authentication.
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of identities to return.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 64
+            default: 20
+          example: 10
+        - name: cursor
+          in: query
+          description: Use the nonempty next_cursor from the previous page.
+          schema:
+            type: string
+            pattern: ^[a-f0-9]{64}$
+          example: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      security:
+        - Session: []
+      responses:
+        "200":
+          description: Inspect your sign-in methods.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountAccountMethods"
+              example:
+                password_set: false
+                totp_enabled: true
+                recovery_codes_remaining: 8
+                identities:
+                  items:
+                    - provider:
+                        id: keycloak
+                        display_name: Keycloak
+                      subject: person
+                      email: person@example.com
+                      linked_at: "2026-01-01T00:00:00Z"
+                      removable: false
+                  next_cursor: ""
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts/current/deletion:
+    post:
+      tags:
+        - owner
+      operationId: DeleteAccount
+      summary: Request account deletion
+      description: Supply the current password or a deletion challenge and any required second factor.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        description: Supply the current password or a deletion challenge and any required second factor.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountDeletionProof"
+      responses:
+        "202":
+          description: Account disabled and cleanup pending.
+          headers:
+            Set-Cookie:
+              description: Clear both Lax cookies with Max-Age=0 and past Expires.
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts/current/deletion/oidc/start:
+    post:
+      tags:
+        - owner
+      operationId: StartDeletionOIDC
+      summary: Reauthenticate for deletion
+      description: |
+        Choose a linked provider and navigate to the returned authorization URL.
+
+        In redirect mode the callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        description: Trusted provider ID.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountProviderChoice"
+      responses:
+        "200":
+          description: Authorization URL and a five-minute browser proof.
+          headers:
+            Set-Cookie:
+              description: Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountAuthorization"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts/current/credential-changes/oidc/start:
+    post:
+      tags:
+        - owner
+      operationId: StartCredentialOIDC
+      summary: Reauthenticate for a credential change
+      description: |
+        Choose a linked provider and navigate to the returned authorization URL.
+
+        In redirect mode the callback returns 303. POST /v1/oidc/results returns 202 with the challenge.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        description: Trusted provider ID.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountCredentialProvider"
+      responses:
+        "200":
+          description: Authorization URL and a five-minute browser proof.
+          headers:
+            Set-Cookie:
+              description: Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountAuthorization"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts/current/totp/recovery-codes:
+    post:
+      tags:
+        - owner
+      operationId: RegenerateRecoveryCodes
+      summary: Replace recovery codes
+      description: Replace all codes for an active enrollment.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        description: Replace all codes for an active enrollment.
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountCredentialProof"
+      responses:
+        "200":
+          description: Save these codes now. They appear once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountRecoveryCodes"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts/current/oidc/unlink:
+    post:
+      tags:
+        - owner
+      operationId: UnlinkOIDC
+      summary: Unlink a provider identity
+      description: Keep at least one usable sign-in method.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        description: Keep at least one usable sign-in method.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountUnlinkInput"
+      responses:
+        "204":
+          description: Identity removed.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts/current/api-keys:
+    get:
+      tags:
+        - owner
+      operationId: ListAPIKeys
+      summary: List your API keys
+      description: Return unrevoked keys in UUID order, including expired keys. Omit cursor for the first page.
+      security:
+        - Session: []
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of keys to return.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 64
+            default: 64
+          example: 10
+        - name: cursor
+          in: query
+          description: The nonempty next_cursor from the previous page.
+          schema:
+            type: string
+          example: 54e54171-64ac-4739-a5b1-bb88ee9a78a3
+      responses:
+        "200":
+          description: One page of public metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountAPIKeys"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+    post:
+      tags:
+        - owner
+      operationId: CreateAPIKey
+      summary: Create an API key
+      description: |
+        Supply a nonblank name and read or write scope. Expiry is forbidden.
+        Policy refusal returns 403. The limit of 20 counts all unrevoked keys and returns 409 when full.
+        Supply the trusted Origin and session CSRF proof. Copy the secret once.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        description: Token name, scope and proof of fresh authentication.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountAPIKeyInput"
+      responses:
+        "201":
+          description: Public metadata and the one-time bearer.
+          headers:
+            Cache-Control:
+              description: Prevent storage of the secret.
+              schema:
+                type: string
+                enum:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountAPIKeyGrant"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts/current/api-keys/{id}:
+    delete:
+      tags:
+        - owner
+      operationId: RevokeAPIKey
+      summary: Revoke an API key
+      description: Supply the trusted Origin and session CSRF proof. Ignore absent, revoked and foreign IDs.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - name: id
+          in: path
+          required: true
+          description: Key UUID.
+          schema:
+            type: string
+            format: uuid
+          example: 54e54171-64ac-4739-a5b1-bb88ee9a78a3
+      responses:
+        "204":
+          description: No matching active key remains for this account.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts:
+    post:
+      tags:
+        - owner
+      operationId: Signup
+      summary: Create an account
+      description: Start a session without verifying the mailbox. Return 403 if password login or signup is disabled.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        description: Email and a new password.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountRegistration"
+      responses:
+        "201":
+          description: Account created with its first session.
+          headers:
+            Set-Cookie:
+              description: Fresh Lax session and CSRF cookies with Max-Age and Expires.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountAccount"
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/sessions:
+    post:
+      tags:
+        - owner
+      operationId: Login
+      summary: Sign in
+      description: Enrolled accounts must complete a challenge before receiving cookies. Return 403 if password
+        login is disabled.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        description: Registered email and password.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountCredentials"
+      responses:
+        "200":
+          description: Signed in with fresh cookies.
+          headers:
+            Set-Cookie:
+              description: Fresh Lax session and CSRF cookies with Max-Age and Expires.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountAccount"
+        "202":
+          description: Complete within five minutes. No cookies are set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountChallenge"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/sessions/current:
+    get:
+      tags:
+        - owner
+      operationId: Current
+      summary: Read the current account
+      description: Return only ID and email.
+      security:
+        - Session: []
+      responses:
+        "200":
+          description: Current public identity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountAccount"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags:
+        - owner
+      operationId: Logout
+      summary: Sign out
+      description: Revoke this session and clear both cookies. A successful response is empty.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      responses:
+        "204":
+          description: Session revoked.
+          headers:
+            Set-Cookie:
+              description: Clear both Lax cookies with Max-Age=0 and past Expires.
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts/current/password:
+    post:
+      tags:
+        - owner
+      operationId: ChangePassword
+      summary: Replace the password
+      description: Set or change the password and revoke every session. Success has no body.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        description: New password and optional proof.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountReplacement"
+      responses:
+        "204":
+          description: Password replaced and sessions revoked.
+          headers:
+            Set-Cookie:
+              description: Clear both Lax cookies with Max-Age=0 and past Expires.
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/sessions/complete:
+    post:
+      tags:
+        - owner
+      operationId: CompleteLogin
+      summary: Complete sign-in
+      description: Spend one proof and the challenge together. A disabled password login returns 403 even for a
+        pending challenge.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        description: Spend one proof and the challenge together.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountCompletion"
+      responses:
+        "200":
+          description: Signed in with fresh cookies.
+          headers:
+            Set-Cookie:
+              description: Fresh Lax session and CSRF cookies with Max-Age and Expires.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountAccount"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts/current/totp-enrollments:
+    post:
+      tags:
+        - owner
+      operationId: BeginTOTP
+      summary: Start TOTP setup
+      description: Replace pending setup. Keep any active factor until confirmation.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: false
+        description: Supply proof for this operation.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountCredentialProof"
+      responses:
+        "201":
+          description: Confirm in this session within ten minutes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountProvisioning"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts/current/totp-enrollments/confirm:
+    post:
+      tags:
+        - owner
+      operationId: ConfirmTOTP
+      summary: Confirm TOTP setup
+      description: Spend the first step and revoke other sessions.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        description: Spend the first step and revoke other sessions.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountConfirmation"
+      responses:
+        "200":
+          description: Save these codes now. They appear once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountRecoveryCodes"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts/current/totp/disable:
+    post:
+      tags:
+        - owner
+      operationId: DisableTOTP
+      summary: Turn off TOTP
+      description: Retire the current factor.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        description: Retire the current factor.
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountCredentialProof"
+      responses:
+        "204":
+          description: Enrollment retired.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/sessions/oidc/start:
+    post:
+      tags:
+        - owner
+      operationId: StartOIDC
+      summary: Start provider sign-in
+      description: Choose a configured provider. Navigate to the returned authorization URL.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        description: Trusted provider ID.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountProviderChoice"
+      responses:
+        "200":
+          description: Authorization URL and a five-minute browser proof.
+          headers:
+            Set-Cookie:
+              description: Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountAuthorization"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/accounts/current/oidc/start:
+    post:
+      tags:
+        - owner
+      operationId: StartOIDCLink
+      summary: Link a provider to this session
+      description: Choose a configured provider. Navigate to the returned authorization URL.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        description: Trusted provider ID.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SharedAccountLinkInput"
+      responses:
+        "200":
+          description: Authorization URL and a five-minute browser proof.
+          headers:
+            Set-Cookie:
+              description: Five-minute Secure HttpOnly host proof at / with Max-Age and Expires, SameSite=Lax.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountAuthorization"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /v1/oidc/results:
+    post:
+      tags:
+        - owner
+      operationId: takeOIDCResult
+      summary: Redeem a provider result once
+      description: |
+        Send the attempt ID only in JSON (4096 bytes maximum) with the exact app Origin
+        and current browser proof. Link and confirmation require the original session
+        and CSRF cookie and header. Redeem before the earlier of five minutes from
+        start and one minute from verification. A 403 oidc_refused means access denied,
+        502 oidc_failed means provider failure and 410 oidc_stale means unavailable or spent.
+      security:
+        - Browser: []
+        - Browser: []
+          Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      requestBody:
+        required: true
+        description: ID from this tab's start.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - attempt_id
+              properties:
+                attempt_id:
+                  type: string
+                  format: uuid
+                  example: 01942ae0-65ad-7111-8111-123456789abc
+      responses:
+        "200":
+          description: Signed in or signed up.
+          headers:
+            Set-Cookie:
+              description: Fresh Lax session and CSRF cookies with Max-Age and Expires.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountAccount"
+        "202":
+          description: Second factor required for login or proof for a pending action. Only credential includes operation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharedAccountReturnChallenge"
+        "204":
+          description: Linked identity.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "410":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /auth/signup:
     get:
       operationId: getSignupSettings
-      tags: [auth]
+      tags: [owner]
       summary: Get the sign-up settings
       description: Tells the app whether anyone may create an account with an email address and a password.
       responses:
@@ -147,59 +1074,10 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SignupSettings" }
               example: { enabled: false }
-    post:
-      operationId: signup
-      tags: [auth]
-      summary: Sign up
-      description: >-
-        Creates an account and signs it in. Sign-up is closed unless the operator opened it. While it
-        is closed, a request with a JSON body gets `signup_closed`, whatever the fields hold, so the
-        answer says nothing about an address.
-      requestBody:
-        description: The email address and the password of the new account.
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/Credentials" }
-            example: { email: "ada@example.com", password: "correct horse battery" }
-      responses:
-        "201":
-          description: The new owner. The cookies of the session are set.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Owner" }
-        "400": { $ref: "#/components/responses/Problem" }
-        "403": { $ref: "#/components/responses/Problem" }
-        "409": { $ref: "#/components/responses/Problem" }
-        "429": { $ref: "#/components/responses/Problem" }
-  /auth/login:
-    post:
-      operationId: login
-      tags: [auth]
-      summary: Log in
-      description: >-
-        Checks the password and starts a session. An account with a second factor also needs a
-        `code` or a `recovery_code`, see Owners.
-      requestBody:
-        description: The email address and the password of the account, and the code of the second factor.
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/LoginRequest" }
-            example: { email: "ada@example.com", password: "correct horse battery" }
-      responses:
-        "200":
-          description: The owner. The cookies of the session are set.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Owner" }
-        "400": { $ref: "#/components/responses/Problem" }
-        "401": { $ref: "#/components/responses/Problem" }
-        "429": { $ref: "#/components/responses/Problem" }
   /auth/oidc:
     get:
       operationId: getOidcSettings
-      tags: [auth]
+      tags: [owner]
       summary: Get the OpenID Connect settings
       description: Tells the login page whether the operator set up a provider, and how to name it.
       responses:
@@ -208,41 +1086,15 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/OidcSettings" }
-  /auth/oidc/login:
-    get:
-      operationId: startOidcLogin
-      tags: [auth]
-      summary: Start the sign-in at the provider
-      description: |
-        Starts the authorization code flow with PKCE and answers with a redirect to the provider. The
-        login page links here, the browser navigates, and no script calls it. The state of the flow
-        lives in a short-lived cookie.
-      parameters:
-        - name: locale
-          in: query
-          required: false
-          description: The language the browser returns to. Any other value means `en-US`.
-          schema: { type: string, enum: [de-DE, en-US] }
-      responses:
-        "303":
-          description: Redirect to the authorization URL of the provider.
-          headers:
-            Location:
-              description: The authorization URL.
-              schema: { type: string }
-        "404": { $ref: "#/components/responses/Problem" }
-        "429": { $ref: "#/components/responses/Problem" }
   /auth/oidc/callback:
     get:
       operationId: finishOidcLogin
-      tags: [auth]
+      tags: [owner]
       summary: Finish the sign-in at the provider
       description: |
-        The provider returns the browser here. The answer is always a redirect into the app: to the
-        start page with the cookies of a session, or to the login page with `?error=oidc`. One
-        owner is found, linked or created by the issuer and the subject. An address links to an
-        existing owner, or creates one, only when the provider says it is verified. When the
-        operator requires a claim, every sign-in is refused whose ID token does not hold it.
+        Verify the Keycloak code, state, issuer, subject and configured claim.
+        Return to /account/return without credentials in the URL. Redeem once at
+        POST /v1/oidc/results with the original browser cookie and attempt ID.
       parameters:
         - name: code
           in: query
@@ -268,19 +1120,6 @@ paths:
               schema: { type: string }
         "404": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
-  /auth/logout:
-    post:
-      operationId: logout
-      tags: [auth]
-      summary: Log out
-      description: Ends the session and clears the cookies.
-      security:
-        - session: []
-          csrf: []
-      responses:
-        "204": { description: The session is over. }
-        "401": { $ref: "#/components/responses/Problem" }
-        "403": { $ref: "#/components/responses/Problem" }
   /me:
     get:
       operationId: getMe
@@ -296,132 +1135,6 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Owner" }
         "401": { $ref: "#/components/responses/Problem" }
-
-  /me/totp/setup:
-    post:
-      operationId: startTotpSetup
-      tags: [owner]
-      summary: Start the second factor
-      description: >-
-        Makes a new secret and returns it with its `otpauth://` URI. A setup that was started before
-        and not confirmed is replaced. The second factor is not on until `confirmTotp` accepts a code.
-      security:
-        - session: []
-          csrf: []
-      responses:
-        "200":
-          description: The secret, shown only now.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/TotpSetup" }
-        "401": { $ref: "#/components/responses/Problem" }
-        "403": { $ref: "#/components/responses/Problem" }
-        "409": { $ref: "#/components/responses/Problem" }
-  /me/totp/confirm:
-    post:
-      operationId: confirmTotp
-      tags: [owner]
-      summary: Confirm the second factor
-      description: >-
-        Turns the second factor on when the code matches the secret of the pending setup. Ends every
-        other session of the owner and returns the recovery codes, once.
-      security:
-        - session: []
-          csrf: []
-      requestBody:
-        description: A code from the authenticator app.
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/TotpConfirm" }
-            example: { code: "123456" }
-      responses:
-        "200":
-          description: The recovery codes, shown only now.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/RecoveryCodes" }
-        "400": { $ref: "#/components/responses/Problem" }
-        "401": { $ref: "#/components/responses/Problem" }
-        "403": { $ref: "#/components/responses/Problem" }
-        "409": { $ref: "#/components/responses/Problem" }
-        "429": { $ref: "#/components/responses/Problem" }
-  /me/totp/disable:
-    post:
-      operationId: disableTotp
-      tags: [owner]
-      summary: Turn the second factor off
-      description: >-
-        Needs the password and a code or a recovery code. Deletes the secret and the recovery codes.
-      security:
-        - session: []
-          csrf: []
-      requestBody:
-        description: The password and a code or a recovery code.
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/TotpDisable" }
-            example: { password: "correct horse battery", code: "123456" }
-      responses:
-        "204": { description: The second factor is off. }
-        "400": { $ref: "#/components/responses/Problem" }
-        "401": { $ref: "#/components/responses/Problem" }
-        "403": { $ref: "#/components/responses/Problem" }
-        "409": { $ref: "#/components/responses/Problem" }
-        "429": { $ref: "#/components/responses/Problem" }
-  /me/password:
-    post:
-      operationId: changePassword
-      tags: [owner]
-      summary: Change the password
-      description: >-
-        Needs the current password, and a code or a recovery code when the second factor is on. The
-        current session stays, every other session of the owner ends, API tokens stay valid. An
-        account without a password answers `conflict`.
-      security:
-        - session: []
-          csrf: []
-      requestBody:
-        description: The current password, the new one and, with the second factor on, a code or a recovery code.
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/PasswordChange" }
-            example: { current_password: "correct horse battery", new_password: "staple battery horse" }
-      responses:
-        "204": { description: The password is changed. }
-        "400": { $ref: "#/components/responses/Problem" }
-        "401": { $ref: "#/components/responses/Problem" }
-        "403": { $ref: "#/components/responses/Problem" }
-        "409": { $ref: "#/components/responses/Problem" }
-        "429": { $ref: "#/components/responses/Problem" }
-  /me/delete:
-    post:
-      operationId: deleteAccount
-      tags: [owner]
-      summary: Delete the account
-      description: >-
-        Deletes the account of the owner with everything that belongs to it. An owner with a password
-        sends it, plus a code or a recovery code when the second factor is on. An owner without one
-        sends the email address of the account. The deletion is final and ends every session and API
-        token.
-      security:
-        - session: []
-          csrf: []
-      requestBody:
-        description: The confirmation of the deletion.
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/AccountDeletion" }
-            example: { password: "correct horse battery" }
-      responses:
-        "204": { description: The account is deleted. }
-        "400": { $ref: "#/components/responses/Problem" }
-        "401": { $ref: "#/components/responses/Problem" }
-        "403": { $ref: "#/components/responses/Problem" }
-        "429": { $ref: "#/components/responses/Problem" }
 
   /lists:
     get:
@@ -901,62 +1614,6 @@ paths:
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
 
-  /tokens:
-    get:
-      operationId: listApiTokens
-      tags: [owner]
-      summary: List the API tokens
-      description: The tokens of the owner that are not revoked, the newest first. Never the token itself.
-      security:
-        - session: []
-      responses:
-        "200":
-          description: The tokens.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ApiTokenPage" }
-        "401": { $ref: "#/components/responses/Problem" }
-    post:
-      operationId: createApiToken
-      tags: [owner]
-      summary: Create an API token
-      description: Creates a token for the MCP endpoint. The answer holds the token, and no other call ever does. An owner has at most 20 tokens that are not revoked, past that the answer is `conflict`.
-      security:
-        - session: []
-          csrf: []
-      requestBody:
-        description: The name and the scope of the new token.
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/ApiTokenCreate" }
-            example: { name: "Notes agent", scope: read }
-      responses:
-        "201":
-          description: The new token, with its secret.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ApiTokenCreated" }
-        "400": { $ref: "#/components/responses/Problem" }
-        "401": { $ref: "#/components/responses/Problem" }
-        "403": { $ref: "#/components/responses/Problem" }
-        "409": { $ref: "#/components/responses/Problem" }
-  /tokens/{token_id}:
-    parameters:
-      - $ref: "#/components/parameters/TokenId"
-    delete:
-      operationId: revokeApiToken
-      tags: [owner]
-      summary: Revoke an API token
-      description: The token stops working at once.
-      security:
-        - session: []
-          csrf: []
-      responses:
-        "204": { description: The token is revoked. }
-        "401": { $ref: "#/components/responses/Problem" }
-        "403": { $ref: "#/components/responses/Problem" }
-        "404": { $ref: "#/components/responses/Problem" }
   /mcp/refusals:
     get:
       operationId: listMcpRefusals
@@ -1166,6 +1823,26 @@ paths:
 
 components:
   securitySchemes:
+    Browser:
+      type: apiKey
+      in: cookie
+      name: __Host-wishlist_oidc
+      description: Short-lived browser binding for Keycloak.
+    Session:
+      description: HttpOnly bearer cookie.
+      type: apiKey
+      in: cookie
+      name: __Host-wishlist_session
+    CSRF:
+      description: Readable proof bound to this session.
+      type: apiKey
+      in: cookie
+      name: __Host-wishlist_csrf
+    Proof:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Copy the CSRF cookie verbatim.
     session:
       type: apiKey
       in: cookie
@@ -1178,6 +1855,14 @@ components:
       description: The value of the CSRF cookie. Required on every writing request of an owner.
 
   parameters:
+    Origin:
+      description: Exact trusted HTTPS origin without a trailing slash.
+      name: Origin
+      in: header
+      required: true
+      schema:
+        type: string
+        example: https://example.org
     ListId:
       name: list_id
       in: path
@@ -1198,11 +1883,6 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
-    TokenId:
-      name: token_id
-      in: path
-      required: true
-      schema: { type: string, format: uuid }
     ShareToken:
       name: token
       in: path
@@ -1217,6 +1897,20 @@ components:
       schema: { type: string, maxLength: 200 }
 
   responses:
+    Error:
+      description: >
+        400 invalid input, 401 invalid credentials or session, 403 forbidden,
+
+        404 unknown route, 405 wrong method, 409 duplicate, enrollment or last sign-in method conflict, 413 too
+        large,
+
+        410 stale provider result, 415 wrong content type, 429 throttled,
+
+        500 internal failure, 502 provider failure.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/SharedAccountProblem"
     Picture:
       description: The picture. The type is one of `image/jpeg`, `image/png`, `image/gif` and
         `image/webp`.
@@ -1249,6 +1943,587 @@ components:
             code: not_found
 
   schemas:
+    SharedAccountOfferedMethods:
+      type: object
+      required:
+        - password
+        - passkey
+        - signup
+        - password_reset
+        - providers
+      properties:
+        password:
+          type: boolean
+          example: true
+        passkey:
+          type: boolean
+          example: true
+        signup:
+          type: boolean
+          example: false
+        password_reset:
+          type: boolean
+          example: false
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SharedAccountSignInProvider"
+    SharedAccountSignInProvider:
+      type: object
+      required:
+        - id
+        - display_name
+      properties:
+        id:
+          type: string
+          example: keycloak
+        display_name:
+          type: string
+          example: Keycloak
+    SharedAccountAccountMethods:
+      type: object
+      required:
+        - password_set
+        - totp_enabled
+        - recovery_codes_remaining
+        - identities
+      properties:
+        password_set:
+          type: boolean
+          example: true
+        totp_enabled:
+          type: boolean
+          example: false
+        recovery_codes_remaining:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 0
+        identities:
+          type: object
+          required:
+            - items
+            - next_cursor
+          properties:
+            items:
+              type: array
+              items:
+                $ref: "#/components/schemas/SharedAccountLinkedIdentity"
+            next_cursor:
+              type: string
+              example: ""
+    SharedAccountLinkedIdentity:
+      type: object
+      required:
+        - provider
+        - subject
+        - email
+        - linked_at
+        - removable
+      properties:
+        provider:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SharedAccountSignInProvider"
+        subject:
+          type: string
+          description: Supply this exact value and the configured provider ID to unlink.
+          example: person
+        email:
+          type: string
+          nullable: true
+          example: person@example.com
+        linked_at:
+          type: string
+          format: date-time
+          example: "2026-01-01T00:00:00Z"
+        removable:
+          type: boolean
+          example: true
+    SharedAccountDeletionProof:
+      description: Use one first factor and at most one code.
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 2
+      example:
+        current_password: synthetic example
+      properties:
+        challenge:
+          $ref: "#/components/schemas/SharedAccountChallengeValue"
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+        totp_code:
+          $ref: "#/components/schemas/SharedAccountAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+    SharedAccountChallengeValue:
+      description: Opaque proof bound to the first credential and operation.
+      type: string
+      pattern: ^[A-Za-z0-9_-]{43}$
+      example: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+    SharedAccountAuthenticatorCode:
+      description: Six decimal digits from an authenticator.
+      type: string
+      pattern: ^[0-9]{6}$
+      example: "123456"
+    SharedAccountProviderChoice:
+      type: object
+      additionalProperties: false
+      required:
+        - provider
+        - redirect
+      properties:
+        redirect:
+          type: boolean
+          enum:
+            - true
+        provider:
+          type: string
+          enum:
+            - keycloak
+    SharedAccountAuthorization:
+      type: object
+      required:
+        - authorization_url
+        - attempt_id
+      properties:
+        attempt_id:
+          description: Nonsecret UUIDv7 returned only for redirect mode. Keep in this tab until redemption.
+          type: string
+          format: uuid
+          example: 01942ae0-65ad-7111-8111-123456789abc
+        authorization_url:
+          type: string
+          format: uri
+          example: https://id.example.org/authorize
+    SharedAccountCredentialProvider:
+      type: object
+      additionalProperties: false
+      required:
+        - provider
+        - operation
+        - redirect
+      properties:
+        redirect:
+          type: boolean
+          enum:
+            - true
+        operation:
+          $ref: "#/components/schemas/SharedAccountCredentialOperation"
+        provider:
+          type: string
+          enum:
+            - keycloak
+    SharedAccountCredentialOperation:
+      type: string
+      enum:
+        - link_oidc
+        - unlink_oidc
+        - change_password
+        - setup_totp
+        - disable_totp
+        - regenerate_codes
+        - create_api_key
+      example: link_oidc
+    SharedAccountCredentialProof:
+      type: object
+      additionalProperties: false
+      maxProperties: 2
+      properties:
+        challenge:
+          $ref: "#/components/schemas/SharedAccountChallengeValue"
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+        totp_code:
+          $ref: "#/components/schemas/SharedAccountAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+    SharedAccountRecoveryCodes:
+      description: Single-use codes shown once on confirmation.
+      type: object
+      required:
+        - recovery_codes
+      properties:
+        recovery_codes:
+          type: array
+          example:
+            - abcde-23456-789ab-cdef0
+            - abcde-23456-789ab-cdef1
+            - abcde-23456-789ab-cdef2
+            - abcde-23456-789ab-cdef3
+            - abcde-23456-789ab-cdef4
+            - abcde-23456-789ab-cdef5
+            - abcde-23456-789ab-cdef6
+            - abcde-23456-789ab-cdef7
+            - abcde-23456-789ab-cdef8
+            - abcde-23456-789ab-cdef9
+          minItems: 10
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            example: abcde-23456-789ab-cdefg
+    SharedAccountUnlinkInput:
+      type: object
+      additionalProperties: false
+      required:
+        - provider
+        - subject
+      properties:
+        provider:
+          type: string
+          example: keycloak
+        subject:
+          type: string
+          minLength: 1
+          example: member
+        challenge:
+          $ref: "#/components/schemas/SharedAccountChallengeValue"
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+        totp_code:
+          $ref: "#/components/schemas/SharedAccountAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+    SharedAccountAPIKeys:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SharedAccountAPIKey"
+        next_cursor:
+          type: string
+          description: Empty on the final page.
+          example: ""
+    SharedAccountAPIKey:
+      type: object
+      required:
+        - id
+        - name
+        - scope
+        - created_at
+        - updated_at
+      properties:
+        name:
+          type: string
+          minLength: 1
+          example: Reports
+        scope:
+          type: string
+          minLength: 1
+          example: read
+          enum:
+            - read
+            - write
+        expires_at:
+          type: string
+          format: date-time
+          example: "2031-01-01T00:00:00Z"
+        id:
+          type: string
+          format: uuid
+          example: 54e54171-64ac-4739-a5b1-bb88ee9a78a3
+        created_at:
+          type: string
+          format: date-time
+          example: "2030-01-01T00:00:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2030-01-01T00:00:00Z"
+        last_used_at:
+          type: string
+          format: date-time
+          example: "2030-01-01T00:00:00Z"
+    SharedAccountAPIKeyInput:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - scope
+      properties:
+        challenge:
+          $ref: "#/components/schemas/SharedAccountChallengeValue"
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+        totp_code:
+          $ref: "#/components/schemas/SharedAccountAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+        name:
+          type: string
+          minLength: 1
+          example: Reports
+        scope:
+          type: string
+          minLength: 1
+          example: read
+          enum:
+            - read
+            - write
+    SharedAccountAPIKeyGrant:
+      type: object
+      required:
+        - key
+        - secret
+      properties:
+        key:
+          $ref: "#/components/schemas/SharedAccountAPIKey"
+        secret:
+          type: string
+          description: Copy once. Never log this value.
+          example: redacted
+    SharedAccountRegistration:
+      description: Password signup input.
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+      properties:
+        email:
+          $ref: "#/components/schemas/SharedAccountEmail"
+        password:
+          type: string
+          minLength: 10
+          maxLength: 200
+          example: synthetic example
+    SharedAccountEmail:
+      type: string
+      description: At most 254 UTF-8 bytes before trimming whitespace.
+      maxLength: 254
+      example: reader@example.org
+    SharedAccountAccount:
+      description: Public account fields. The email may be unverified.
+      type: object
+      required:
+        - id
+        - email
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 01942af0-2450-7011-8802-818191919191
+        email:
+          type: string
+          example: reader@example.org
+    SharedAccountCredentials:
+      description: Password login input.
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+      properties:
+        email:
+          $ref: "#/components/schemas/SharedAccountEmail"
+        password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+    SharedAccountChallenge:
+      description: First factor accepted. Complete sign-in or submit the credential or deletion proof for the
+        initiating session.
+      type: object
+      additionalProperties: false
+      required:
+        - challenge
+        - expires_at
+      properties:
+        challenge:
+          $ref: "#/components/schemas/SharedAccountChallengeValue"
+        expires_at:
+          type: string
+          format: date-time
+          example: "2027-01-01T10:05:00Z"
+    SharedAccountReplacement:
+      type: object
+      additionalProperties: false
+      required:
+        - new_password
+      properties:
+        challenge:
+          $ref: "#/components/schemas/SharedAccountChallengeValue"
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+        totp_code:
+          $ref: "#/components/schemas/SharedAccountAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+        new_password:
+          type: string
+          minLength: 10
+          maxLength: 200
+          example: different example
+    SharedAccountCompletion:
+      description: Supply exactly one authenticator or recovery code.
+      type: object
+      additionalProperties: false
+      required:
+        - challenge
+      minProperties: 2
+      maxProperties: 2
+      properties:
+        challenge:
+          $ref: "#/components/schemas/SharedAccountChallengeValue"
+        totp_code:
+          $ref: "#/components/schemas/SharedAccountAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+    SharedAccountProvisioning:
+      description: Private setup material for the authenticator.
+      type: object
+      additionalProperties: false
+      required:
+        - provisioning_uri
+        - expires_at
+      properties:
+        provisioning_uri:
+          type: string
+          format: uri
+          example: otpauth://totp/Example:reader?secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+        expires_at:
+          type: string
+          format: date-time
+          example: "2027-01-01T10:05:00Z"
+    SharedAccountConfirmation:
+      description: First proof for the pending secret.
+      type: object
+      additionalProperties: false
+      required:
+        - totp_code
+      properties:
+        totp_code:
+          $ref: "#/components/schemas/SharedAccountAuthenticatorCode"
+    SharedAccountLinkInput:
+      type: object
+      additionalProperties: false
+      required:
+        - provider
+        - redirect
+      properties:
+        redirect:
+          type: boolean
+          enum:
+            - true
+        provider:
+          type: string
+          enum:
+            - keycloak
+        challenge:
+          $ref: "#/components/schemas/SharedAccountChallengeValue"
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: synthetic example
+        totp_code:
+          $ref: "#/components/schemas/SharedAccountAuthenticatorCode"
+        recovery_code:
+          type: string
+          description: Ten or twenty Crockford characters after removing ASCII spaces and hyphens.
+          minLength: 10
+          maxLength: 64
+          example: abcde-23456
+    SharedAccountReturnChallenge:
+      type: object
+      required:
+        - kind
+        - challenge
+        - expires_at
+      properties:
+        kind:
+          type: string
+          enum:
+            - login
+            - credential
+            - deletion
+          example: credential
+        operation:
+          $ref: "#/components/schemas/SharedAccountCredentialOperation"
+        challenge:
+          $ref: "#/components/schemas/SharedAccountChallengeValue"
+        expires_at:
+          type: string
+          format: date-time
+          example: "2026-01-01T12:05:00Z"
+    SharedAccountProblem:
+      description: Clients branch on code. Detail is for display.
+      type: object
+      required:
+        - status
+        - code
+        - detail
+      properties:
+        status:
+          type: integer
+          example: 401
+        code:
+          type: string
+          enum:
+            - invalid
+            - unauthorized
+            - forbidden
+            - fresh_authentication_required
+            - missing
+            - method
+            - conflict
+            - large
+            - media
+            - limited
+            - internal
+            - oidc_stale
+            - oidc_failed
+            - oidc_refused
+          example: unauthorized
+        detail:
+          type: string
+          example: Authentication required.
     ErrorCode:
       type: string
       description: The stable code of an error.
@@ -1311,26 +2586,6 @@ components:
           type: array
           items: { $ref: "#/components/schemas/FieldError" }
 
-    Credentials:
-      type: object
-      required: [email, password]
-      properties:
-        email: { type: string, maxLength: 254 }
-        password: { type: string, minLength: 10, maxLength: 200, format: password }
-    LoginRequest:
-      type: object
-      required: [email, password]
-      properties:
-        email: { type: string, maxLength: 254 }
-        password: { type: string, minLength: 10, maxLength: 200, format: password }
-        code:
-          type: string
-          pattern: "^[0-9 ]{6,8}$"
-          description: The code of the authenticator app. Not together with `recovery_code`.
-        recovery_code:
-          type: string
-          maxLength: 20
-          description: A recovery code. Not together with `code`.
     Owner:
       type: object
       required: [id, email, totp_enabled, has_password]
@@ -1339,47 +2594,6 @@ components:
         email: { type: string }
         has_password: { type: boolean, description: "False for an owner who signs in only through the OpenID Connect provider. Such an owner cannot turn on a second factor." }
         totp_enabled: { type: boolean, description: Whether the owner has a second factor. }
-    TotpSetup:
-      type: object
-      required: [secret, uri]
-      properties:
-        secret: { type: string, description: The secret in base32 without padding. }
-        uri: { type: string, description: "The `otpauth://` URI of the secret, for a QR code." }
-    TotpConfirm:
-      type: object
-      required: [code]
-      properties:
-        code: { type: string, pattern: "^[0-9 ]{6,8}$" }
-    TotpDisable:
-      type: object
-      required: [password]
-      properties:
-        password: { type: string, maxLength: 200, format: password }
-        code: { type: string, pattern: "^[0-9 ]{6,8}$", description: Not together with `recovery_code`. }
-        recovery_code: { type: string, maxLength: 20, description: Not together with `code`. }
-    PasswordChange:
-      type: object
-      required: [current_password, new_password]
-      properties:
-        current_password: { type: string, maxLength: 200, format: password }
-        new_password: { type: string, minLength: 10, maxLength: 200, format: password }
-        code: { type: string, pattern: "^[0-9 ]{6,8}$", description: Not together with `recovery_code`. }
-        recovery_code: { type: string, maxLength: 20, description: Not together with `code`. }
-    AccountDeletion:
-      type: object
-      properties:
-        password: { type: string, maxLength: 200, format: password, description: Needed from an owner with a password. }
-        code: { type: string, pattern: "^[0-9 ]{6,8}$", description: Not together with `recovery_code`. }
-        recovery_code: { type: string, maxLength: 20, description: Not together with `code`. }
-        email: { type: string, maxLength: 254, description: Needed from an owner without a password. }
-    RecoveryCodes:
-      type: object
-      required: [codes]
-      properties:
-        codes:
-          type: array
-          items: { type: string }
-
     ListCreate:
       type: object
       required: [title]
@@ -1523,47 +2737,6 @@ components:
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
 
-    ApiTokenScope:
-      type: string
-      description: What a token may do. `read` reads lists and wishes, `write` also creates and changes them.
-      enum: [read, write]
-    ApiTokenCreate:
-      type: object
-      required: [name, scope]
-      properties:
-        name: { type: string, minLength: 1, maxLength: 60 }
-        scope: { $ref: "#/components/schemas/ApiTokenScope" }
-    ApiToken:
-      type: object
-      required: [id, name, scope, created_at, last_used_at]
-      properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-        scope: { $ref: "#/components/schemas/ApiTokenScope" }
-        created_at: { type: string, format: date-time }
-        last_used_at:
-          type: string
-          format: date-time
-          nullable: true
-          description: When the token was last used, at the precision of a minute. `null` while it was never used.
-    ApiTokenCreated:
-      type: object
-      required: [id, name, scope, created_at, token]
-      properties:
-        id: { type: string, format: uuid }
-        name: { type: string }
-        scope: { $ref: "#/components/schemas/ApiTokenScope" }
-        created_at: { type: string, format: date-time }
-        token:
-          type: string
-          description: The token for the `Authorization` header. It is shown here once.
-    ApiTokenPage:
-      type: object
-      required: [items]
-      properties:
-        items:
-          type: array
-          items: { $ref: "#/components/schemas/ApiToken" }
     McpRefusal:
       type: object
       required: [id, token_id, token_name, tool, reason, created_at]

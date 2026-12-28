@@ -123,7 +123,7 @@ func TestGuestLimitLeavesReadsAndAuthAlone(t *testing.T) {
 	if res := g.get("/shared/" + f.token); res.Status != http.StatusOK {
 		t.Errorf("the shared list past the limit = %d, want 200", res.Status)
 	}
-	login := f.env.client().post("/auth/login", map[string]string{"email": "ada@example.com", "password": password})
+	login := f.env.client().post("/v1/sessions", map[string]string{"email": "ada@example.com", "password": password})
 	if login.Status != http.StatusOK {
 		t.Errorf("login past the guest limit = %d %s, want 200", login.Status, login.Body)
 	}
