@@ -241,3 +241,30 @@ func testProviderPolicy(t *testing.T, backend accounts.Store, svc *accounts.Serv
 		t.Fatalf("fresh provider session: %v", err)
 	}
 }
+
+func TestCutoverRejectsUnrepresentableIdentity(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	url := dbtest.NewMigrated(t)
+	pool := sessionPool(t, url)
+	owner, now := sessionOwner(t, sqlcgen.New(pool))
+	// The old schema accepts a nonempty subject consisting entirely of spaces.
+	_, err := pool.Exec(ctx, `INSERT INTO owner_identities
+		(id, owner_id, issuer, subject, created_at, updated_at)
+		VALUES ($1,$1,'https://example.org',' ',$2,$2)`, owner.ID, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Cutover(ctx, url, slog.New(slog.DiscardHandler), nil)
+	if err == nil || !strings.Contains(err.Error(), "cannot preserve a blank provider subject") {
+		t.Fatalf("unexpected identity import result: %v", err)
+	}
+	var intact bool
+	err = pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM owner_identities WHERE owner_id=$1 AND subject=' ')
+		AND to_regclass('public.accounts') IS NULL
+		AND (SELECT relkind FROM pg_class WHERE oid='public.sessions'::regclass)='v'
+		AND NOT EXISTS (SELECT 1 FROM account_imports)`, owner.ID).Scan(&intact)
+	if err != nil || !intact {
+		t.Fatalf("legacy identity or import state changed: %v", err)
+	}
+}

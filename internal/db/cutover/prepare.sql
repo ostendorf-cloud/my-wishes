@@ -6,6 +6,10 @@ DECLARE
     started boolean := false;
     other_versions boolean := false;
 BEGIN
+    IF NOT EXISTS (SELECT 1 FROM public.account_imports WHERE name = 'owner_accounts')
+       AND EXISTS (SELECT 1 FROM public.owner_identities WHERE btrim(subject) = '') THEN
+        RAISE EXCEPTION 'accounts-go cannot preserve a blank provider subject';
+    END IF;
     SELECT relkind INTO kind FROM pg_class WHERE oid = to_regclass('public.sessions');
     IF to_regclass('public.accounts_go_version') IS NOT NULL THEN
         SELECT EXISTS (SELECT 1 FROM public.accounts_go_version
