@@ -185,6 +185,7 @@
       }
     },
     "totp": {
+      "description": "Use the same factor key for migration and runtime. Keep version initial across upgrades.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
