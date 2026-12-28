@@ -94,10 +94,16 @@ func TestSharedProviderReturn(t *testing.T) {
 	const email = "ada@example.com"
 	const subject = "a31813a0-75c4-48f1-af7a-87eac50c08de"
 	const results = "/v1/oidc/results"
-	attempt := func(sub string, allowed, verified bool) response {
+	const login = "/v1/sessions/oidc/start"
+	const link = "/v1/accounts/current/oidc/start"
+	const proof = "/v1/accounts/current/credential-changes/oidc/start"
+	attempt := func(c *client, path, sub string, allowed, verified bool) response {
 		t.Helper()
-		c := e.client()
-		start := c.post("/v1/sessions/oidc/start", map[string]any{"provider": "keycloak", "redirect": true})
+		input := map[string]any{"provider": "keycloak", "redirect": true}
+		if path == proof {
+			input["operation"] = "change_password"
+		}
+		start := c.post(path, input)
 		if start.Status != 200 {
 			t.Fatalf("provider start: %d", start.Status)
 		}
@@ -112,6 +118,12 @@ func TestSharedProviderReturn(t *testing.T) {
 		}
 		q := u.Query()
 		claims := map[string]any{"iss": p.server.URL, "sub": sub, "aud": oidcClientID, "nonce": q.Get("nonce"), "email": email, "email_verified": verified, "exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix()}
+		if path != login {
+			if q.Get("prompt") != "login" || q.Get("max_age") != "0" {
+				t.Fatal("missing fresh authentication request")
+			}
+			claims["auth_time"] = e.clock.Now().Unix()
+		}
 		if allowed {
 			claims["groups"] = []string{"members"}
 		}
@@ -119,7 +131,7 @@ func TestSharedProviderReturn(t *testing.T) {
 		p.codes["example"] = pendingCode{claims: claims, challenge: q.Get("code_challenge")}
 		p.mu.Unlock()
 		callback := c.get("/auth/oidc/callback?code=example&state=" + url.QueryEscape(q.Get("state")))
-		if callback.Status != 303 || callback.Header.Get("Location") != origin+"/account/return" || c.cookies["wishlist_session"] != nil {
+		if callback.Status != 303 || callback.Header.Get("Location") != origin+"/account/return" || path == login && c.cookies["wishlist_session"] != nil {
 			t.Fatalf("callback: %d", callback.Status)
 		}
 		body := map[string]string{"attempt_id": v.ID}
@@ -140,11 +152,53 @@ func TestSharedProviderReturn(t *testing.T) {
 	}{
 		{subject, true, false, 403}, {subject, true, true, 200}, {subject, false, true, 403}, {subject, true, false, 200}, {"other", true, true, 403},
 	} {
-		if res := attempt(tc.sub, tc.allowed, tc.verified); res.Status != tc.want {
+		if res := attempt(e.client(), login, tc.sub, tc.allowed, tc.verified); res.Status != tc.want {
 			t.Fatalf("provider return %+v: %d", tc, res.Status)
 		}
 	}
 	if e.count("SELECT count(*) FROM oidc_identities") != 1 || e.count("SELECT count(*) FROM owners") != 1 {
 		t.Fatal("identity collision changed ownership")
+	}
+
+	c := e.client()
+	if res := attempt(c, login, subject, true, true); res.Status != 200 {
+		t.Fatalf("returning owner: %d", res.Status)
+	}
+	const unlink = "/v1/accounts/current/oidc/unlink"
+	target := map[string]any{"provider": "keycloak", "subject": subject}
+	if res := c.post(unlink, target); res.Status != 409 {
+		t.Fatalf("unlink last method: %d", res.Status)
+	}
+	c.noCSRF = true
+	if res := c.post(link, map[string]any{"provider": "keycloak", "redirect": true}); res.Status != 403 {
+		t.Fatalf("link without csrf: %d", res.Status)
+	}
+	c.noCSRF = false
+	if res := attempt(c, link, "linked", true, true); res.Status != 204 {
+		t.Fatalf("link: %d", res.Status)
+	}
+	if res := c.get("/v1/accounts/current/sign-in-methods"); res.Status != 200 {
+		t.Fatalf("methods: %d", res.Status)
+	}
+	if res := c.post(unlink, target); res.Status != 204 {
+		t.Fatalf("explicit unlink: %d", res.Status)
+	}
+	challenge := attempt(c, proof, "linked", true, true)
+	if challenge.Status != 202 {
+		t.Fatalf("fresh proof: %d", challenge.Status)
+	}
+	var v struct {
+		Challenge string
+		Operation string
+	}
+	challenge.decode(t, &v)
+	if v.Challenge == "" || v.Operation != "change_password" {
+		t.Fatal("missing proof or operation")
+	}
+	if res := c.post("/v1/accounts/current/deletion", map[string]string{"challenge": v.Challenge}); res.Status == 202 {
+		t.Fatal("password challenge allowed deletion")
+	}
+	if res := c.post("/v1/accounts/current/password", map[string]string{"new_password": password, "challenge": v.Challenge}); res.Status != 403 {
+		t.Fatalf("first password: %d", res.Status)
 	}
 }

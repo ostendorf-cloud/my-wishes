@@ -256,10 +256,10 @@ type idClaims struct {
 // exchange trades the code for tokens and checks the ID token: signature, issuer, audience,
 // expiry and nonce. reason is the text for the log when err is set.
 func (s *Service) exchange(ctx context.Context, state loginState, code string) (idClaims, string, error) {
-	return s.oidc.exchange(ctx, state.Verifier, sha256.Sum256([]byte(state.Nonce)), code, time.Time{})
+	return s.oidc.exchange(ctx, state.Verifier, sha256.Sum256([]byte(state.Nonce)), code, time.Time{}, time.Now())
 }
 
-func (f *oidcFlow) exchange(ctx context.Context, verifier string, nonce [32]byte, code string, freshSince time.Time) (idClaims, string, error) {
+func (f *oidcFlow) exchange(ctx context.Context, verifier string, nonce [32]byte, code string, freshSince, now time.Time) (idClaims, string, error) {
 	provider, err := f.discover(ctx)
 	if err != nil {
 		return idClaims{}, "discovery failed", err
@@ -293,7 +293,7 @@ func (f *oidcFlow) exchange(ctx context.Context, verifier string, nonce [32]byte
 	if (body.Party != nil && *body.Party != f.opts.ClientID) || (len(idToken.Audience) > 1 && body.Party == nil) {
 		return idClaims{}, "wrong authorized party", errors.New("invalid authorized party")
 	}
-	if !freshSince.IsZero() && (body.AuthTime < freshSince.Unix() || body.AuthTime > time.Now().Unix()) {
+	if !freshSince.IsZero() && (body.AuthTime < freshSince.Unix() || body.AuthTime > now.Unix()) {
 		return idClaims{}, "fresh authentication required", errors.New("invalid authentication time")
 	}
 	email := strings.TrimSpace(body.Email)

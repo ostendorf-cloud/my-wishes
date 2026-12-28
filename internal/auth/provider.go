@@ -57,6 +57,11 @@ func withProvider(next http.Handler, opts Options, box *SecretBox, allow func(co
 		providerJSON(w, 200, map[string]any{"password": true, "signup": p.signup, "passkey": false, "password_reset": false, "providers": []any{p.label()}})
 	})
 	mux.HandleFunc("POST /v1/sessions/oidc/start", p.post(p.start))
+	mux.HandleFunc("POST /v1/accounts/current/oidc/start", p.post(p.start))
+	mux.HandleFunc("POST /v1/accounts/current/oidc/unlink", p.post(p.unlink))
+	mux.HandleFunc("POST /v1/accounts/current/deletion/oidc/start", p.post(p.start))
+	mux.HandleFunc("POST /v1/accounts/current/credential-changes/oidc/start", p.post(p.start))
+	mux.HandleFunc("GET /v1/accounts/current/sign-in-methods", p.methods)
 	mux.HandleFunc("POST /v1/oidc/results", p.post(p.redeem))
 	return mux, nil
 }
@@ -81,9 +86,15 @@ func providerError(w http.ResponseWriter, status int, code string) {
 }
 
 type providerInput struct {
-	Provider string    `json:"provider"`
-	Redirect bool      `json:"redirect"`
-	Attempt  uuid.UUID `json:"attempt_id"`
+	Operation accounts.CredentialOperation `json:"operation"`
+	Subject   string                       `json:"subject"`
+	Password  string                       `json:"current_password"`
+	Challenge string                       `json:"challenge"`
+	Code      string                       `json:"totp_code"`
+	Recovery  string                       `json:"recovery_code"`
+	Provider  string                       `json:"provider"`
+	Redirect  bool                         `json:"redirect"`
+	Attempt   uuid.UUID                    `json:"attempt_id"`
 }
 
 func (p *providerHandler) post(fn func(http.ResponseWriter, *http.Request, providerInput)) http.HandlerFunc {
@@ -136,12 +147,50 @@ func (p *providerHandler) start(w http.ResponseWriter, r *http.Request, input pr
 	now := p.clock.Now().UTC()
 	a := accounts.OIDCAttempt{State: digest(state), Nonce: digest(nonce), Browser: digest(browser), Config: p.binding, Kind: "login", Provider: providerID, Issuer: p.opts.Issuer, ClientID: p.opts.ClientID, RedirectURI: p.opts.RedirectURL, Method: "S256", Verifier: &verifier, CreatedAt: now, ExpiresAt: now.Add(5 * time.Minute)}
 	result := accounts.OIDCReturn{ID: id, Attempt: a, Path: providerLanding, Phase: "pending", SessionHash: cookieDigest(r, p.SessionName())}
-	if err := p.store.SaveReturn(ctx, result, accounts.Credential{}, p.clock, "", accounts.Authorization{}); err != nil {
-		providerError(w, 500, "internal")
+	var c accounts.Credential
+	var op accounts.CredentialOperation
+	var proof accounts.Authorization
+	options := []oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
+	if r.URL.Path != "/v1/sessions/oidc/start" {
+		c, err = p.current(r)
+		if err != nil {
+			providerFailure(w, err)
+			return
+		}
+		result.Attempt.AccountID = c.ID
+		options = append(options, oauth2.SetAuthURLParam("prompt", "login"), oauth2.SetAuthURLParam("max_age", "0"))
+		switch r.URL.Path {
+		case "/v1/accounts/current/oidc/start":
+			result.Attempt.Kind = "link"
+			op = accounts.LinkOIDC
+			proof, err = p.authorize(c, input)
+			if err != nil {
+				providerFailure(w, err)
+				return
+			}
+		case "/v1/accounts/current/deletion/oidc/start":
+			result.Attempt.Kind = "deletion"
+		case "/v1/accounts/current/credential-changes/oidc/start":
+			switch input.Operation {
+			case accounts.RegisterPasskey, accounts.RemovePasskey:
+				providerError(w, 403, "forbidden")
+				return
+			case accounts.LinkOIDC, accounts.UnlinkOIDC, accounts.SetupTOTP, accounts.DisableTOTP, accounts.RegenerateCodes, accounts.ChangePassword, accounts.CreateAPIKey:
+				op = input.Operation
+			default:
+				providerError(w, 400, "invalid")
+				return
+			}
+			result.Attempt.Kind = "credential"
+			result.Operation = op
+		}
+	}
+	if err := p.store.SaveReturn(ctx, result, c, p.clock, op, proof); err != nil {
+		providerFailure(w, err)
 		return
 	}
 	p.SetOIDC(w, browser)
-	url := p.oauth(provider).AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier))
+	url := p.oauth(provider).AuthCodeURL(state, options...)
 	providerJSON(w, 200, map[string]any{"authorization_url": url, "attempt_id": id})
 }
 
@@ -161,7 +210,11 @@ func (p *providerHandler) callback(w http.ResponseWriter, r *http.Request) {
 	a := result.Attempt
 	result.Phase = "refused"
 	if a.Config == p.binding && a.Method == "S256" && a.Verifier != nil && len(q["code"]) == 1 && q.Get("code") != "" && !q.Has("error") && (!q.Has("iss") || len(q["iss"]) == 1 && q.Get("iss") == p.opts.Issuer) {
-		claims, _, err := p.exchange(ctx, *a.Verifier, a.Nonce, q.Get("code"), time.Time{})
+		var fresh time.Time
+		if a.Kind != "login" {
+			fresh = a.CreatedAt
+		}
+		claims, _, err := p.exchange(ctx, *a.Verifier, a.Nonce, q.Get("code"), fresh, p.clock.Now())
 		if err != nil {
 			result.Phase = "failed"
 		} else if claims.Allowed {
@@ -186,7 +239,19 @@ func (p *providerHandler) redeem(w http.ResponseWriter, r *http.Request, input p
 		return
 	}
 	result, err := p.store.FindReturn(ctx, input.Attempt, cookieDigest(r, p.OIDCName()), p.clock.Now())
-	if err != nil || result.Path != providerLanding || result.Attempt.Config != p.binding || result.SessionHash != cookieDigest(r, p.SessionName()) || result.Attempt.Kind != "login" || p.store.TakeReturn(ctx, result, p.clock.Now()) != nil {
+	if err != nil || result.Path != providerLanding || result.Attempt.Config != p.binding || result.SessionHash != cookieDigest(r, p.SessionName()) {
+		providerError(w, 410, "oidc_stale")
+		return
+	}
+	var c accounts.Credential
+	if result.Attempt.Kind != "login" {
+		c, err = p.current(r)
+		if err != nil || c.ID != result.Attempt.AccountID {
+			providerError(w, 410, "oidc_stale")
+			return
+		}
+	}
+	if p.store.TakeReturn(ctx, result, p.clock.Now()) != nil {
 		providerError(w, 410, "oidc_stale")
 		return
 	}
@@ -197,6 +262,10 @@ func (p *providerHandler) redeem(w http.ResponseWriter, r *http.Request, input p
 	}
 	if result.Phase != "ready" || result.Identity.Issuer != p.opts.Issuer {
 		providerError(w, 403, "oidc_refused")
+		return
+	}
+	if result.Attempt.Kind != "login" {
+		p.finishChange(w, r, result, c)
 		return
 	}
 	if err := p.login(ctx, w, result); err != nil {
