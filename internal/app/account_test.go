@@ -19,7 +19,7 @@ import (
 
 // ownerTables are all tables that hold something of an owner.
 var ownerTables = []string{
-	"owners", "owner_identities", "owner_totp", "owner_recovery_codes", "sessions", "api_tokens", "mcp_refusals",
+	"owners", "owner_identities", "owner_totp", "owner_recovery_codes", "owner_sessions", "api_tokens", "mcp_refusals",
 	"lists", "wishes", "wish_images", "comments", "comment_answers", "reservations", "pledges",
 }
 

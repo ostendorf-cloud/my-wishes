@@ -28,6 +28,14 @@ task dev     # PostgreSQL through Compose, the API with reload, the app and the 
 
 The settings of the API are in the table in the [README](README.md).
 
+## Session migrations
+
+My Wishes 0.4.0 stores sessions in `public.owner_sessions`. The previous server reads and writes the same rows through the writable view `public.sessions`. Both versions can run together. Logout and password reset end sessions for both versions.
+
+To roll back, replace every 0.4.0 server with the previous version first. You can leave the view in place. If you also roll back the schema, the Down migration removes the view and restores the original table name. Owners keep their credentials and any sessions that are still valid.
+
+Before you run the accounts-go migrations in a later release, retire every server that uses `public.sessions` for owner sessions. Only then can you remove the view. accounts-go needs that name for a separate table.
+
 ## Checks
 
 ```sh
