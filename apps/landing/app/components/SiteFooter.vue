@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { productName } from '#shared/brand'
+
 import type { AppVersion } from '#ui/app-version'
 
 // The shared footer of the library with the content of this site. A link shows when its address is
@@ -36,7 +38,7 @@ const version = computed<AppVersion>(() =>
   >
     <span class="flex items-center gap-2 text-base font-semibold text-foreground">
       <GiftMark />
-      {{ t('app.name') }}
+      {{ productName }}
     </span>
   </CustomSiteFooter>
 </template>

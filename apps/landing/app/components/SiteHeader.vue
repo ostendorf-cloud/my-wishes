@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { productName } from '#shared/brand'
+
 import { ArrowRight } from '@lucide/vue'
 
 // The shared header of the library with the content of this site: the mark and the name, and the
@@ -28,7 +30,7 @@ const app = links.app ? [links.app] : []
   <CustomSiteHeader
     v-model="choice"
     :home-to="`${localePath('/')}/`"
-    :home-label="t('nav.home')"
+    :home-label="t('nav.home', { productName })"
     :nav-label="t('nav.label')"
     :locales="languages"
     :language-label="languageLabel"
@@ -40,7 +42,7 @@ const app = links.app ? [links.app] : []
     <template #logo>
       <span class="flex items-center gap-2">
         <GiftMark />
-        {{ t('app.name') }}
+        {{ productName }}
       </span>
     </template>
     <template #controls>

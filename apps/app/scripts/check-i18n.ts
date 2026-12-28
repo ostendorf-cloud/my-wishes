@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import * as contract from '@my-wishes/api-client/enums'
 import {
   checkFamilies,
+  checkCopy,
   compareLocales,
   findFixedText,
   findUndefinedKeys,
@@ -63,6 +64,7 @@ const usage = findUsage(
   families.map((family) => family.prefix),
 )
 const findings: Finding[] = [
+  ...locales.flatMap((locale) => checkCopy(locale, false)),
   ...compareLocales(
     source,
     locales.filter((locale) => locale !== source),
@@ -79,6 +81,8 @@ codeFiles.forEach((file, index) => {
 })
 
 const titles: Record<FindingKind, string> = {
+  'product-name': 'Use My Wishes',
+  'developer-copy': 'Developer instructions on landing page',
   missing: 'Missing key',
   unknown: 'Key not in the source locale',
   empty: 'Empty text',

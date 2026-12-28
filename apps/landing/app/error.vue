@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { iconLinks } from '#shared/brand'
 import type { NuxtError } from '#app'
 
 // The page of an unknown address. The file server sends it with the status 404.
@@ -7,7 +8,11 @@ defineProps<{ error: NuxtError }>()
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
 
-useHead({ htmlAttrs: { lang: locale }, title: () => t('error.title') })
+useHead({
+  link: iconLinks(useRuntimeConfig().app.baseURL),
+  htmlAttrs: { lang: locale },
+  title: () => t('error.title'),
+})
 </script>
 
 <template>

@@ -1,8 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { productName } from '#shared/brand'
+
 // A page without the shell: sign-in, signup and the page of a guest. Language and theme float small
 // at the top right, with no bar.
-const { t } = useI18n()
 useFocusMainHeading()
 </script>
 
@@ -14,8 +15,8 @@ useFocusMainHeading()
     </div>
     <main id="main" tabindex="-1" class="mx-auto w-full max-w-2xl flex-1 p-4 pt-16 outline-none md:pt-24">
       <p class="mb-8 flex items-center gap-2 font-semibold">
-        <HeartMark />
-        {{ t('app.name') }}
+        <GiftMark />
+        {{ productName }}
       </p>
       <slot />
     </main>

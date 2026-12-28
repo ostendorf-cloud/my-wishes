@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { productName } from '#shared/brand'
+
 import { operatorPlaceholders } from '#ui/operator'
 
 // The frame and the text are the shared ones. The operator comes from the running image: without
@@ -9,7 +11,7 @@ const switchLocalePath = useSwitchLocalePath()
 useLegalHead(
   '/imprint',
   () => t('imprint.title'),
-  () => t('imprint.description'),
+  () => t('imprint.description', { productName }),
 )
 </script>
 

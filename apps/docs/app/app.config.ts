@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+const productName = 'My Wishes'
+
 // Everything the theme shows is data. The pages come from the docs folder at the root of the
 // repository, German pages from docs/de, the API reference from api/openapi.yaml. The files of the
 // logo are set in nuxt.config.ts, because their address carries the base path of the site.
@@ -7,9 +9,9 @@ export default defineAppConfig({
   duxt: {
     // The site footer credits Duxt without displaying the layer version in the sidebar.
     sidebar: { poweredBy: false },
-    title: 'My Wishes',
-    organization: { name: 'My Wishes', url: 'https://my-wishes.de' },
-    logo: { alt: 'My Wishes' },
+    title: productName,
+    organization: { name: productName, url: 'https://my-wishes.de' },
+    logo: { alt: productName },
     locales: ['en-US', 'de-DE'],
     sourceOptions: { defaultLocale: 'en-US' },
     sources: [

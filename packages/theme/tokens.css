@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
  * The colors of my-wishes: a light page close to white, a dark page close to black and the pink of
- * the heart as the accent. This is the only place with color values for the app, the docs and the
+ * the gift as the accent. This is the only place with color values for the app, the docs and the
  * landing page. It overrides the tokens of the UI library and of duxt. The accent is the role
  * `primary`: it marks the main action, the focus ring and the mark. The favicons repeat it.
  * `apps/app/tests/theme-contrast.test.ts` checks the contrast of every pair.

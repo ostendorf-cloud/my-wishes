@@ -9,6 +9,7 @@
 //
 // Usage: node scripts/image-csp.ts <site url>
 import { chromium } from '@playwright/test'
+import { expectIcons } from '../../app/e2e/brand.ts'
 import { expectFooterVersion } from '../../app/e2e/footer-version.ts'
 
 const siteUrl = process.argv[2]
@@ -70,6 +71,7 @@ try {
   // The settings of the running image: the file server wrote the addresses into the page. An
   // address that is set shows its link, an address that is set and empty shows none.
   await page.goto(at('/en-US/'), { waitUntil: 'networkidle' })
+  await expectIcons(page, at)
   await expectFooterVersion(page, 'en-US')
   const legal = page.getByRole('navigation', { name: 'Legal' })
   for (const [name, href] of [

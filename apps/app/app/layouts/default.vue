@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { productName } from '#shared/brand'
+
 // The shell of the owner: the name of the app at the top left, the list of lists as the one page of
 // navigation, and the language, the theme and the sign-out button on the right.
 const { t } = useI18n()
@@ -25,10 +27,10 @@ async function signOut() {
       <!-- Below md the links take a second row of their own, so the first one holds the name and the buttons. -->
       <div class="mx-auto flex max-w-4xl flex-wrap items-center gap-x-2 gap-y-2 p-3 md:gap-x-4">
         <NuxtLink :to="localePath('/')" class="flex items-center gap-2 font-semibold">
-          <HeartMark />
-          {{ t('app.name') }}
+          <GiftMark />
+          {{ productName }}
         </NuxtLink>
-        <nav class="order-last w-full md:order-none md:w-auto md:flex-1" :aria-label="t('app.name')">
+        <nav class="order-last w-full md:order-none md:w-auto md:flex-1" :aria-label="productName">
           <NuxtLink
             :to="localePath('/')"
             class="inline-flex min-h-11 items-center rounded-sm px-2 text-sm underline-offset-4 hover:underline md:min-h-9"

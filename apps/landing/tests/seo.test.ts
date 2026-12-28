@@ -8,6 +8,9 @@ const settings = readSettings({})
 const input = { settings, locale: 'de-DE', title: 'Titel', description: 'Beschreibung' }
 
 describe('buildHead', () => {
+  it('names the product in Open Graph', () => {
+    expect(buildHead(input).meta).toContainEqual({ property: 'og:site_name', content: 'My Wishes' })
+  })
   it('names the canonical address of the locale', () => {
     const { link } = buildHead(input)
     expect(link).toContainEqual({ rel: 'canonical', href: 'https://my-wishes.de/de-DE/' })
@@ -67,6 +70,7 @@ describe('structured data', () => {
     const [site, software] = data['@graph']
     expect(site).toMatchObject({
       '@type': 'WebSite',
+      name: 'My Wishes',
       url: 'https://my-wishes.de/de-DE/',
       inLanguage: 'de-DE',
     })

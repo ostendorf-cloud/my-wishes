@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { productName } from '../../shared/brand'
+
 import { ogHeight, ogPath, ogWidth } from '../../shared/og'
 import { buildHead } from '../../shared/seo'
 
@@ -12,7 +14,7 @@ export function useLegalHead(path: string, title: () => string, description: () 
       settings,
       locale: locale.value,
       path,
-      title: `${title()} | ${t('app.name')}`,
+      title: `${title()} | ${productName}`,
       description: description(),
       image: {
         url: `${settings.siteUrl}${ogPath(locale.value)}`,
