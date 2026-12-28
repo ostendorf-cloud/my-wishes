@@ -203,7 +203,7 @@ const failure = origin + "/en-US/login?error=oidc"
 
 func TestOIDCOff(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	res := c.get("/auth/oidc")
 	if res.Status != http.StatusOK {
@@ -224,7 +224,7 @@ func TestOIDCOff(t *testing.T) {
 func TestOIDCSettings(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	c := newEnv(t, withOIDC(p)).client()
+	c := preparedEnv(t, withOIDC(p)).client()
 	var settings gen.OidcSettings
 	c.get("/auth/oidc").decode(t, &settings)
 	if !settings.Enabled || settings.Name != "Test provider" {
@@ -235,7 +235,7 @@ func TestOIDCSettings(t *testing.T) {
 func TestOIDCCreatesAnOwner(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
+	e := preparedEnv(t, withOIDC(p))
 	c := e.client()
 
 	res := signIn{sub: "sub-1", email: "Ada@Example.com", verified: true}.run(t, p, c)
@@ -271,7 +271,7 @@ func TestOIDCCreatesAnOwner(t *testing.T) {
 func TestOIDCSameSubjectIsTheSameOwner(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
+	e := preparedEnv(t, withOIDC(p))
 	first := e.client()
 	requireLanding(t, signIn{sub: "92cb06d4-0bba-4988-ba9c-324aff6f1504", email: "ada@example.com", verified: true}.run(t, p, first), origin+"/en-US/")
 	want := requireSignedIn(t, first)
@@ -293,7 +293,7 @@ func TestOIDCSameSubjectIsTheSameOwner(t *testing.T) {
 func TestOIDCLinkMakesTheProviderTheOnlyWayIn(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
+	e := preparedEnv(t, withOIDC(p))
 
 	attacker := e.client()
 	owner := attacker.signup("ada@example.com")
@@ -350,7 +350,7 @@ func TestOIDCNeedsAVerifiedEmail(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := newFakeProvider(t)
-			e := newEnv(t, withOIDC(p))
+			e := preparedEnv(t, withOIDC(p))
 			owners := 0
 			if tt.existing {
 				e.client().signup("ada@example.com")
@@ -377,7 +377,7 @@ func TestOIDCNeedsAVerifiedEmail(t *testing.T) {
 func TestOIDCVerifiedAsText(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
+	e := preparedEnv(t, withOIDC(p))
 	c := e.client()
 	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: "true"}.run(t, p, c), origin+"/en-US/")
 }
@@ -411,7 +411,7 @@ func TestOIDCRefusals(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := newFakeProvider(t)
-			e := newEnv(t, withOIDC(p))
+			e := preparedEnv(t, withOIDC(p))
 			c := e.client()
 			in := tt.in
 			in.sub, in.email, in.verified = "sub-1", "ada@example.com", true
@@ -432,7 +432,7 @@ func TestOIDCRefusals(t *testing.T) {
 func TestOIDCLoginCookieIsOneUse(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
+	e := preparedEnv(t, withOIDC(p))
 	c := e.client()
 	var saved *http.Cookie
 	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true, before: func(c *client) {
@@ -448,7 +448,7 @@ func TestOIDCLoginCookieIsOneUse(t *testing.T) {
 func TestOIDCLocale(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
+	e := preparedEnv(t, withOIDC(p))
 	tests := []struct {
 		locale, ok, fail string
 	}{
@@ -470,7 +470,7 @@ func TestOIDCLocale(t *testing.T) {
 func TestOIDCLoginCookieAttributes(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
+	e := preparedEnv(t, withOIDC(p))
 	c := e.client()
 	if res := c.get("/auth/oidc/login?locale=de-DE"); res.Status != http.StatusSeeOther {
 		t.Fatalf("login = %d", res.Status)
@@ -486,7 +486,7 @@ func TestOIDCProviderDown(t *testing.T) {
 	p := newFakeProvider(t)
 	opt := withOIDC(p)
 	p.server.Close()
-	e := newEnv(t, opt)
+	e := preparedEnv(t, opt)
 	res := e.client().get("/auth/oidc/login?locale=de-DE")
 	requireLanding(t, res, origin+"/de-DE/login?error=oidc")
 }
@@ -494,7 +494,7 @@ func TestOIDCProviderDown(t *testing.T) {
 func TestSignupWithTheEmailOfAnOIDCOwner(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
+	e := preparedEnv(t, withOIDC(p))
 	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true}.run(t, p, e.client()), origin+"/en-US/")
 	res := e.client().post("/auth/signup", map[string]string{"email": "ada@example.com", "password": password})
 	if res.Status != http.StatusConflict || res.code(t) != gen.EmailTaken {
@@ -505,7 +505,7 @@ func TestSignupWithTheEmailOfAnOIDCOwner(t *testing.T) {
 func TestOIDCDoesNotLinkAnOwnerWithASecondFactor(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
+	e := preparedEnv(t, withOIDC(p))
 	owner := e.client()
 	owner.signup(totpEmail)
 	owner.enableTotp()
@@ -523,7 +523,7 @@ func TestOIDCDoesNotLinkAnOwnerWithASecondFactor(t *testing.T) {
 func TestOIDCRefusesAKnownIdentityOfAnOwnerWithASecondFactor(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
+	e := preparedEnv(t, withOIDC(p))
 	owner := e.client()
 	owner.signup(totpEmail)
 	owner.enableTotp()
@@ -544,7 +544,7 @@ func TestOIDCRefusesAKnownIdentityOfAnOwnerWithASecondFactor(t *testing.T) {
 func TestOIDCOnlyOwnerCannotTurnOnASecondFactor(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
+	e := preparedEnv(t, withOIDC(p))
 	c := e.client()
 	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true}.run(t, p, c), origin+"/en-US/")
 	if me := requireSignedIn(t, c); me.HasPassword {
@@ -588,7 +588,7 @@ func TestOIDCRequiredValue(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := newFakeProvider(t)
-			e := newEnv(t, withOIDC(p), withRequired(tt.claim, "Wishes"))
+			e := preparedEnv(t, withOIDC(p), withRequired(tt.claim, "Wishes"))
 			c := e.client()
 			res := signIn{sub: "sub-1", email: "ada@example.com", verified: true, claims: func(c map[string]any) {
 				maps.Copy(c, tt.claims)
@@ -614,7 +614,7 @@ func TestOIDCRequiredValue(t *testing.T) {
 func TestOIDCKnownIdentityThatLostTheGroup(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p), withRequired("groups", "Wishes"))
+	e := preparedEnv(t, withOIDC(p), withRequired("groups", "Wishes"))
 	member := func(c map[string]any) { c["groups"] = []any{"Wishes"} }
 	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true, claims: member}.run(t, p, e.client()), origin+"/en-US/")
 
@@ -631,7 +631,7 @@ func TestOIDCKnownIdentityThatLostTheGroup(t *testing.T) {
 func TestOIDCDoesNotLinkWithoutTheGroup(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p), withRequired("groups", "Wishes"))
+	e := preparedEnv(t, withOIDC(p), withRequired("groups", "Wishes"))
 	owner := e.client()
 	owner.signup("ada@example.com")
 
@@ -648,7 +648,7 @@ func TestOIDCDoesNotLinkWithoutTheGroup(t *testing.T) {
 
 func TestPasswordOwnerHasAPassword(t *testing.T) {
 	t.Parallel()
-	c := newEnv(t).client()
+	c := preparedEnv(t).client()
 	c.signup("ada@example.com")
 	if me := requireSignedIn(t, c); !me.HasPassword {
 		t.Error("/me says the owner has no password")

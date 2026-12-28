@@ -22,6 +22,19 @@ import (
 // createToken makes a token over the REST API and returns it with its secret.
 func (c *client) createToken(name, scope string) gen.ApiTokenCreated {
 	c.env.t.Helper()
+	if !c.env.prepared {
+		res := c.post("/v1/accounts/current/api-keys", map[string]string{"name": name, "scope": scope})
+		if res.Status != http.StatusCreated {
+			c.env.t.Fatalf("create key: %d", res.Status)
+		}
+		var v struct {
+			Key    gen.ApiTokenCreated
+			Secret string
+		}
+		res.decode(c.env.t, &v)
+		v.Key.Token = v.Secret
+		return v.Key
+	}
 	res := c.post("/tokens", map[string]any{"name": name, "scope": scope})
 	if res.Status != http.StatusCreated {
 		c.env.t.Fatalf("create token = %d %s", res.Status, res.Body)
@@ -140,7 +153,7 @@ type wishOut struct {
 
 func TestTokensAreCreatedListedAndRevoked(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	owner := e.client()
 	owner.signup("ada@example.com")
 
@@ -207,7 +220,7 @@ func TestTokensAreCreatedListedAndRevoked(t *testing.T) {
 
 func TestOneOwnerCannotRevokeTheTokenOfAnother(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	a, b := e.client(), e.client()
 	a.signup("a@example.com")
 	b.signup("b@example.com")
@@ -228,7 +241,7 @@ func TestOneOwnerCannotRevokeTheTokenOfAnother(t *testing.T) {
 
 func TestAnOwnerHasAtMostTwentyActiveTokens(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	owner := e.client()
 	owner.signup("ada@example.com")
 	var first gen.ApiTokenCreated
@@ -256,7 +269,7 @@ func TestMCPNeedsAValidToken(t *testing.T) {
 	owner := e.client()
 	owner.signup("ada@example.com")
 	revoked := owner.createToken("old", "write")
-	owner.delete("/tokens/" + revoked.Id.String())
+	owner.delete("/v1/accounts/current/api-keys/" + revoked.Id.String())
 
 	for name, secret := range map[string]string{
 		"missing":   "",
@@ -431,7 +444,7 @@ func TestMCPWriteTokenChangesWishes(t *testing.T) {
 
 	// The token was used: last_used_at shows, at the precision of a minute.
 	var page gen.ApiTokenPage
-	owner.get("/tokens").decode(t, &page)
+	owner.get("/v1/accounts/current/api-keys").decode(t, &page)
 	if page.Items[0].LastUsedAt == nil {
 		t.Error("last_used_at is empty after the calls")
 	}
@@ -598,7 +611,7 @@ func TestAnAPITokenOpensNothingElse(t *testing.T) {
 	owner.signup("ada@example.com")
 	tok := owner.createToken("Writer", "write")
 
-	for _, path := range []string{"/lists", "/tokens", "/me"} {
+	for _, path := range []string{"/lists", "/v1/accounts/current/api-keys", "/me"} {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, e.server.URL+"/api"+path, nil)
 		if err != nil {
 			t.Fatal(err)

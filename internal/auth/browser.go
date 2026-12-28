@@ -77,6 +77,20 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 	}
 	return &BrowserAccounts{
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet {
+				switch r.URL.Path {
+				case "/auth/signup":
+					providerJSON(w, http.StatusOK, map[string]bool{"enabled": opts.SignupEnabled})
+					return
+				case "/auth/oidc":
+					settings := map[string]any{"enabled": opts.OIDC != nil}
+					if opts.OIDC != nil {
+						settings["name"] = opts.OIDC.Name
+					}
+					providerJSON(w, http.StatusOK, settings)
+					return
+				}
+			}
 			h.ServeHTTP(w, r.WithContext(reqctx.With(r.Context(), w, r)))
 		}),
 		OwnerSessions: OwnerSessions{Cookies: opts.Cookies, Pool: opts.DB, Clock: clock},

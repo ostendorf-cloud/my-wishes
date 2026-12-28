@@ -97,7 +97,11 @@ func New(opts Options) (http.Handler, error) {
 	if opts.Accounts != nil {
 		accountHandler := http.StripPrefix(APIBasePath, opts.Accounts)
 		root.Handle(APIBasePath+"/v1/", accountHandler)
-		root.Handle(APIBasePath+"/auth/oidc/callback", accountHandler)
+		root.Handle(APIBasePath+"/auth/", accountHandler)
+		root.Handle(APIBasePath+"/me", handler)
+		for _, path := range []string{"/tokens", "/tokens/", "/me/"} {
+			root.HandleFunc(APIBasePath+path, func(w http.ResponseWriter, r *http.Request) { WriteProblem(w, r, ErrNotFound) })
+		}
 	}
 	if opts.MCP != nil {
 		root.Handle(MCPPath, opts.MCP)

@@ -21,7 +21,7 @@ import (
 func sharedBrowser(t *testing.T, provider *auth.OIDCOptions) (*env, *auth.BrowserAccounts) {
 	t.Helper()
 	ctx := t.Context()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	logger := slog.New(slog.DiscardHandler)
 	opts := auth.Options{DB: e.pool, Logger: logger, Limiter: auth.NewLimiter(100, time.Minute, e.clock.Now), Now: e.clock.Now, Cookies: auth.Cookies{Insecure: true, SessionTTL: time.Hour}, TOTPKey: make([]byte, 32), SignupEnabled: provider == nil, OIDC: provider}
 	deletion := accounts.DeletionConfig{Cleanup: e.app.Owner.CleanupAccount}
@@ -200,5 +200,23 @@ func TestSharedProviderReturn(t *testing.T) {
 	}
 	if res := c.post("/v1/accounts/current/password", map[string]string{"new_password": password, "challenge": v.Challenge}); res.Status != 403 {
 		t.Fatalf("first password: %d", res.Status)
+	}
+}
+
+func TestServerUsesOnlySharedCredentials(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	c := e.client()
+	c.signup("ada@example.com")
+	if e.count("SELECT count(*) FROM accounts WHERE password_hash IS NOT NULL") != 1 || e.count("SELECT count(*) FROM owner_sessions") != 0 || e.count("SELECT count(*) FROM owners WHERE password_hash IS NOT NULL") != 0 {
+		t.Fatal("server wrote legacy credentials")
+	}
+	for _, path := range []string{"/auth/login", "/auth/signup", "/auth/logout", "/me/password", "/me/delete", "/me/totp/setup", "/tokens"} {
+		if res := c.post(path, map[string]any{}); res.Status != http.StatusNotFound {
+			t.Errorf("%s still active: %d", path, res.Status)
+		}
+	}
+	if res := c.get("/me"); res.Status != 200 {
+		t.Fatalf("owner access: %d", res.Status)
 	}
 }

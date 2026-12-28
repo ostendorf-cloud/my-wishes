@@ -41,7 +41,7 @@ func TestSignupSettings(t *testing.T) {
 
 func TestSignupClosed(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, closedSignup)
+	e := preparedEnv(t, closedSignup)
 	// An owner from a time when sign-up was open.
 	if _, err := e.pool.Exec(t.Context(), `INSERT INTO owners (id, email, email_key, password_hash, created_at, updated_at)
 		VALUES (gen_random_uuid(), 'ada@example.com', 'ada@example.com', $1, now(), now())`, hashOf(t, password)); err != nil {
@@ -79,7 +79,7 @@ func TestSignupClosed(t *testing.T) {
 func TestSignupClosedDoesNotCloseTheProvider(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, closedSignup, withOIDC(p))
+	e := preparedEnv(t, closedSignup, withOIDC(p))
 	c := e.client()
 	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true}.run(t, p, c), origin+"/en-US/")
 	requireSignedIn(t, c)

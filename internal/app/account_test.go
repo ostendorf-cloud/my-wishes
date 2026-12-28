@@ -95,7 +95,7 @@ func fillAccount(t *testing.T, e *env, email string) filledAccount {
 func TestDeleteAccountRemovesEverything(t *testing.T) {
 	t.Parallel()
 	store := &picturetest.Memory{}
-	e := newEnvFull(t, &fakePreviewer{result: shopResult()}, store)
+	e := buildEnv(t, true, &fakePreviewer{result: shopResult()}, store)
 	a := fillAccount(t, e, "ada@example.com")
 	if res := a.owner.preview("https://shop.example/p/1"); res.Status != http.StatusOK {
 		t.Fatalf("preview = %d %s", res.Status, res.Body)
@@ -147,7 +147,7 @@ func TestDeleteAccountRemovesEverything(t *testing.T) {
 func TestDeleteAccountKeepsOtherOwners(t *testing.T) {
 	t.Parallel()
 	store := &picturetest.Memory{}
-	e := newEnvWithPictures(t, store)
+	e := buildEnv(t, true, nil, store)
 	other := fillAccount(t, e, "bob@example.com")
 	rows, keys := e.rows(), store.Keys()
 	a := fillAccount(t, e, "ada@example.com")
@@ -170,7 +170,7 @@ func TestDeleteAccountKeepsOtherOwners(t *testing.T) {
 
 func TestDeleteAccountRefusals(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 
@@ -217,7 +217,7 @@ func TestDeleteAccountWithTheSecondFactor(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			e := newEnv(t)
+			e := preparedEnv(t)
 			c := e.client()
 			c.signup(totpEmail)
 			field, value := factor(e, c.enableTotp())
@@ -242,7 +242,7 @@ func providerSignIn(t *testing.T, p *fakeProvider, c *client, claims map[string]
 func TestDeleteAccountThroughTheProvider(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p), withRequired("groups", "Family"))
+	e := preparedEnv(t, withOIDC(p), withRequired("groups", "Family"))
 	member := map[string]any{"groups": []any{"Family"}}
 	c := e.client()
 	requireLanding(t, providerSignIn(t, p, c, member), origin+"/en-US/")
@@ -304,7 +304,7 @@ func TestDeleteAccountIsLimited(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			e := newEnv(t, withOIDC(p), limit)
+			e := preparedEnv(t, withOIDC(p), limit)
 			c := e.client()
 			tt.signIn(t, c)
 			limited := false
@@ -326,7 +326,7 @@ func TestDeleteAccountIsLimited(t *testing.T) {
 func TestDeleteAccountWithAFailingStore(t *testing.T) {
 	t.Parallel()
 	store := &picturetest.Memory{}
-	e := newEnvWithPictures(t, store)
+	e := buildEnv(t, true, nil, store)
 	a := fillAccount(t, e, "ada@example.com")
 	store.DeleteErr = errors.New("gateway down")
 
@@ -352,7 +352,7 @@ func TestDeleteAccountWaitsForAnOpenUpload(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			store := &picturetest.Memory{}
-			e := newEnvWithPictures(t, store)
+			e := buildEnv(t, true, nil, store)
 			c := e.client()
 			c.signup("ada@example.com")
 			list := c.createList("Birthday")
@@ -408,8 +408,10 @@ func TestDeleteAccountAnswersTheSameForATakenWish(t *testing.T) {
 				t.Fatalf("reserve = %d %s", res.Status, res.Body)
 			}
 		}
-		res := f.owner.deleteAccount(withPassword())
-		requireDeleted(t, res)
+		res := f.owner.post("/v1/accounts/current/deletion", map[string]string{"current_password": password})
+		if res.Status != http.StatusAccepted {
+			t.Fatalf("delete: %d", res.Status)
+		}
 		res.Header = normalize(res.Header)
 		res.Header.Del("X-Request-Id")
 		return res

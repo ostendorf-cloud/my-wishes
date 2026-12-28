@@ -14,7 +14,7 @@ import (
 
 func TestSignupLoginLogoutSession(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 
 	owner := c.signup("Ada@Example.com")
@@ -63,7 +63,7 @@ func TestSignupLoginLogoutSession(t *testing.T) {
 
 func TestSignupRefusals(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	e.client().signup("taken@example.com")
 
 	tests := []struct {
@@ -91,7 +91,7 @@ func TestSignupRefusals(t *testing.T) {
 
 func TestLoginRefusals(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	e.client().signup("ada@example.com")
 	for name, body := range map[string]map[string]string{
 		"wrong password": {"email": "ada@example.com", "password": "wrong wrong wrong"},
@@ -145,7 +145,7 @@ func TestOwnerRoutesNeedASession(t *testing.T) {
 		{http.MethodGet, "/wishes/" + id},
 		{http.MethodPatch, "/wishes/" + id},
 		{http.MethodDelete, "/wishes/" + id},
-		{http.MethodPost, "/auth/logout"},
+		{http.MethodDelete, "/v1/sessions/current"},
 	} {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
 			t.Parallel()
@@ -216,7 +216,7 @@ func TestOriginRefusal(t *testing.T) {
 
 func TestAuthRateLimit(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, func(c *config.Config) { c.AuthAttempts = 3 })
+	e := preparedEnv(t, func(c *config.Config) { c.AuthAttempts = 3 })
 	c := e.client()
 	bad := map[string]string{"email": "nobody@example.com", "password": password}
 	for i := range 3 {

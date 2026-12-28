@@ -24,7 +24,7 @@ func (e *env) reset(email string, removeSecondFactor bool) auth.PasswordReset {
 
 func TestResetPassword(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 	list := c.createList("Birthday")
@@ -75,7 +75,7 @@ func TestResetPassword(t *testing.T) {
 
 func TestResetPasswordFindsTheAddress(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	e.client().signup(totpEmail)
 
 	r := e.reset("  ADA@Example.COM ", false)
@@ -87,7 +87,7 @@ func TestResetPasswordFindsTheAddress(t *testing.T) {
 
 func TestResetPasswordOfAnUnknownAddress(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	c.signup(totpEmail)
 
@@ -110,7 +110,7 @@ func TestResetPasswordKeepsTheSecondFactor(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			e := newEnv(t)
+			e := preparedEnv(t)
 			c := e.client()
 			c.signup(totpEmail)
 			acc := c.enableTotp()
@@ -131,7 +131,7 @@ func TestResetPasswordKeepsTheSecondFactor(t *testing.T) {
 
 func TestResetPasswordRemovesTheSecondFactor(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	c := e.client()
 	owner := c.signup(totpEmail)
 	acc := c.enableTotp()
@@ -160,7 +160,7 @@ func TestResetPasswordRemovesTheSecondFactor(t *testing.T) {
 func TestResetPasswordOfAnAccountFromTheProvider(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
+	e := preparedEnv(t, withOIDC(p))
 	c := e.client()
 	requireLanding(t, providerSignIn(t, p, c, nil), origin+"/en-US/")
 	before := requireSignedIn(t, c)
@@ -186,7 +186,7 @@ func TestResetPasswordOfAnAccountFromTheProvider(t *testing.T) {
 
 func TestResetPasswordTwice(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := preparedEnv(t)
 	e.client().signup(totpEmail)
 
 	first := e.reset(totpEmail, false)

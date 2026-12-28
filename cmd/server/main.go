@@ -34,7 +34,7 @@ var (
 	revision = "unknown"
 )
 
-// cleanupInterval is how often expired sessions and unused pictures are deleted.
+// cleanupInterval is how often deleted accounts and unused pictures are deleted.
 const cleanupInterval = 10 * time.Minute
 
 const usage = "usage: server <serve|migrate|healthcheck|version|--version>\n" +
@@ -134,7 +134,7 @@ func resetOwner(ctx context.Context, stderr io.Writer, email string, removeSecon
 		return auth.PasswordReset{}, fmt.Errorf("connect to database: %w", err)
 	}
 	defer pool.Close()
-	return auth.ResetPassword(ctx, pool, email, removeSecondFactor, time.Now())
+	return auth.ResetAccountPassword(ctx, pool, email, removeSecondFactor, time.Now())
 }
 
 // resetReport is what `reset-password` prints after a reset.
@@ -176,7 +176,11 @@ func execute(ctx context.Context, command string, stdout io.Writer) error {
 
 	wait := db.WithWait(dbwait.Default(cfg.DatabaseWait, logger))
 	if command == "migrate" {
-		return db.Migrate(ctx, cfg.DatabaseURL.Reveal(), logger, wait)
+		box, err := auth.NewSecretBox(cfg.TOTPKeyValue())
+		if err != nil {
+			return fmt.Errorf("MY_WISHES_TOTP_KEY: %w", err)
+		}
+		return db.Cutover(ctx, cfg.DatabaseURL.Reveal(), logger, box, wait)
 	}
 	return serve(ctx, logger, cfg, wait)
 }
@@ -204,7 +208,7 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 
 	lifecycle := httpserver.NewLifecycle()
 	metrics := httpserver.NewMetrics()
-	server, err := app.New(app.Options{
+	server, err := app.New(ctx, app.Options{
 		Config: cfg, Pool: pool, Logger: logger, Metrics: metrics, Lifecycle: lifecycle, Pictures: pictures,
 	})
 	if err != nil {
@@ -221,7 +225,7 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 		return err
 	}
 
-	// The clean-up of expired sessions and of unused pictures runs until the shutdown begins.
+	// The clean-up of deleted accounts and of unused pictures runs until the shutdown begins.
 	cleanupCtx, stopCleanup := context.WithCancel(ctx)
 	var cleanups sync.WaitGroup
 	cleanups.Go(func() { server.Auth.RunCleanup(cleanupCtx, cleanupInterval) })
