@@ -20,6 +20,9 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   telemetry: false,
 
+  // Keep the first-visit storage described in apps/landing/app/legal/text.ts.
+  colorMode: { storageKey: 'nuxt-color-mode', persistOnLoad: true },
+
   // The color tokens of the product, loaded after the layer.
   css: ['@my-wishes/theme/tokens.css'],
 

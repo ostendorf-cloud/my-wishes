@@ -22,7 +22,7 @@ const at = (path: string) => new URL(base + path, siteUrl).href
 const problems: string[] = []
 const browser = await chromium.launch()
 try {
-  const page = await browser.newPage()
+  const page = await browser.newPage({ colorScheme: 'light' })
   await page.addInitScript(() => {
     document.addEventListener('securitypolicyviolation', (event) => {
       console.error(`CSP violation: ${event.violatedDirective} ${event.blockedURI}`)
@@ -76,6 +76,14 @@ try {
       // static-server sends a page without a trailing slash to the folder address.
       await page.waitForURL(`**${base}${target}{,/}`, { timeout: 10_000 })
       await page.waitForLoadState('networkidle')
+    }
+    if (path === '/') {
+      const mode = await page.evaluate(() => localStorage.getItem('nuxt-color-mode'))
+      if (mode !== 'system') problems.push(`first visit stored nuxt-color-mode as ${mode}`)
+      await page.evaluate(() => localStorage.setItem('nuxt-color-mode', 'dark'))
+      await page.reload({ waitUntil: 'networkidle' })
+      if (!(await page.evaluate(() => document.documentElement.classList.contains('dark'))))
+        problems.push('the docs did not restore the stored dark theme')
     }
   }
 
