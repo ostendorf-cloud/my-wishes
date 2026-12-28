@@ -272,3 +272,39 @@ func TestCutoverRejectsUnrepresentableIdentity(t *testing.T) {
 		t.Fatalf("legacy identity or import state changed: %v", err)
 	}
 }
+
+func TestCutoverResumesPartialLibraryHistory(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	url := dbtest.NewMigrated(t)
+	pool := sessionPool(t, url)
+	logger := slog.New(slog.DiscardHandler)
+	// Interrupt the second library migration after the sessions table commits.
+	if _, err := pool.Exec(ctx, "CREATE TABLE totp_challenges (id uuid PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Cutover(ctx, url, logger, nil); err == nil || !strings.Contains(err.Error(), "TOTP tables already exist") {
+		t.Fatalf("interrupted migration: %v", err)
+	}
+	var partial bool
+	err := pool.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM accounts_go_version WHERE is_applied AND version_id > 0) = 1
+		AND EXISTS (SELECT 1 FROM accounts_go_version WHERE version_id = 20261227083824)
+		AND NOT EXISTS (SELECT 1 FROM goose_db_version WHERE version_id = 20261227083824)
+		AND NOT EXISTS (SELECT 1 FROM account_imports)`).Scan(&partial)
+	if err != nil || !partial {
+		t.Fatalf("partial history = %v, error %v", partial, err)
+	}
+	if err := db.RequireAccounts(ctx, pool); err == nil {
+		t.Fatal("allowed startup during the import")
+	}
+	if _, err := pool.Exec(ctx, "DROP TABLE totp_challenges"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Cutover(ctx, url, logger, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RequireAccounts(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+}
