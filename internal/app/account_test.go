@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -413,6 +414,7 @@ func TestDeleteAccountAnswersTheSameForATakenWish(t *testing.T) {
 			t.Fatalf("delete: %d", res.Status)
 		}
 		res.Header = normalize(res.Header)
+		slices.Sort(res.Header.Values("Set-Cookie"))
 		res.Header.Del("X-Request-Id")
 		return res
 	}
