@@ -36,6 +36,8 @@ const (
 
 // OIDCOptions is the one OpenID Connect provider of an installation.
 type OIDCOptions struct {
+	// Transport defaults to http.DefaultTransport when nil.
+	Transport http.RoundTripper
 	// Issuer is the URL of the provider. The discovery document is read from it.
 	Issuer string
 	// ClientID and ClientSecret are the credentials of this server at the provider.
@@ -70,7 +72,7 @@ func newOIDCFlow(opts OIDCOptions) (*oidcFlow, error) {
 	if (opts.RequiredClaim == "") != (opts.RequiredValue == "") {
 		return nil, errors.New("oidc: the required claim and the required value are set together")
 	}
-	return &oidcFlow{opts: opts, http: &http.Client{Timeout: providerTimeout}}, nil
+	return &oidcFlow{opts: opts, http: &http.Client{Transport: opts.Transport, Timeout: providerTimeout}}, nil
 }
 
 func (f *oidcFlow) discover(ctx context.Context) (*oidc.Provider, error) {

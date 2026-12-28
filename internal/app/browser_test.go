@@ -7,9 +7,11 @@ import (
 	"context"
 	"encoding/base32"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"syscall"
 	"testing"
 	"time"
 
@@ -491,15 +493,19 @@ func TestSharedProviderFailureLogs(t *testing.T) {
 
 func TestSharedProviderDiscoveryFailure(t *testing.T) {
 	t.Parallel()
-	p := newFakeProvider(t)
-	p.server.Close()
-	e := preparedEnv(t, withOIDC(p))
+	const issuer = "https://provider.invalid"
+	e := preparedEnv(t, withOIDCIssuer(issuer))
+	e.inputs.OIDCTransport = &http.Transport{
+		DialContext: func(context.Context, string, string) (net.Conn, error) {
+			return nil, syscall.ECONNREFUSED
+		},
+	}
 	var logs bytes.Buffer
 	e.inputs.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 	upgradeBrowser(t, e)
 	res := e.client().post(providerLogin, map[string]any{"provider": "keycloak", "redirect": true})
 	e.server.Close()
-	if res.Status != 502 || res.code(t) != "oidc_failed" || !contains(logs.Bytes(), "discovery failed") || !contains(logs.Bytes(), "connection refused") || contains(logs.Bytes(), p.server.URL) {
+	if res.Status != 502 || res.code(t) != "oidc_failed" || !contains(logs.Bytes(), "discovery failed") || !contains(logs.Bytes(), "connection refused") || contains(logs.Bytes(), issuer) {
 		t.Fatal("expected a safe discovery failure with cause")
 	}
 }

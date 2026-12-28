@@ -115,9 +115,13 @@ func (p *fakeProvider) sign(claims map[string]any) string {
 const oidcRedirect = origin + "/api/auth/oidc/callback"
 
 func withOIDC(p *fakeProvider) option {
+	return withOIDCIssuer(p.server.URL)
+}
+
+func withOIDCIssuer(issuer string) option {
 	return func(c *config.Config) {
 		c.OIDC = config.OIDC{
-			Issuer: p.server.URL, ClientID: oidcClientID, ClientSecret: "secret",
+			Issuer: issuer, ClientID: oidcClientID, ClientSecret: "secret",
 			Name: "Test provider", RedirectURL: oidcRedirect,
 		}
 	}
