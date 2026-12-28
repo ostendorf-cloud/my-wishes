@@ -5,12 +5,14 @@ package db_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/auth"
@@ -148,31 +150,16 @@ func TestPopulatedCutover(t *testing.T) {
 	check("SELECT secret_ciphertext=$1 AND session_id IS NULL FROM totp_enrollments", sealed)
 	check("SELECT code_hash=$1 AND used_at IS NULL FROM totp_recovery_codes", recoveryHash)
 	check("SELECT token_id=k.id FROM mcp_refusals CROSS JOIN api_keys k")
-	exec("INSERT INTO accounts(id,email,email_key,created_at,updated_at) VALUES($1,'new@example.org','new@example.org',$2,$2)", live.ID, now)
+	svc, err := auth.NewAccounts(pool, importClock{now}, time.Hour, bytes.Repeat([]byte{1}, 32), false, func(context.Context, string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Signup(ctx, "closed@example.org", password); !errors.Is(err, accounts.ErrForbidden) {
+		t.Fatalf("closed signup: %v", err)
+	}
+	testProviderPolicy(t, accounts.NewPostgres(pool), svc, live.ID, now)
 	check("SELECT password_hash IS NULL FROM owners WHERE id=$1", live.ID)
-	svc, err := accounts.NewWithTOTP(accounts.Config{
-		Store: accounts.NewPostgres(pool), Clock: importClock{now}, Lifetime: time.Hour,
-		Admit: func(context.Context, accounts.Account) bool { return true },
-		Allow: func(context.Context, string) bool { return true },
-	}, accounts.TOTPConfig{Issuer: "My Wishes", CurrentVersion: "initial", Key: func(version string) []byte {
-		if version != "initial" {
-			return nil
-		}
-		return bytes.Repeat([]byte{1}, 32)
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc, err = svc.WithAPIKeys(accounts.APIKeyConfig{
-		Prefix: auth.TokenPrefix, Limit: 20,
-		Create: func(context.Context, accounts.Account, string, *time.Time) bool { return false },
-		Use: func(_ context.Context, _ accounts.Account, k accounts.APIKey, channel, permission string) bool {
-			return channel == "mcp" && permission == k.Scope
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	check("SELECT password_hash IS NULL FROM accounts WHERE id=$1", live.ID)
 	if principal, err := svc.VerifyAPIKey(ctx, bearer, "mcp", "read"); err != nil || principal.Account.ID != owner.ID {
 		t.Fatalf("imported key: %v", err)
 	}
@@ -200,6 +187,10 @@ func TestPopulatedCutover(t *testing.T) {
 	check("SELECT used_at IS NOT NULL FROM totp_recovery_codes")
 	// Simulate completed cleanup of the newly projected owner.
 	exec("DELETE FROM owners WHERE id=$1", live.ID)
+	exec("DELETE FROM oidc_identities WHERE account_id=$1", live.ID)
+	exec("DELETE FROM api_keys WHERE account_id=$1", live.ID)
+	exec("DELETE FROM credential_authorizations WHERE account_id=$1", live.ID)
+	exec("DELETE FROM sessions WHERE account_id=$1", live.ID)
 	exec("DELETE FROM accounts WHERE id=$1", live.ID)
 	exec("UPDATE api_keys SET revoked_at=now(); UPDATE sessions SET revoked_at=now() WHERE revoked_at IS NULL")
 	if err := db.Cutover(ctx, url, logger, box); err != nil {
@@ -214,3 +205,39 @@ func TestPopulatedCutover(t *testing.T) {
 type importClock struct{ now time.Time }
 
 func (c importClock) Now() time.Time { return c.now }
+
+func testProviderPolicy(t *testing.T, backend accounts.Store, svc *accounts.Service, id uuid.UUID, now time.Time) {
+	t.Helper()
+	ctx := t.Context()
+	session, err := token.Random(32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	csrf, err := token.Random(32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const email = "new@example.org"
+	store, ok := backend.(accounts.OIDCStore)
+	if !ok {
+		t.Fatal("missing OIDC store")
+	}
+	err = store.CreateIdentity(ctx, accounts.Credential{Account: accounts.Account{ID: id, Email: email}, EmailKey: email}, accounts.Identity{Issuer: "https://example.org", Subject: "provider-only"}, email, accounts.Session{ID: sessionParams(id, 3, now).ID, TokenHash: sha256.Sum256([]byte(session)), CSRFHash: sha256.Sum256([]byte(csrf)), CreatedAt: now, ExpiresAt: now.Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := accounts.CredentialProof{}
+	if err := svc.ChangePassword(ctx, session, csrf, "synthetic password", proof); !errors.Is(err, accounts.ErrForbidden) {
+		t.Fatalf("first password: %v", err)
+	}
+	expiry := now.Add(time.Hour)
+	if _, err := svc.CreateAPIKey(ctx, session, csrf, "demo", "read", &expiry, proof); !errors.Is(err, accounts.ErrForbidden) {
+		t.Fatalf("expiry: %v", err)
+	}
+	if _, err := svc.CreateAPIKey(ctx, session, csrf, "demo", "admin", nil, proof); !errors.Is(err, accounts.ErrForbidden) {
+		t.Fatalf("scope: %v", err)
+	}
+	if _, err := svc.CreateAPIKey(ctx, session, csrf, "demo", "write", nil, proof); err != nil {
+		t.Fatalf("fresh provider session: %v", err)
+	}
+}
