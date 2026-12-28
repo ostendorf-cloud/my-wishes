@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package db_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ostendorf-cloud/accounts-go"
+
+	"github.com/ostendorf-cloud/my-wishes/internal/auth"
+	"github.com/ostendorf-cloud/my-wishes/internal/db"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/dbtest"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/token"
+)
+
+func TestFreshCutover(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	url := dbtest.New(t)
+	pool := sessionPool(t, url)
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { results <- db.Cutover(ctx, url, slog.New(slog.DiscardHandler), nil) }()
+	}
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	if err := db.RequireAccounts(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "ALTER TABLE accounts DISABLE TRIGGER project_owner"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Cutover(ctx, url, slog.New(slog.DiscardHandler), nil); err == nil || !strings.Contains(err.Error(), "missing owner projection") {
+		t.Fatalf("disabled trigger: %v", err)
+	}
+}
+
+func TestPopulatedCutover(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	url := dbtest.NewMigrated(t)
+	pool := sessionPool(t, url)
+	logger := slog.New(slog.DiscardHandler)
+	if err := db.RequireAccounts(ctx, pool); err == nil || !strings.Contains(err.Error(), "incomplete") {
+		t.Fatalf("before import: %v", err)
+	}
+	q := sqlcgen.New(pool)
+	owner, now := sessionOwner(t, q)
+	live := sessionParams(owner.ID, 2, now)
+	session, err := token.Random(32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	csrf, err := token.Random(32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live.TokenHash = token.Hash(session)
+	live.CsrfHash = token.Hash(csrf)
+	bearer, err := auth.NewAPIToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	recovery, err := auth.GenerateRecoveryCodes(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recoveryHash := auth.HashRecoveryCode(recovery[0])
+	if err := q.CreateSession(ctx, live); err != nil {
+		t.Fatal(err)
+	}
+	box, err := auth.NewSecretBox(bytes.Repeat([]byte{1}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := box.Seal(owner.ID, make([]byte, 20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const password = "example synthetic passphrase"
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec("UPDATE owners SET password_hash=$1", hash)
+	exec("INSERT INTO owner_totp(id,owner_id,secret_ciphertext,confirmed_at,created_at,updated_at) VALUES($1,$1,$2,$3,$3,$3)", owner.ID, sealed, now)
+	exec("INSERT INTO owner_recovery_codes(id,owner_id,code_hash,created_at,updated_at) VALUES($1,$1,$2,$3,$3)", owner.ID, recoveryHash, now)
+	exec("INSERT INTO owner_identities(id,owner_id,issuer,subject,created_at,updated_at) VALUES($1,$1,'https://example.org','subject',$2,$2)", owner.ID, now)
+	exec("INSERT INTO api_tokens(id,owner_id,name,scope,token_hash,created_at,updated_at) VALUES($1,$1,'demo','read',$2,$3,$3)", owner.ID, token.Hash(bearer), now)
+	exec("INSERT INTO mcp_refusals(id,owner_id,token_id,token_name,tool,reason,created_at,updated_at) VALUES($1,$1,$1,'demo','write','scope',$2,$2)", owner.ID, now)
+	exec("CREATE OR REPLACE VIEW sessions AS SELECT id,token_hash,csrf_hash,owner_id,created_at,updated_at,expires_at FROM owner_sessions WHERE false")
+	if err := db.Cutover(ctx, url, logger, box); err == nil || !strings.Contains(err.Error(), "expected the owner session") {
+		t.Fatalf("altered view: %v", err)
+	}
+	exec("DROP VIEW sessions")
+	wrong, err := auth.NewSecretBox(make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Cutover(ctx, url, logger, wrong); err == nil || !strings.Contains(err.Error(), "cannot open") {
+		t.Fatalf("wrong key: %v", err)
+	}
+	exec("ALTER TABLE account_imports ADD CONSTRAINT force_abort CHECK(false)")
+	if err := db.Cutover(ctx, url, logger, box); err == nil || !strings.Contains(err.Error(), "force_abort") {
+		t.Fatalf("failed import: %v", err)
+	}
+	check := func(query string, args ...any) {
+		t.Helper()
+		var ok bool
+		if err := pool.QueryRow(ctx, query, args...).Scan(&ok); err != nil || !ok {
+			t.Fatalf("%s: %v", query, err)
+		}
+	}
+	check("SELECT NOT EXISTS(SELECT 1 FROM accounts) AND NOT EXISTS(SELECT 1 FROM api_keys)")
+	exec("ALTER TABLE account_imports DROP CONSTRAINT force_abort")
+	if err := db.Cutover(ctx, url, logger, box); err != nil {
+		t.Fatal(err)
+	}
+	check("SELECT token_hash=$1 AND csrf_hash=$2 AND revoked_at IS NULL FROM sessions", live.TokenHash, live.CsrfHash)
+	check("SELECT secret_ciphertext=$1 AND session_id IS NULL FROM totp_enrollments", sealed)
+	check("SELECT code_hash=$1 AND used_at IS NULL FROM totp_recovery_codes", recoveryHash)
+	check("SELECT token_id=k.id FROM mcp_refusals CROSS JOIN api_keys k")
+	exec("INSERT INTO accounts(id,email,email_key,created_at,updated_at) VALUES($1,'new@example.org','new@example.org',$2,$2)", live.ID, now)
+	check("SELECT password_hash IS NULL FROM owners WHERE id=$1", live.ID)
+	svc, err := accounts.NewWithTOTP(accounts.Config{
+		Store: accounts.NewPostgres(pool), Clock: importClock{now}, Lifetime: time.Hour,
+		Admit: func(context.Context, accounts.Account) bool { return true },
+		Allow: func(context.Context, string) bool { return true },
+	}, accounts.TOTPConfig{Issuer: "My Wishes", CurrentVersion: "initial", Key: func(version string) []byte {
+		if version != "initial" {
+			return nil
+		}
+		return bytes.Repeat([]byte{1}, 32)
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err = svc.WithAPIKeys(accounts.APIKeyConfig{
+		Prefix: auth.TokenPrefix, Limit: 20,
+		Create: func(context.Context, accounts.Account, string, *time.Time) bool { return false },
+		Use: func(_ context.Context, _ accounts.Account, k accounts.APIKey, channel, permission string) bool {
+			return channel == "mcp" && permission == k.Scope
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if principal, err := svc.VerifyAPIKey(ctx, bearer, "mcp", "read"); err != nil || principal.Account.ID != owner.ID {
+		t.Fatalf("imported key: %v", err)
+	}
+	if a, err := svc.Current(ctx, session); err != nil || a.ID != owner.ID {
+		t.Fatalf("imported session: %v", err)
+	}
+	if err := svc.Logout(ctx, session, csrf); err != nil {
+		t.Fatal(err)
+	}
+	challenge := func() string {
+		t.Helper()
+		_, err := svc.Login(ctx, owner.Email, password)
+		var required *accounts.ChallengeRequired
+		if !errors.As(err, &required) {
+			t.Fatalf("expected factor challenge: %v", err)
+		}
+		return required.Challenge
+	}
+	if grant, err := svc.CompleteLogin(ctx, challenge(), accounts.Proof{TOTPCode: auth.CodeAt(make([]byte, 20), auth.Step(now))}); err != nil || grant.Account.ID != owner.ID {
+		t.Fatalf("imported TOTP: %v", err)
+	}
+	if grant, err := svc.CompleteLogin(ctx, challenge(), accounts.Proof{RecoveryCode: recovery[0]}); err != nil || grant.Account.ID != owner.ID {
+		t.Fatalf("imported recovery code: %v", err)
+	}
+	check("SELECT used_at IS NOT NULL FROM totp_recovery_codes")
+	exec("UPDATE api_keys SET revoked_at=now(); UPDATE sessions SET revoked_at=now() WHERE revoked_at IS NULL")
+	if err := db.Cutover(ctx, url, logger, box); err != nil {
+		t.Fatal(err)
+	}
+	check("SELECT revoked_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sessions WHERE revoked_at IS NULL) FROM api_keys")
+	exec("DELETE FROM api_keys")
+	check("SELECT token_id IS NULL AND token_name='demo' FROM mcp_refusals")
+}
+
+type importClock struct{ now time.Time }
+
+func (c importClock) Now() time.Time { return c.now }
