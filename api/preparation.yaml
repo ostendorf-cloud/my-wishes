@@ -1,0 +1,608 @@
+# SPDX-License-Identifier: Apache-2.0
+# accounts-go implements /v1. Only pre-import tests mount the previous handlers.
+overlay: 1.0.0
+info:
+  title: Go application handlers and upgrade fixtures
+  version: 1.0.0
+actions:
+  - target: $.paths['/v1/sign-in-methods']
+    remove: true
+  - target: $.paths['/v1/accounts/current/sign-in-methods']
+    remove: true
+  - target: $.paths['/v1/accounts/current/deletion']
+    remove: true
+  - target: $.paths['/v1/accounts/current/deletion/oidc/start']
+    remove: true
+  - target: $.paths['/v1/accounts/current/credential-changes/oidc/start']
+    remove: true
+  - target: $.paths['/v1/accounts/current/totp/recovery-codes']
+    remove: true
+  - target: $.paths['/v1/accounts/current/oidc/unlink']
+    remove: true
+  - target: $.paths['/v1/accounts/current/api-keys']
+    remove: true
+  - target: $.paths['/v1/accounts/current/api-keys/{id}']
+    remove: true
+  - target: $.paths['/v1/accounts']
+    remove: true
+  - target: $.paths['/v1/sessions']
+    remove: true
+  - target: $.paths['/v1/sessions/current']
+    remove: true
+  - target: $.paths['/v1/accounts/current/password']
+    remove: true
+  - target: $.paths['/v1/sessions/complete']
+    remove: true
+  - target: $.paths['/v1/accounts/current/totp-enrollments']
+    remove: true
+  - target: $.paths['/v1/accounts/current/totp-enrollments/confirm']
+    remove: true
+  - target: $.paths['/v1/accounts/current/totp/disable']
+    remove: true
+  - target: $.paths['/v1/sessions/oidc/start']
+    remove: true
+  - target: $.paths['/v1/accounts/current/oidc/start']
+    remove: true
+  - target: $.paths['/v1/oidc/results']
+    remove: true
+  - target: $
+    update:
+      paths:
+        /auth/signup:
+          post:
+            operationId: signup
+            tags:
+              - auth
+            summary: Sign up
+            description: Creates an account and signs it in. Sign-up is closed unless the operator opened it. While it
+              is closed, a request with a JSON body gets `signup_closed`, whatever the fields hold, so the
+              answer says nothing about an address.
+            requestBody:
+              description: The email address and the password of the new account.
+              required: true
+              content:
+                application/json:
+                  schema:
+                    $ref: "#/components/schemas/Credentials"
+                  example:
+                    email: ada@example.com
+                    password: correct horse battery
+            responses:
+              "201":
+                description: The new owner. The cookies of the session are set.
+                content:
+                  application/json:
+                    schema:
+                      $ref: "#/components/schemas/Owner"
+              "400":
+                $ref: "#/components/responses/Problem"
+              "403":
+                $ref: "#/components/responses/Problem"
+              "409":
+                $ref: "#/components/responses/Problem"
+              "429":
+                $ref: "#/components/responses/Problem"
+        /auth/login:
+          post:
+            operationId: login
+            tags:
+              - auth
+            summary: Log in
+            description: Checks the password and starts a session. An account with a second factor also needs a `code`
+              or a `recovery_code`, see Owners.
+            requestBody:
+              description: The email address and the password of the account, and the code of the second factor.
+              required: true
+              content:
+                application/json:
+                  schema:
+                    $ref: "#/components/schemas/LoginRequest"
+                  example:
+                    email: ada@example.com
+                    password: correct horse battery
+            responses:
+              "200":
+                description: The owner. The cookies of the session are set.
+                content:
+                  application/json:
+                    schema:
+                      $ref: "#/components/schemas/Owner"
+              "400":
+                $ref: "#/components/responses/Problem"
+              "401":
+                $ref: "#/components/responses/Problem"
+              "429":
+                $ref: "#/components/responses/Problem"
+        /auth/oidc/login:
+          get:
+            operationId: startOidcLogin
+            tags:
+              - auth
+            summary: Start the sign-in at the provider
+            description: |
+              Starts the authorization code flow with PKCE and answers with a redirect to the provider. The
+              login page links here, the browser navigates, and no script calls it. The state of the flow
+              lives in a short-lived cookie.
+            parameters:
+              - name: locale
+                in: query
+                required: false
+                description: The language the browser returns to. Any other value means `en-US`.
+                schema:
+                  type: string
+                  enum:
+                    - de-DE
+                    - en-US
+            responses:
+              "303":
+                description: Redirect to the authorization URL of the provider.
+                headers:
+                  Location:
+                    description: The authorization URL.
+                    schema:
+                      type: string
+              "404":
+                $ref: "#/components/responses/Problem"
+              "429":
+                $ref: "#/components/responses/Problem"
+        /auth/logout:
+          post:
+            operationId: logout
+            tags:
+              - auth
+            summary: Log out
+            description: Ends the session and clears the cookies.
+            security:
+              - session: []
+                csrf: []
+            responses:
+              "204":
+                description: The session is over.
+              "401":
+                $ref: "#/components/responses/Problem"
+              "403":
+                $ref: "#/components/responses/Problem"
+        /me/totp/setup:
+          post:
+            operationId: startTotpSetup
+            tags:
+              - owner
+            summary: Start the second factor
+            description: Makes a new secret and returns it with its `otpauth://` URI. A setup that was started before
+              and not confirmed is replaced. The second factor is not on until `confirmTotp` accepts a code.
+            security:
+              - session: []
+                csrf: []
+            responses:
+              "200":
+                description: The secret, shown only now.
+                content:
+                  application/json:
+                    schema:
+                      $ref: "#/components/schemas/TotpSetup"
+              "401":
+                $ref: "#/components/responses/Problem"
+              "403":
+                $ref: "#/components/responses/Problem"
+              "409":
+                $ref: "#/components/responses/Problem"
+        /me/totp/confirm:
+          post:
+            operationId: confirmTotp
+            tags:
+              - owner
+            summary: Confirm the second factor
+            description: Turns the second factor on when the code matches the secret of the pending setup. Ends every
+              other session of the owner and returns the recovery codes, once.
+            security:
+              - session: []
+                csrf: []
+            requestBody:
+              description: A code from the authenticator app.
+              required: true
+              content:
+                application/json:
+                  schema:
+                    $ref: "#/components/schemas/TotpConfirm"
+                  example:
+                    code: "123456"
+            responses:
+              "200":
+                description: The recovery codes, shown only now.
+                content:
+                  application/json:
+                    schema:
+                      $ref: "#/components/schemas/RecoveryCodes"
+              "400":
+                $ref: "#/components/responses/Problem"
+              "401":
+                $ref: "#/components/responses/Problem"
+              "403":
+                $ref: "#/components/responses/Problem"
+              "409":
+                $ref: "#/components/responses/Problem"
+              "429":
+                $ref: "#/components/responses/Problem"
+        /me/totp/disable:
+          post:
+            operationId: disableTotp
+            tags:
+              - owner
+            summary: Turn the second factor off
+            description: Needs the password and a code or a recovery code. Deletes the secret and the recovery codes.
+            security:
+              - session: []
+                csrf: []
+            requestBody:
+              description: The password and a code or a recovery code.
+              required: true
+              content:
+                application/json:
+                  schema:
+                    $ref: "#/components/schemas/TotpDisable"
+                  example:
+                    password: correct horse battery
+                    code: "123456"
+            responses:
+              "204":
+                description: The second factor is off.
+              "400":
+                $ref: "#/components/responses/Problem"
+              "401":
+                $ref: "#/components/responses/Problem"
+              "403":
+                $ref: "#/components/responses/Problem"
+              "409":
+                $ref: "#/components/responses/Problem"
+              "429":
+                $ref: "#/components/responses/Problem"
+        /me/password:
+          post:
+            operationId: changePassword
+            tags:
+              - owner
+            summary: Change the password
+            description: Needs the current password, and a code or a recovery code when the second factor is on. The
+              current session stays, every other session of the owner ends, API tokens stay valid. An
+              account without a password answers `conflict`.
+            security:
+              - session: []
+                csrf: []
+            requestBody:
+              description: The current password, the new one and, with the second factor on, a code or a recovery code.
+              required: true
+              content:
+                application/json:
+                  schema:
+                    $ref: "#/components/schemas/PasswordChange"
+                  example:
+                    current_password: correct horse battery
+                    new_password: staple battery horse
+            responses:
+              "204":
+                description: The password is changed.
+              "400":
+                $ref: "#/components/responses/Problem"
+              "401":
+                $ref: "#/components/responses/Problem"
+              "403":
+                $ref: "#/components/responses/Problem"
+              "409":
+                $ref: "#/components/responses/Problem"
+              "429":
+                $ref: "#/components/responses/Problem"
+        /me/delete:
+          post:
+            operationId: deleteAccount
+            tags:
+              - owner
+            summary: Delete the account
+            description: Deletes the account of the owner with everything that belongs to it. An owner with a password
+              sends it, plus a code or a recovery code when the second factor is on. An owner without one
+              sends the email address of the account. The deletion is final and ends every session and API
+              token.
+            security:
+              - session: []
+                csrf: []
+            requestBody:
+              description: The confirmation of the deletion.
+              required: true
+              content:
+                application/json:
+                  schema:
+                    $ref: "#/components/schemas/AccountDeletion"
+                  example:
+                    password: correct horse battery
+            responses:
+              "204":
+                description: The account is deleted.
+              "400":
+                $ref: "#/components/responses/Problem"
+              "401":
+                $ref: "#/components/responses/Problem"
+              "403":
+                $ref: "#/components/responses/Problem"
+              "429":
+                $ref: "#/components/responses/Problem"
+        /tokens:
+          get:
+            operationId: listApiTokens
+            tags:
+              - owner
+            summary: List the API tokens
+            description: The tokens of the owner that are not revoked, the newest first. Never the token itself.
+            security:
+              - session: []
+            responses:
+              "200":
+                description: The tokens.
+                content:
+                  application/json:
+                    schema:
+                      $ref: "#/components/schemas/ApiTokenPage"
+              "401":
+                $ref: "#/components/responses/Problem"
+          post:
+            operationId: createApiToken
+            tags:
+              - owner
+            summary: Create an API token
+            description: Creates a token for the MCP endpoint. The answer holds the token, and no other call ever does.
+              An owner has at most 20 tokens that are not revoked, past that the answer is `conflict`.
+            security:
+              - session: []
+                csrf: []
+            requestBody:
+              description: The name and the scope of the new token.
+              required: true
+              content:
+                application/json:
+                  schema:
+                    $ref: "#/components/schemas/ApiTokenCreate"
+                  example:
+                    name: Notes agent
+                    scope: read
+            responses:
+              "201":
+                description: The new token, with its secret.
+                content:
+                  application/json:
+                    schema:
+                      $ref: "#/components/schemas/ApiTokenCreated"
+              "400":
+                $ref: "#/components/responses/Problem"
+              "401":
+                $ref: "#/components/responses/Problem"
+              "403":
+                $ref: "#/components/responses/Problem"
+              "409":
+                $ref: "#/components/responses/Problem"
+        /tokens/{token_id}:
+          parameters:
+            - $ref: "#/components/parameters/TokenId"
+          delete:
+            operationId: revokeApiToken
+            tags:
+              - owner
+            summary: Revoke an API token
+            description: The token stops working at once.
+            security:
+              - session: []
+                csrf: []
+            responses:
+              "204":
+                description: The token is revoked.
+              "401":
+                $ref: "#/components/responses/Problem"
+              "403":
+                $ref: "#/components/responses/Problem"
+              "404":
+                $ref: "#/components/responses/Problem"
+      components:
+        schemas:
+          Credentials:
+            type: object
+            required:
+              - email
+              - password
+            properties:
+              email:
+                type: string
+                maxLength: 254
+              password:
+                type: string
+                minLength: 10
+                maxLength: 200
+                format: password
+          LoginRequest:
+            type: object
+            required:
+              - email
+              - password
+            properties:
+              email:
+                type: string
+                maxLength: 254
+              password:
+                type: string
+                minLength: 10
+                maxLength: 200
+                format: password
+              code:
+                type: string
+                pattern: ^[0-9 ]{6,8}$
+                description: The code of the authenticator app. Not together with `recovery_code`.
+              recovery_code:
+                type: string
+                maxLength: 20
+                description: A recovery code. Not together with `code`.
+          TotpSetup:
+            type: object
+            required:
+              - secret
+              - uri
+            properties:
+              secret:
+                type: string
+                description: The secret in base32 without padding.
+              uri:
+                type: string
+                description: The `otpauth://` URI of the secret, for a QR code.
+          TotpConfirm:
+            type: object
+            required:
+              - code
+            properties:
+              code:
+                type: string
+                pattern: ^[0-9 ]{6,8}$
+          TotpDisable:
+            type: object
+            required:
+              - password
+            properties:
+              password:
+                type: string
+                maxLength: 200
+                format: password
+              code:
+                type: string
+                pattern: ^[0-9 ]{6,8}$
+                description: Not together with `recovery_code`.
+              recovery_code:
+                type: string
+                maxLength: 20
+                description: Not together with `code`.
+          PasswordChange:
+            type: object
+            required:
+              - current_password
+              - new_password
+            properties:
+              current_password:
+                type: string
+                maxLength: 200
+                format: password
+              new_password:
+                type: string
+                minLength: 10
+                maxLength: 200
+                format: password
+              code:
+                type: string
+                pattern: ^[0-9 ]{6,8}$
+                description: Not together with `recovery_code`.
+              recovery_code:
+                type: string
+                maxLength: 20
+                description: Not together with `code`.
+          AccountDeletion:
+            type: object
+            properties:
+              password:
+                type: string
+                maxLength: 200
+                format: password
+                description: Needed from an owner with a password.
+              code:
+                type: string
+                pattern: ^[0-9 ]{6,8}$
+                description: Not together with `recovery_code`.
+              recovery_code:
+                type: string
+                maxLength: 20
+                description: Not together with `code`.
+              email:
+                type: string
+                maxLength: 254
+                description: Needed from an owner without a password.
+          RecoveryCodes:
+            type: object
+            required:
+              - codes
+            properties:
+              codes:
+                type: array
+                items:
+                  type: string
+          ApiTokenScope:
+            type: string
+            description: What a token may do. `read` reads lists and wishes, `write` also creates and changes them.
+            enum:
+              - read
+              - write
+          ApiTokenCreate:
+            type: object
+            required:
+              - name
+              - scope
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 60
+              scope:
+                $ref: "#/components/schemas/ApiTokenScope"
+          ApiToken:
+            type: object
+            required:
+              - id
+              - name
+              - scope
+              - created_at
+              - last_used_at
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              scope:
+                $ref: "#/components/schemas/ApiTokenScope"
+              created_at:
+                type: string
+                format: date-time
+              last_used_at:
+                type: string
+                format: date-time
+                nullable: true
+                description: When the token was last used, at the precision of a minute. `null` while it was never used.
+          ApiTokenCreated:
+            type: object
+            required:
+              - id
+              - name
+              - scope
+              - created_at
+              - token
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              scope:
+                $ref: "#/components/schemas/ApiTokenScope"
+              created_at:
+                type: string
+                format: date-time
+              token:
+                type: string
+                description: The token for the `Authorization` header. It is shown here once.
+          ApiTokenPage:
+            type: object
+            required:
+              - items
+            properties:
+              items:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ApiToken"
+        parameters:
+          TokenId:
+            name: token_id
+            in: path
+            required: true
+            schema:
+              type: string
+              format: uuid

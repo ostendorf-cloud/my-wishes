@@ -104,6 +104,9 @@ func TestSharedProviderReturn(t *testing.T) {
 			input["operation"] = "change_password"
 		}
 		start := c.post(path, input)
+		if cookie := c.cookies["wishlist_oidc"]; cookie == nil || cookie.MaxAge != 300 || cookie.Expires.IsZero() || !cookie.HttpOnly {
+			t.Fatal("missing five-minute browser proof")
+		}
 		if start.Status != 200 {
 			t.Fatalf("provider start: %d", start.Status)
 		}

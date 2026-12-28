@@ -167,7 +167,7 @@ async function seed(locale: string): Promise<string> {
   // Every picture starts from empty data, so the accounts and the guests do not pile up.
   await fetch(`${apiOrigin}/__mock/reset`, { method: 'POST' })
   const owner = new Client()
-  await owner.call('POST', '/api/auth/signup', {
+  await owner.call('POST', '/api/v1/accounts', {
     email: `ada-${locale}@example.com`,
     password: 'a long password',
   })
