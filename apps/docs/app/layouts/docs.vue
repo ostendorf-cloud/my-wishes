@@ -1,7 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Keep the docs layout in sync with @kirchdev/duxt when updating the layer. -->
 <script setup lang="ts">
-const { data: navigation } = await useDuxtNavigation()
+const { locale } = useI18n()
+const { data: navigation, refresh } = await useDuxtNavigation()
+
+// Duxt 0.29 can read the previous translation when the navigation key changes.
+// Refresh the shared tree once the layer has updated its collection for the new locale.
+watch(locale, () => refresh(), { flush: 'post' })
 
 const { visible, controls } = useDuxtSidebar(navigation)
 
