@@ -2,7 +2,7 @@
 -- sqlc input only. These columns belong to accounts-go v0.3.0.
 CREATE TABLE accounts (id uuid NOT NULL, email text NOT NULL, email_key text NOT NULL,
     password_hash text, deleted_at timestamptz, updated_at timestamptz NOT NULL);
-CREATE TABLE sessions (account_id uuid NOT NULL, revoked_at timestamptz, updated_at timestamptz NOT NULL);
+CREATE TABLE sessions (expires_at timestamptz NOT NULL, account_id uuid NOT NULL, revoked_at timestamptz, updated_at timestamptz NOT NULL);
 CREATE TABLE totp_enrollments (id uuid NOT NULL, account_id uuid NOT NULL, confirmed_at timestamptz,
     key_version text NOT NULL, secret_ciphertext bytea NOT NULL, retired_at timestamptz, updated_at timestamptz NOT NULL);
 CREATE TABLE totp_challenges (enrollment_id uuid NOT NULL);

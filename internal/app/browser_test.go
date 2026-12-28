@@ -3,6 +3,7 @@
 package app_test
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -237,23 +238,7 @@ func TestLiveUpgradePreservesBrowserAndGuest(t *testing.T) {
 	}
 	key := user.createToken("Reader", "read")
 	factor := user.enableTotp()
-	e.server.Close()
-	ctx := t.Context()
-	box, err := auth.NewSecretBox(e.inputs.Config.TOTPKeyValue())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Cutover(ctx, e.dbURL, e.inputs.Logger, box); err != nil {
-		t.Fatal(err)
-	}
-	e.inputs.Metrics = httpserver.NewMetrics()
-	e.app, err = app.New(ctx, e.inputs)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.prepared = false
-	e.server = httptest.NewServer(e.app.Handler)
-	t.Cleanup(e.server.Close)
+	upgradeBrowser(t, e)
 	if res := user.get("/me"); res.Status != 200 {
 		t.Fatalf("imported session: %d", res.Status)
 	}
@@ -304,5 +289,56 @@ func TestLiveUpgradePreservesBrowserAndGuest(t *testing.T) {
 	}
 	if find(t, f.view(t, guest), wish).Mine == nil {
 		t.Fatal("owner logout changed guest access")
+	}
+}
+
+func upgradeBrowser(t *testing.T, e *env) {
+	t.Helper()
+	e.server.Close()
+	ctx := t.Context()
+	box, err := auth.NewSecretBox(e.inputs.Config.TOTPKeyValue())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Cutover(ctx, e.dbURL, e.inputs.Logger, box); err != nil {
+		t.Fatal(err)
+	}
+	e.inputs.Metrics = httpserver.NewMetrics()
+	e.app, err = app.New(ctx, e.inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.prepared = false
+	e.server = httptest.NewServer(e.app.Handler)
+	t.Cleanup(e.server.Close)
+}
+
+func TestCleanupExpiresImportedSessions(t *testing.T) {
+	t.Parallel()
+	e := preparedEnv(t)
+	e.client().signup("old@example.com")
+	upgradeBrowser(t, e)
+	e.clock.Advance(time.Hour)
+	current := e.client()
+	current.signup("current@example.com")
+	if e.count("SELECT count(*) FROM sessions") != 2 || e.count("SELECT count(*) FROM owner_sessions") != 1 {
+		t.Fatal("missing imported session")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.app.Auth.RunCleanup(ctx, 10*time.Millisecond)
+	}()
+	defer func() { cancel(); <-done }()
+	deadline := time.Now().Add(5 * time.Second)
+	for e.count("SELECT (SELECT count(*) FROM sessions) + (SELECT count(*) FROM owner_sessions)") != 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("expired sessions remain")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if res := current.get("/me"); res.Status != 200 {
+		t.Fatal("cleanup removed a current session")
 	}
 }

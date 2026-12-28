@@ -13,6 +13,7 @@ import (
 
 	"github.com/ostendorf-cloud/my-wishes/internal/db"
 	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen/shared"
 	"github.com/ostendorf-cloud/my-wishes/internal/reqctx"
 )
 
@@ -103,7 +104,15 @@ func (b *BrowserAccounts) RunCleanup(ctx context.Context, interval time.Duration
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	q := sqlcgen.New(b.Pool)
+	live := shared.New(b.Pool)
 	for ctx.Err() == nil {
+		now := b.Clock.Now()
+		if err := live.DeleteExpiredSessions(ctx, now); err != nil && ctx.Err() == nil {
+			b.Options.Logger.ErrorContext(ctx, "delete expired sessions", "error", err)
+		}
+		if _, err := q.DeleteExpiredSessions(ctx, now); err != nil && ctx.Err() == nil {
+			b.Options.Logger.ErrorContext(ctx, "delete expired legacy sessions", "error", err)
+		}
 		if err := b.Accounts.RunPendingDeletions(ctx); err != nil && ctx.Err() == nil {
 			b.Options.Logger.ErrorContext(ctx, "clean up deleted accounts", "error", err)
 		}
