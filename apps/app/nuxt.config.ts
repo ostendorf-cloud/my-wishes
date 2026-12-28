@@ -52,6 +52,7 @@ export default defineNuxtConfig({
         )
       },
     },
+    devProxy: { '/api': { target: 'http://127.0.0.1:8080/api', changeOrigin: true } },
   },
 
   // The API address is not part of the build. The app loads /config.json at start.

@@ -1,179 +1,144 @@
 // SPDX-License-Identifier: Apache-2.0
-
-import type { Page } from '@playwright/test'
+import { secureApp } from './https'
 import {
   apiOrigin,
+  button,
+  enableFactor,
   expect,
   expectAccessible,
   expectNoSidewaysScroll,
   listWithWish,
+  login,
+  providerLogin,
   signUp,
+  submit,
   test,
 } from './fixtures'
-
-// The mock API accepts the code 123456 once, and hands out the recovery codes mockc-00000 to mockc-00009.
-
-const password = 'correct horse battery'
-
-async function openSettings(page: Page) {
-  await page.getByRole('link', { name: 'Settings' }).click()
-  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
-}
-
-/** The button of the card that opens the form, and then the button that submits it. */
-const deleteButton = (page: Page) => page.getByRole('button', { name: 'Delete account', exact: true })
-
-const dialog = (page: Page) => page.getByRole('alertdialog')
-
-/** Counts the requests that would delete the account. */
-function countDeletions(page: Page): () => number {
+const action = 'Delete account'
+test('a password confirms deletion and all sessions end', async ({ page }) => {
+  await signUp(page)
+  await page.goto('/en-US/settings')
   let sent = 0
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/me/delete')) sent++
+  page.on('request', (req) => {
+    if (req.url().endsWith('/current/deletion')) sent++
   })
-  return () => sent
+  await button(page, action).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('permanently deleted')
+  await submit(page, action)
+  await expect(dialog).toContainText('Check the fields')
+  await button(page, 'Cancel').click()
+  expect(sent).toBe(0)
+  await button(page, action).click()
+  await page.getByLabel('Current password').fill('wrong password here')
+  await submit(page, action)
+  await expect(dialog).toContainText('request failed')
+  await expect(page.getByLabel('Current password')).toHaveValue('')
+  await page.getByLabel('Current password').fill('correct horse battery')
+  await submit(page, action)
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await login(page)
+  await expect(dialog).toContainText('Check your sign-in details')
+})
+test('deletion with an enrolled factor and a recovery code', async ({ page }) => {
+  await signUp(page)
+  await enableFactor(page)
+  await button(page, action).click()
+  await button(page, 'Recovery code').click()
+  await page.getByLabel('Current password').fill('correct horse battery')
+  await page.getByLabel('Recovery code').fill('mockc-00002')
+  await submit(page, action)
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+})
+test('a provider owner confirms deletion with a fresh provider sign-in', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/oidc')
+  await providerLogin(page)
+  await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+  await page.goto('/en-US/settings')
+  await button(page, action).click()
+  await submit(page, action)
+  await expect(page).toHaveURL(/account\/return$/)
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await submit(page, action)
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+})
+test('explicit linking, return to settings and unlinking', async ({ page, request }) => {
+  await signUp(page)
+  await request.post(apiOrigin + '/__mock/oidc')
+  await page.goto('/en-US/settings')
+  await page.getByRole('button', { name: /Connect.*Example ID/ }).click()
+  await submit(page, 'Connect')
+  const unlink = page.getByRole('button', { name: /Disconnect.*Example ID/ })
+  await expect(unlink).toBeVisible()
+  await unlink.click()
+  await submit(page, 'Disconnect')
+  await expect(unlink).toBeHidden()
+})
+test('closed signup hides registration but keeps sign-in available', async ({ page, request }) => {
+  await page.goto('/en-US/login')
+  const signup = page.getByRole('link', { name: 'Create account' })
+  await expect(signup).toBeVisible()
+  await request.post(apiOrigin + '/__mock/signup?mode=off')
+  await page.reload()
+  await expect(button(page, 'Sign in')).toBeVisible()
+  await expect(signup).toBeHidden()
+})
+test('a guest taking a wish does not change the deletion warning', async ({ page, browser }) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+  await page.goto('/en-US/settings')
+  await button(page, action).click()
+  const dialog = page.getByRole('dialog')
+  const text = await dialog.innerText()
+  const guest = await browser.newPage()
+  await guest.goto(link)
+  await guest.getByRole('button', { name: /^Take this wish/ }).click()
+  await guest
+    .getByRole('button', { name: /^Take this wish/ })
+    .last()
+    .click()
+  await expect(guest.getByText('You took 1 of this wish')).toBeVisible()
+  await guest.close()
+  await page.reload()
+  await button(page, action).click()
+  await expect(dialog).toBeVisible()
+  expect(await dialog.innerText()).toBe(text)
+})
+for (const [locale, label] of [
+  ['de-DE', 'Konto löschen'],
+  ['en-US', action],
+] as const) {
+  test('deletion dialog fits a phone in ' + locale, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    await signUp(page)
+    await page.goto('/' + locale + '/settings')
+    await button(page, label).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await expectAccessible(page)
+    await expectNoSidewaysScroll(page)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toBeHidden()
+  })
 }
 
-test.describe('delete account', () => {
-  // A wrong password answers 401, a wrong email address 400.
-  test.use({ allowStatuses: [400, 401] })
-
-  test('with a password', async ({ page }) => {
-    const sent = countDeletions(page)
+test('HTTPS binds the owner cookies to the app host and signs out with CSRF', async ({
+  baseURL,
+  request,
+}) => {
+  await request.post(apiOrigin + '/__mock/reset')
+  await secureApp(baseURL!, async (page) => {
     await signUp(page)
-    await openSettings(page)
-
-    // What is lost is on the page before the first click.
-    await expect(page.getByText('Deletes your account ada@example.com at once and for good.')).toBeVisible()
-    await expect(page.getByText('Your guest links stop working.')).toBeVisible()
-
-    await deleteButton(page).click()
-    await deleteButton(page).click()
-    await expect(page.getByText('This field is required.')).toBeVisible()
-    await expect(dialog(page)).toBeHidden()
-
-    await page.getByLabel('Password').fill('wrong password here')
-    await deleteButton(page).click()
-    await dialog(page).getByRole('button', { name: 'Cancel' }).click()
-    await expect(dialog(page)).toBeHidden()
-    expect(sent()).toBe(0)
-
-    await deleteButton(page).click()
-    await dialog(page).getByRole('button', { name: 'Delete for good' }).click()
-    // A wrong password does not sign the person out.
-    await expect(page.getByRole('alert')).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible()
-    await expect(page.getByLabel('Password')).toHaveValue('')
-
-    await page.getByLabel('Password').fill(password)
-    await deleteButton(page).click()
-    await dialog(page).getByRole('button', { name: 'Delete for good' }).click()
+    const cookies = await page.context().cookies()
+    expect(cookies.some((c) => c.name === '__Host-wishlist_session' && c.secure && c.httpOnly)).toBe(true)
+    expect(cookies.some((c) => c.name === '__Host-wishlist_csrf' && c.secure && !c.httpOnly)).toBe(true)
+    await enableFactor(page)
+    await button(page, 'Sign out').click()
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
-    await expect(page.getByText('Your account is deleted')).toBeVisible()
-
-    await page.getByLabel('Email address').fill('ada@example.com')
-    await page.getByLabel('Password').fill(password)
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-    await expect(page.getByRole('alert')).toBeVisible()
+    await login(page)
+    await button(page, 'Recovery code').click()
+    await page.getByLabel('Recovery code').fill('mockc-00001')
+    await submit(page, 'Confirm sign-in')
+    await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
   })
-
-  test('with the second factor and a recovery code', async ({ page }) => {
-    await signUp(page)
-    await openSettings(page)
-    await page.getByRole('button', { name: 'Turn on' }).click()
-    await page.getByLabel('Code from the app').fill('123456')
-    await page.getByRole('button', { name: 'Confirm and turn on' }).click()
-    await page.getByRole('button', { name: 'I saved the codes' }).click()
-
-    await deleteButton(page).click()
-    await page.getByLabel('Password').fill(password)
-    await page.getByRole('button', { name: 'Use a recovery code' }).click()
-    await page.getByLabel('Recovery code').fill('mockc-00002')
-    await deleteButton(page).click()
-    await dialog(page).getByRole('button', { name: 'Delete for good' }).click()
-    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
-  })
-
-  test('through the provider', async ({ page, request }) => {
-    await request.post(`${apiOrigin}/__mock/oidc`)
-    await page.goto('/en-US/login')
-    await page.getByRole('link', { name: 'Sign in with Example ID' }).click()
-    await page.getByRole('link', { name: 'New list' }).click()
-    await page.getByLabel('Title').fill('Birthday')
-    await page.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByRole('heading', { name: 'Birthday' })).toBeVisible()
-    await openSettings(page)
-    await expect(page.getByText('you get a new, empty account')).toBeVisible()
-
-    await deleteButton(page).click()
-    await page.getByLabel('Email address').fill('bob@example.com')
-    await deleteButton(page).click()
-    await dialog(page).getByRole('button', { name: 'Delete for good' }).click()
-    await expect(page.getByText('This is not the email address of your account.')).toBeVisible()
-
-    await page.getByLabel('Email address').fill('oidc@example.com')
-    await deleteButton(page).click()
-    await dialog(page).getByRole('button', { name: 'Delete for good' }).click()
-    await expect(page.getByText('Your account is deleted')).toBeVisible()
-
-    await page.getByRole('link', { name: 'Sign in with Example ID' }).click()
-    await expect(page.getByText('No lists yet')).toBeVisible()
-  })
-
-  test('says that sign-up is closed only while it is', async ({ page, request }) => {
-    const closed = page.getByText('Sign-up is closed on this server')
-    await signUp(page)
-    await openSettings(page)
-    await expect(deleteButton(page)).toBeVisible()
-    await expect(closed).toBeHidden()
-
-    await request.post(`${apiOrigin}/__mock/signup?mode=off`)
-    await page.reload()
-    await expect(closed).toBeVisible()
-  })
-
-  test('shows the same texts after a guest took a wish', async ({ page, browser }) => {
-    await signUp(page)
-    const link = await listWithWish(page)
-    const card = page.getByTestId('delete-account')
-    await openSettings(page)
-    await expect(card).toContainText('Your guest links stop working.')
-    const before = await card.innerText()
-
-    const guest = await (await browser.newContext()).newPage()
-    await guest.goto(link)
-    await guest.getByRole('button', { name: /^Take this wish/ }).click()
-    await guest
-      .getByRole('button', { name: /^Take this wish/ })
-      .last()
-      .click()
-    await expect(guest.getByText('You took 1 of this wish')).toBeVisible()
-    await guest.context().close()
-
-    await page.reload()
-    await expect(card).toContainText('Your guest links stop working.')
-    expect(await card.innerText()).toBe(before)
-  })
-
-  for (const { locale, settings, open, confirm } of [
-    { locale: 'en-US', settings: 'Settings', open: 'Delete account', confirm: 'Delete your account?' },
-    { locale: 'de-DE', settings: 'Einstellungen', open: 'Konto löschen', confirm: 'Dein Konto löschen?' },
-  ]) {
-    test(`is accessible in ${locale}`, async ({ page }) => {
-      await signUp(page)
-      await page.goto(`/${locale}/settings`)
-      await expect(page.getByRole('heading', { name: settings })).toBeVisible()
-      const button = page.getByRole('button', { name: open, exact: true })
-      await button.click()
-      await expect(page.locator('input[type="password"]')).toBeVisible()
-      await expectAccessible(page)
-      await expectNoSidewaysScroll(page)
-
-      await page.locator('input[type="password"]').fill(password)
-      await button.click()
-      await expect(dialog(page)).toContainText(confirm)
-      await expectAccessible(page)
-      await expectNoSidewaysScroll(page)
-    })
-  }
 })

@@ -1,0 +1,126 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<script setup lang="ts">
+import { useAccounts, type ProviderReturn } from '#ui/accounts'
+
+const props = defineProps<{
+  mode: 'login' | 'signup' | 'settings' | 'tokens' | 'return'
+  handoff?: ProviderReturn
+}>()
+const labels = useAccountLabels()
+const { $accounts } = useNuxtApp()
+const session = useSessionStore()
+const route = useRoute()
+const localePath = useLocalePath()
+const { locales } = useI18n()
+const signIn = props.mode === 'login' || props.mode === 'signup'
+const back =
+  safeReturnPath(
+    route.query.return_to,
+    locales.value.map((l) => l.code),
+  ) ?? localePath('/')
+const config = signIn ? { ...$accounts, returnTo: back } : $accounts
+const actions = {
+  confirmationMail: false,
+  apiKeys: props.mode === 'tokens' || props.mode === 'return',
+  deletion: props.mode === 'settings' || props.mode === 'return',
+}
+const state = useAccounts(
+  config,
+  () => labels.value,
+  () => actions,
+  undefined,
+  props.handoff,
+)
+const commands = computed(() =>
+  state.choices.filter(({ action }) => {
+    if (props.mode === 'return' || action === 'logout') return false
+    if (props.mode === 'tokens') return action === 'create_api_key' || action === 'revoke'
+    if (signIn) return action === props.mode || action === 'provider'
+    if (action === 'change_password') return state.snapshot?.methods?.password_set
+    if (action === 'setup_totp') return !state.snapshot?.methods?.totp_enabled
+    return !!state.snapshot?.account
+  }),
+)
+const value = computed(() => state.result.secret ?? state.result.codes?.join('\n'))
+watch(
+  () => state.snapshot,
+  async (snapshot) => {
+    if (!snapshot) return
+    if (snapshot.account && snapshot.methods) {
+      session.set({
+        ...snapshot.account,
+        has_password: snapshot.methods.password_set,
+        totp_enabled: snapshot.methods.totp_enabled,
+      })
+      if (signIn) await navigateTo(back)
+    } else {
+      session.clear()
+      if (!signIn && props.mode !== 'return') await navigateTo(localePath('/login'))
+    }
+  },
+)
+const trigger = ref<HTMLElement>()
+function rememberTrigger(event: MouseEvent) {
+  if (event.target instanceof Element) trigger.value = event.target.closest('button') ?? undefined
+}
+</script>
+<template>
+  <section class="grid min-w-0 gap-4">
+    <p role="status">{{ state.message }}</p>
+    <UiButton v-if="!state.snapshot && !state.pending" @click="state.reload">{{ labels.retry }}</UiButton>
+    <template v-if="state.snapshot">
+      <p v-if="mode === 'settings' && state.snapshot.methods?.totp_enabled">
+        {{ labels.remaining }} {{ state.snapshot.methods.recovery_codes_remaining }}
+      </p>
+      <p v-if="mode === 'tokens' && !state.snapshot.keys.length">{{ labels.emptyKeys }}</p>
+      <div @click.capture="rememberTrigger">
+        <CustomAccountActions
+          :commands="commands"
+          :labels="labels"
+          :pending="state.pending"
+          @choose="state.choose"
+        />
+      </div>
+      <NuxtLink
+        v-if="mode === 'login' && state.snapshot.offered.signup"
+        class="underline"
+        :to="{ path: localePath('/signup'), query: route.query }"
+        >{{ labels.signup }}</NuxtLink
+      >
+      <NuxtLink
+        v-if="mode === 'signup'"
+        class="underline"
+        :to="{ path: localePath('/login'), query: route.query }"
+        >{{ labels.login }}</NuxtLink
+      >
+      <UiButton
+        v-if="state.returning && !state.selected && !state.pending && !value"
+        @click="state.dismiss"
+        >{{ labels.dismiss }}</UiButton
+      >
+    </template>
+    <UiDialog :open="!!(state.selected || value)" @update:open="!$event && state.dismiss()">
+      <CustomDialogContent
+        class="max-h-[90dvh] overflow-y-auto"
+        :close-label="labels.dismiss"
+        @close-auto-focus.prevent="trigger?.focus()"
+      >
+        <CustomAccountForm
+          v-if="state.selected"
+          :key="state.selected.action"
+          :command="state.selected"
+          :state="state"
+          :labels="labels"
+          @submit="state.submit"
+        />
+        <template v-else-if="value">
+          <UiDialogTitle>{{ state.result.secret ? labels.secret : labels.codes }}</UiDialogTitle>
+          <UiDialogDescription class="break-all whitespace-pre-wrap">{{ value }}</UiDialogDescription>
+          <UiDialogClose as-child
+            ><UiButton>{{ labels.dismiss }}</UiButton></UiDialogClose
+          >
+        </template>
+      </CustomDialogContent>
+    </UiDialog>
+  </section>
+</template>

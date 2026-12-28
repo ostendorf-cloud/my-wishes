@@ -141,8 +141,6 @@ services:
       STATIC_SERVER_VAR_DOCS_URL: ${DOCS_URL:-}
       STATIC_SERVER_LOG_LEVEL: info
     read_only: true
-    ports:
-      - "127.0.0.1:${APP_PORT:-3000}:3000"
     healthcheck:
       test: ["CMD", "/static-server", "healthcheck"]
       interval: 5s
@@ -150,6 +148,19 @@ services:
       retries: 10
     depends_on:
       api:
+        condition: service_healthy
+
+  local-proxy:
+    profiles: [app]
+    image: node:26.15.0-alpine3.25@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
+    command: ["node", "/local-proxy.mjs"]
+    volumes:
+      - ./build/app/local-proxy.mjs:/local-proxy.mjs:ro
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    read_only: true
+    depends_on:
+      app:
         condition: service_healthy
 
   docs:

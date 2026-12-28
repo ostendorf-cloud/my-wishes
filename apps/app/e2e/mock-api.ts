@@ -96,7 +96,13 @@ let oidc: 'off' | 'on' | 'fail' = 'off'
 
 let signupOpen = true
 
+const providerAttempts = new Map<string, string>()
+const linked = new Set<string>()
+const challenges = new Map<string, string>()
 function reset() {
+  challenges.clear()
+  providerAttempts.clear()
+  linked.clear()
   signupOpen = true
   oidc = 'off'
   owners = []
@@ -235,6 +241,145 @@ function handle(
   const ownerId = sessions.get(jar.wishlist_session ?? '')
   const writing = method !== 'GET'
 
+  if (path.endsWith('/oidc/start') && oidc !== 'off') {
+    const id = randomUUID().replace(/-4/, '-7').split('-')
+    id[2] = '7' + id[2]!.slice(1)
+    const attempt = id.join('-')
+    providerAttempts.set(attempt, path)
+    return {
+      status: 200,
+      body: { attempt_id: attempt, authorization_url: 'https://provider.example/authorize' },
+    }
+  }
+  if (path === '/api/v1/oidc/results') {
+    const kind = providerAttempts.get(String(body.attempt_id))
+    providerAttempts.delete(String(body.attempt_id))
+    if (!kind) return problem(410, 'oidc_stale')
+    if (oidc === 'fail') return problem(403, 'oidc_refused')
+    if (kind.includes('/deletion/'))
+      return {
+        status: 202,
+        body: {
+          kind: 'deletion',
+          challenge: 'A'.repeat(43),
+          expires_at: new Date(Date.now() + 300000).toISOString(),
+        },
+      }
+    if (kind.includes('/current/') && ownerId) {
+      linked.add(ownerId)
+      return { status: 204 }
+    }
+    const result = handle('GET', '/api/auth/oidc/login', {}, request, rawBody)
+    const owner = owners.find((o) => o.email === 'oidc@example.com')!
+    linked.add(owner.id)
+    return { status: 200, body: ownerBody(owner), cookies: result.cookies }
+  }
+  if (path === '/api/v1/accounts/current/oidc/unlink' && ownerId) {
+    linked.delete(ownerId)
+    return { status: 204 }
+  }
+  if (path === '/api/v1/sign-in-methods')
+    return {
+      status: 200,
+      body: {
+        password: true,
+        signup: signupOpen,
+        passkey: false,
+        password_reset: false,
+        providers: oidc === 'off' ? [] : [{ id: 'keycloak', display_name: 'Example ID' }],
+      },
+    }
+  if (path === '/api/v1/sessions/complete') {
+    const key = String(body.challenge)
+    const account = owners.find((o) => o.id === challenges.get(key))
+    if (!account) return problem(401, 'unauthorized')
+    const response = handle(
+      'POST',
+      '/api/auth/login',
+      {
+        email: account.email,
+        password: account.password,
+        code: body.totp_code,
+        recovery_code: body.recovery_code,
+      },
+      request,
+      rawBody,
+    )
+    if (response.status === 200) challenges.delete(key)
+    return response
+  }
+  if (path === '/api/v1/sessions') {
+    const account = owners.find((o) => o.email === body.email && o.password === body.password)
+    if (account?.totp?.confirmed) {
+      const challenge = randomUUID()
+      challenges.set(challenge, account.id)
+      return { status: 202, body: { challenge, expires_at: new Date(Date.now() + 300000).toISOString() } }
+    }
+    path = '/api/auth/login'
+  }
+  if (path === '/api/v1/accounts') path = '/api/auth/signup'
+  if (path === '/api/v1/sessions/current') path = writing ? '/api/auth/logout' : '/api/me'
+  if (path === '/api/v1/accounts/current/sign-in-methods') {
+    const o = owners.find((o) => o.id === ownerId)
+    if (!o) return problem(401, 'unauthorized')
+    return {
+      status: 200,
+      body: {
+        password_set: !!o.password,
+        totp_enabled: !!o.totp?.confirmed,
+        recovery_codes_remaining: o.totp?.recovery.length ?? 0,
+        identities: {
+          items: linked.has(o.id)
+            ? [
+                {
+                  provider: { id: 'keycloak', display_name: 'Example ID' },
+                  subject: 'example',
+                  removable: !!o.password,
+                  linked_at: now(),
+                },
+              ]
+            : [],
+          next_cursor: '',
+        },
+      },
+    }
+  }
+  if (path.startsWith('/api/v1/accounts/current/')) {
+    const op = path.slice('/api/v1/accounts/current/'.length)
+    const routes: Record<string, string> = {
+      'totp-enrollments': 'totp/setup',
+      'totp-enrollments/confirm': 'totp/confirm',
+      'totp/disable': 'totp/disable',
+      deletion: 'delete',
+      password: 'password',
+    }
+    const target = op.startsWith('api-keys') ? op.replace('api-keys', '/api/tokens') : '/api/me/' + routes[op]
+    if (op === 'deletion' && ownerId && linked.has(ownerId) && body.challenge === 'A'.repeat(43))
+      body.email = 'oidc@example.com'
+    const answer = handle(
+      method,
+      target,
+      { ...body, password: body.current_password, code: body.totp_code },
+      request,
+      rawBody,
+    )
+    if (answer.status >= 400) return answer
+    if (op === 'password' && writing && ownerId) {
+      sessions.delete(jar.wishlist_session ?? '')
+      return {
+        status: 204,
+        cookies: ['wishlist_session=; Path=/; Max-Age=0', 'wishlist_csrf=; Path=/; Max-Age=0'],
+      }
+    }
+    const data = answer.body as Record<string, unknown>
+    if (op === 'api-keys' && writing)
+      return { ...answer, body: { secret: data.token, key: { ...data, token: undefined } } }
+    if (op === 'api-keys') return { ...answer, body: { items: data.items, next_cursor: '' } }
+    if (op === 'totp-enrollments') return { ...answer, body: { provisioning_uri: data.uri } }
+    if (op === 'totp-enrollments/confirm') return { ...answer, body: { recovery_codes: data.codes } }
+    if (op === 'deletion') return { ...answer, status: 202 }
+    return answer
+  }
   if (path === '/api/auth/signup') {
     if (method === 'GET') return { status: 200, body: { enabled: signupOpen } }
     if (!signupOpen) return problem(403, 'signup_closed')
@@ -248,11 +393,11 @@ function handle(
     if (errors.length > 0) return problem(400, 'validation_failed', errors)
     let owner = owners.find((o) => o.email === email)
     if (path.endsWith('signup')) {
-      if (owner) return problem(409, 'email_taken')
+      if (owner) return problem(409, 'conflict')
       owner = { id: randomUUID(), email, password, totp: null }
       owners.push(owner)
     } else if (!owner || owner.password !== password) {
-      return problem(401, 'unauthenticated')
+      return problem(401, path.startsWith('/api/auth/') ? 'unauthorized' : 'unauthenticated')
     } else if (owner.totp?.confirmed) {
       const code = typeof body.code === 'string' ? body.code.replaceAll(' ', '') : ''
       const recovery = typeof body.recovery_code === 'string' ? body.recovery_code : ''

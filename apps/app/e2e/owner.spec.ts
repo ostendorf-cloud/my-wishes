@@ -4,6 +4,10 @@ import { expectIcons } from './brand.ts'
 import { expectFooterVersion } from './footer-version.ts'
 import {
   apiOrigin,
+  button,
+  providerLogin,
+  submit,
+  login,
   commentAsGuest,
   expect,
   expectAccessible,
@@ -24,11 +28,12 @@ test('without a session every page goes to the login page and back after the sig
     page.getByText('My Wishes', { exact: true }).locator('svg[aria-hidden="true"] path'),
   ).toHaveCount(3)
   await expectIcons(page, (path) => new URL(path, page.url()).href, true)
-  await page.getByRole('link', { name: 'Create an account' }).click()
+  await page.getByRole('link', { name: 'Create account' }).click()
   await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible()
+  await button(page, 'Create account').click()
   await page.getByLabel('Email address').fill('ada@example.com')
-  await page.getByLabel('Password').fill('correct horse battery')
-  await page.getByRole('button', { name: 'Create account' }).click()
+  await page.getByLabel('New password').fill('correct horse battery')
+  await submit(page, 'Create account')
   await expect(page.getByRole('heading', { name: 'New list' })).toBeVisible()
   await expect(page).toHaveTitle('New list - My Wishes')
   await expect(
@@ -39,49 +44,48 @@ test('without a session every page goes to the login page and back after the sig
 test('the login page offers the provider only when the operator set one up', async ({ page, request }) => {
   await page.goto('/en-US/login')
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
-  await expect(page.getByRole('link', { name: /Sign in with/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Sign in with/ })).toHaveCount(0)
 
   await request.post(`${apiOrigin}/__mock/oidc?mode=on`)
   await page.goto('/de-DE/login')
-  const link = page.getByRole('link', { name: 'Mit Example ID anmelden' })
-  await expect(link).toHaveAttribute('href', `${apiOrigin}/api/auth/oidc/login?locale=de-DE`)
+  const link = page.getByRole('button', { name: /Anmelden mit.*Example ID/ })
+  await expect(link).toBeVisible()
   await expectAccessible(page)
   await expectNoSidewaysScroll(page)
 })
 
 test('an owner signs in through the provider and lands on the lists', async ({ page, request }) => {
   await request.post(`${apiOrigin}/__mock/oidc?mode=on`)
-  await page.goto('/en-US/login')
-  await page.getByRole('link', { name: 'Sign in with Example ID' }).click()
-  await expect(page).toHaveURL(/\/en-US\/$/)
+  await providerLogin(page)
+  await expect(page).toHaveURL(/\/en-US\/?$/)
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
 })
 
-test('an owner who signs in only through the provider gets no second factor to turn on', async ({
+test('an owner who signs in only through the provider can set up a second factor', async ({
   page,
   request,
 }) => {
   await request.post(`${apiOrigin}/__mock/oidc?mode=on`)
-  await page.goto('/en-US/login')
-  await page.getByRole('link', { name: 'Sign in with Example ID' }).click()
+  await providerLogin(page)
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
   await page.goto('/en-US/settings')
-  await expect(page.getByText('A second factor here would guard a password login')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Turn on' })).toHaveCount(0)
+  await expect(button(page, 'Set up an authenticator')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Change password' })).toHaveCount(0)
 })
 
-test('a sign-in the provider could not finish shows a notice and clears the query', async ({
-  page,
-  request,
-}) => {
-  await request.post(`${apiOrigin}/__mock/oidc?mode=fail`)
-  await page.goto('/en-US/login')
-  await page.getByRole('link', { name: 'Sign in with Example ID' }).click()
-  await expect(page.getByRole('alert')).toContainText('did not work')
-  await expect(page).toHaveURL(/\/en-US\/login$/)
-  await expectAccessible(page)
+test.describe('provider errors', () => {
+  test.use({ allowStatuses: [403] })
+  test('a sign-in the provider could not finish shows a notice and clears the query', async ({
+    page,
+    request,
+  }) => {
+    await request.post(`${apiOrigin}/__mock/oidc?mode=fail`)
+    await providerLogin(page)
+    await expect(page.getByText(/refused/i)).toBeVisible()
+    await expect(page).toHaveURL(/account\/return$/)
+    await expectAccessible(page)
+  })
 })
-
 test('an owner signs up, makes a list and a wish and shares it', async ({ page }) => {
   await signUp(page)
   await expect(page.getByText('No lists yet')).toBeVisible()
@@ -299,24 +303,24 @@ test.describe('refused sign-ins', () => {
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 
-    await page.getByLabel('Email address').fill('ada@example.com')
-    await page.getByLabel('Password').fill('wrong password here')
-    await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByRole('alert')).toContainText('check your email address and password')
+    await login(page, 'wrong password here')
+    await expect(page.getByRole('dialog')).toContainText('Check your sign-in details')
     // The password is gone after a failure, the address stays.
     await expect(page.getByLabel('Password')).toHaveValue('')
     await expect(page.getByLabel('Email address')).toHaveValue('ada@example.com')
 
-    await page.getByRole('link', { name: 'Create an account' }).click()
+    await page.keyboard.press('Escape')
+    await page.getByRole('link', { name: 'Create account' }).click()
     await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible()
+    await button(page, 'Create account').click()
     await page.getByLabel('Email address').fill('ada@example.com')
-    await page.getByLabel('Password').fill('correct horse battery')
-    await page.getByRole('button', { name: 'Create account' }).click()
-    await expect(page.getByText('An account with this email address exists already.')).toBeVisible()
+    await page.getByLabel('New password').fill('correct horse battery')
+    await submit(page, 'Create account')
+    await expect(page.getByRole('dialog').getByText(/Check for an existing account/)).toBeVisible()
 
-    await page.getByLabel('Password').fill('short')
-    await page.getByRole('button', { name: 'Create account' }).click()
-    await expect(page.getByText('This text is too short.')).toBeVisible()
+    await page.getByLabel('New password').fill('short')
+    await submit(page, 'Create account')
+    await expect(page.getByRole('dialog').getByText(/Check the fields|Passwords need/)).toBeVisible()
   })
 })
 
@@ -343,50 +347,34 @@ test('an owner creates a token, sees it once and revokes it', async ({ page, con
   await signUp(page)
   await page.getByRole('link', { name: 'API tokens' }).click()
   await expect(page.getByRole('heading', { name: 'API tokens' })).toBeVisible()
-  await expect(page.getByText('No tokens yet')).toBeVisible()
+  await expect(page.getByText('You have no active API tokens.')).toBeVisible()
   await expect(page.getByText('No refused calls')).toBeVisible()
   await expectAccessible(page)
 
-  await page.getByLabel('Name').fill('Notes assistant')
-  await page.getByLabel('Access').selectOption('write')
-  await page.getByRole('button', { name: 'Create token' }).click()
-
-  const panel = page.getByRole('region', { name: 'Your new token' })
-  await expect(panel).toBeVisible()
-  const secret = await panel.getByLabel('Token', { exact: true }).inputValue()
-  expect(secret).toMatch(/^wl_[0-9a-f]{32}$/)
-  await expect(panel.getByLabel('Endpoint')).toHaveValue(/\/api\/mcp$/)
-  await panel.getByRole('button', { name: 'Copy token' }).click()
-  await expect(page.getByText('Token copied')).toBeVisible()
-  await expect(page.getByText('Never used')).toBeVisible()
-  await expect(page.getByRole('listitem').filter({ hasText: 'Notes assistant' })).toContainText(
-    'Read and write',
-  )
+  await button(page, 'Create API token').click()
+  await page.getByLabel('Token name').fill('Notes assistant')
+  await page.getByLabel('Scope').fill('write')
+  await submit(page, 'Create API token')
+  const panel = page.getByRole('dialog')
+  await expect(panel).toContainText('appears only once')
+  const secret = (await panel.innerText()).match(/wl_[0-9a-f]{32}/)?.[0]
+  expect(!!secret).toBe(true)
   await expectAccessible(page)
-
-  // The token is shown once: when the panel is closed or the page is opened again, it is gone.
-  await panel.getByRole('button', { name: 'Done' }).click()
-  await expect(panel).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
   await page.reload()
   await expect(page.getByText('Notes assistant')).toBeVisible()
-  await expect(page.locator(`input[value="${secret}"]`)).toHaveCount(0)
-  await expect(page.getByText(secret)).toHaveCount(0)
-
-  await page.getByRole('button', { name: 'Revoke: Notes assistant' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click()
-  await expect(page.getByText('Token revoked')).toBeVisible()
-  await expect(page.getByText('No tokens yet')).toBeVisible()
+  await expect(page.getByText(secret!)).toHaveCount(0)
+  await page.getByRole('button', { name: /Revoke.*Notes assistant/ }).click()
+  await submit(page, 'Revoke')
+  await expect(page.getByText('You have no active API tokens.')).toBeVisible()
 })
-
-test.describe('refused token input', () => {
-  test.use({ allowStatuses: [400] })
-
-  test('a token needs a name', async ({ page }) => {
-    await signUp(page)
-    await page.getByRole('link', { name: 'API tokens' }).click()
-    await page.getByRole('button', { name: 'Create token' }).click()
-    await expect(page.getByText('This field is required.')).toBeVisible()
-  })
+test('a token needs a name', async ({ page }) => {
+  await signUp(page)
+  await page.goto('/en-US/tokens')
+  await button(page, 'Create API token').click()
+  await submit(page, 'Create API token')
+  await expect(page.getByRole('dialog')).toContainText('Check the fields')
 })
 
 test('the refused calls of a token are listed', async ({ page, request }) => {
@@ -694,11 +682,11 @@ test.describe('with sign-up closed', () => {
   })
 
   test('the login page offers no sign-up and passes axe', async ({ page }) => {
-    const asked = page.waitForResponse((response) => response.url().endsWith('/api/auth/signup'))
+    const asked = page.waitForResponse((response) => response.url().endsWith('/api/v1/sign-in-methods'))
     await page.goto('/en-US/login')
     await asked
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Create an account' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'Create account' })).toHaveCount(0)
     await expectAccessible(page)
   })
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import type { AccountConfig } from '#ui/accounts'
 import { createApiClient } from '@my-wishes/api-client'
 
 // Loads /config.json before the app starts and builds the API client from it.
@@ -47,6 +48,11 @@ export default defineNuxtPlugin({
       },
     })
 
-    return { provide: { settings, api } }
+    const accounts: AccountConfig = {
+      mount: '/api',
+      csrfCookie: location.protocol === 'https:' ? '__Host-wishlist_csrf' : 'wishlist_csrf',
+      providerReturnPath: '/account/return',
+    }
+    return { provide: { settings, api, accounts } }
   },
 })

@@ -72,7 +72,7 @@ describe('createApiClient', () => {
 
   it.each(['POST', 'PATCH', 'DELETE'] as const)('sends the CSRF header on %s', async (method) => {
     const { api, seen } = client(() => new Response(null, { status: 204 }))
-    if (method === 'POST') await api.POST('/auth/logout')
+    if (method === 'POST') await api.POST('/lists', { body: { title: 'Birthday' } })
     if (method === 'DELETE') await api.DELETE('/lists/{list_id}', { params: { path: { list_id: 'x' } } })
     if (method === 'PATCH') {
       await api

@@ -10,7 +10,7 @@ import { preferredLocale } from '#ui/locale'
 export default defineNuxtRouteMiddleware(async (to) => {
   const nuxtApp = useNuxtApp()
   // The settings failed to load. The error page of the app is already showing.
-  if (!nuxtApp.$api) return
+  if (!nuxtApp.$api || to.path === '/account/return') return
   const { $i18n } = nuxtApp
   const locales = $i18n.locales.value.map((l) => l.code)
 
