@@ -217,10 +217,12 @@ func (s *Service) Authenticate(ctx context.Context, r *http.Request) (Session, e
 	return Session{OwnerID: row.OwnerID, Email: row.Email, TOTPEnabled: row.TotpEnabled, HasPassword: row.HasPassword, CSRFHash: row.CsrfHash}, nil
 }
 
-// CheckCSRF refuses a writing request whose header does not carry the token of the session.
-func CheckCSRF(r *http.Request, s Session) error {
-	got := r.Header.Get(CSRFHeader)
-	if got == "" || !token.Equal(token.Hash(got), s.CSRFHash) {
+// CheckCSRF requires the session’s CSRF token in both the cookie and header.
+func (s *Service) CheckCSRF(r *http.Request, session Session) error {
+	values := r.Header.Values(CSRFHeader)
+	cookies := r.CookiesNamed(s.opts.Cookies.CSRFName())
+	if len(values) != 1 || len(cookies) != 1 || values[0] == "" || values[0] != cookies[0].Value ||
+		!token.Equal(token.Hash(values[0]), session.CSRFHash) {
 		return problem.ErrForbidden
 	}
 	return nil

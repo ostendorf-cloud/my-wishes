@@ -37,6 +37,7 @@ type Pinger interface {
 // Authenticator finds the session of a request.
 type Authenticator interface {
 	Authenticate(ctx context.Context, r *http.Request) (auth.Session, error)
+	CheckCSRF(r *http.Request, session auth.Session) error
 }
 
 // Options are the inputs of the API handler.
@@ -198,7 +199,7 @@ func securityMiddleware(reqs map[string]requirement, sessions Authenticator) gen
 					return nil, err
 				}
 				if req.csrf {
-					if err := auth.CheckCSRF(r, sess); err != nil {
+					if err := sessions.CheckCSRF(r, sess); err != nil {
 						return nil, err
 					}
 				}

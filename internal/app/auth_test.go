@@ -4,6 +4,7 @@ package app_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,6 +177,27 @@ func TestCSRFRefusal(t *testing.T) {
 	c.cookies["wishlist_csrf"].Value = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" //nolint:gosec // The test replaces the value of the cookie it got.
 	if res := c.post("/lists", map[string]any{"title": "x"}); res.Status != http.StatusForbidden {
 		t.Errorf("with a wrong token = %d, want 403", res.Status)
+	}
+}
+
+func TestOwnerWriteRequiresMatchingCSRFCookie(t *testing.T) {
+	t.Parallel()
+	c := newEnv(t).client()
+	c.signup("ada@example.com")
+	c.noCSRF = true
+	const name = "wishlist_csrf"
+	header := http.Header{"X-CSRF-Token": {c.cookies[name].Value}}
+	write := func() int {
+		return c.send(http.MethodPost, "/lists", strings.NewReader(`{"title":"demo"}`), "application/json", header).Status
+	}
+	delete(c.cookies, name)
+	header.Set("Cookie", name+"=different")
+	if got := write(); got != http.StatusForbidden {
+		t.Errorf("different cookie = %d, want 403", got)
+	}
+	header.Del("Cookie")
+	if got := write(); got != http.StatusForbidden {
+		t.Errorf("missing cookie = %d, want 403", got)
 	}
 }
 
