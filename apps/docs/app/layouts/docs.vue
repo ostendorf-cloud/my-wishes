@@ -7,7 +7,7 @@ const { visible, controls } = useDuxtSidebar(navigation)
 
 // The header reads this to leave search and the version to the sidebar head.
 provide(duxtSidebarHeadKey, controls)
-const headerOffset = '3.75rem'
+const headerOffset = 'calc(3.75rem + var(--duxt-announcement-height, 0px))'
 </script>
 
 <template>
