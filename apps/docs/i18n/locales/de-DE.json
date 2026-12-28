@@ -1,0 +1,7 @@
+{
+  "footer": {
+    "version": "Version {value}",
+    "build": "Entwicklungsstand {value}",
+    "legalLabel": "Rechtliches"
+  }
+}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { expectFooterVersion } from './footer-version.ts'
 import {
   apiOrigin,
   commentAsGuest,
@@ -499,6 +500,14 @@ test('a list needs no date and no occasion', async ({ page, browser }) => {
   await expect(page.getByRole('heading', { name: 'Ideas' })).toBeVisible()
   await expect(page.getByText('December 24, 2027')).toHaveCount(0)
   await clean(page)
+})
+
+test('the build stays visible without configured links', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.route('**/config.json', (route) => route.fulfill({ json: { api_url: apiOrigin } }))
+  await page.goto('/de-DE/login')
+  await expectFooterVersion(page, 'de-DE')
+  await expectNoSidewaysScroll(page)
 })
 
 test('the footer links to the documentation in the language of the page', async ({ page }) => {

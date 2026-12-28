@@ -27,6 +27,7 @@ ENV MY_WISHES_LANDING_URL=https://__ss_origin__.invalid/__ss_base__ \
     MY_WISHES_LANDING_BASE=/__ss_base__ \
     NUXT_APP_BASE_URL=/__ss_base__/
 # The result is in apps/landing/.output/public.
+ARG VERSION=dev
 RUN pnpm --filter @my-wishes/landing exec nuxt generate
 
 # The base image of the sibling project static-server, pinned by its digest.

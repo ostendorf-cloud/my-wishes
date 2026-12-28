@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { legalUrls, siteUrl } from './site'
+import { legalUrls, siteLocales, siteUrl } from './site'
 
 // The base path of the site, without a trailing slash. The theme writes the address of the logo as
 // it finds it, so the address carries the base path. The image build sets a placeholder for it,
@@ -15,13 +15,27 @@ export default defineNuxtConfig({
   },
 
   compatibilityDate: '2026-12-01',
-  extends: ['@kirchdev/duxt', '@kirchdev/duxt-api-reference'],
+  extends: ['@kirchdev/duxt', '@kirchdev/duxt-api-reference', '@ostendorf-cloud/ui'],
   modules: ['@nuxt/eslint'],
   devtools: { enabled: false },
   telemetry: false,
 
   // The color tokens of the product, loaded after the layer.
   css: ['@my-wishes/theme/tokens.css'],
+
+  // Duxt registers its own Ui components. Keep the shared layer's Custom components.
+  hooks: {
+    'components:dirs'(dirs) {
+      for (const dir of dirs) {
+        if (typeof dir !== 'string' && dir.path.endsWith('/@ostendorf-cloud/ui/app/components')) {
+          dir.ignore = [...(dir.ignore ?? []), 'ui/**']
+        }
+      }
+    },
+  },
+
+  // Duxt renders the preview images of both languages together during prerendering.
+  ogImage: { security: { renderTimeout: 120_000 } },
 
   devServer: {
     host: '127.0.0.1',
@@ -35,10 +49,11 @@ export default defineNuxtConfig({
 
   // The public settings of the page. The legal links are placeholders in the image build, and the
   // file server writes the addresses into the HTML (see app/plugins/legal-links.ts).
-  runtimeConfig: { public: { legal: legalUrls } },
+  runtimeConfig: { public: { appVersion: process.env.VERSION?.trim() || 'dev', legal: legalUrls } },
 
   // The origin of the site: canonical links, hreflang, the sitemap and llms.txt need it.
   i18n: {
+    locales: siteLocales.map((code) => ({ code, language: code, file: `${code}.json` })),
     strategy: 'prefix',
     defaultLocale: 'en-US',
     baseUrl: siteUrl,

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { expectFooterVersion } from '../../app/e2e/footer-version.ts'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page, type Route } from '@playwright/test'
 
@@ -112,7 +113,8 @@ for (const { locale, heading, open } of pages) {
       )
       // The legal pages have no default, so the footer links none.
       await expect(footer.getByRole('link', { name: /Imprint|Impressum|Privacy|Datenschutz/ })).toHaveCount(0)
-      await expect(footer.getByRole('navigation', { name: /Legal|Rechtliches/ })).toHaveCount(0)
+      await expect(footer.getByRole('navigation', { name: /Legal|Rechtliches/ })).toBeVisible()
+      await expectFooterVersion(page, locale)
     })
 
     test('says what the owner cannot see and has no form and no number', async ({ page }) => {

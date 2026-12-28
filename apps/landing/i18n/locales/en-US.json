@@ -89,6 +89,8 @@
     "home": "To the start page"
   },
   "footer": {
+    "version": "Version {value}",
+    "build": "Build {value}",
     "label": "Footer",
     "legalLabel": "Legal",
     "tagline": "Wish lists where gifts stay a surprise.",
