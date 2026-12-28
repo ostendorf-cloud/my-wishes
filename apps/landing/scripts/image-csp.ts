@@ -9,6 +9,7 @@
 //
 // Usage: node scripts/image-csp.ts <site url>
 import { chromium } from '@playwright/test'
+import { expectFooterVersion } from '../../app/e2e/footer-version.ts'
 
 const siteUrl = process.argv[2]
 if (!siteUrl) {
@@ -69,6 +70,7 @@ try {
   // The settings of the running image: the file server wrote the addresses into the page. An
   // address that is set shows its link, an address that is set and empty shows none.
   await page.goto(at('/en-US/'), { waitUntil: 'networkidle' })
+  await expectFooterVersion(page, 'en-US')
   const legal = page.getByRole('navigation', { name: 'Legal' })
   for (const [name, href] of [
     ['Imprint', process.env.IMPRINT_URL],
@@ -105,6 +107,7 @@ try {
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
   await page.waitForURL(`**${base}/de-DE{,/}`)
   await page.getByRole('heading', { level: 1, name: /Wunschlisten/ }).waitFor({ timeout: 10_000 })
+  await expectFooterVersion(page, 'de-DE')
   await page.getByRole('button', { name: /^Darstellung/ }).click()
   await page.getByRole('menuitemradio', { name: 'Dunkel' }).click()
   await page.locator('html.dark').waitFor({ timeout: 5_000 })

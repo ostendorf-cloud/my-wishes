@@ -47,7 +47,7 @@ Each check is its own task named `check:<name>`. CI runs one job per check, name
 - `check:go-test` needs PostgreSQL. It starts one through Compose. Set `MY_WISHES_TEST_POSTGRES_URL` to a database that is already running to skip that. It also runs the guards of the blind owner view in `internal/blindness`.
 - `check:web-e2e` runs the static build in Chromium against a mock API in `apps/app/e2e/mock-api.ts`, with axe and a phone width. `task install:web-browsers` installs the browser.
 - `check:landing-e2e` runs the static build of the landing page in Chromium, with axe and a phone width. `task landing:screenshots` and `task landing:og-images` make its pictures again when the app changes its look.
-- `check:image-run` starts the built images as they ship and loads the app, the docs and the landing page in Chromium under their content security policy.
+- `check:image-run` starts the built images as they ship and loads the app, the docs and the landing page in Chromium under their content security policy. With the default `VERSION=dev` the check builds `1.2.3-rc.1` so a missing build argument fails the release link check. To check a specific release, run `task check:image-run VERSION=1.2.3-rc.1`. To check the unlinked local build, run `task install:web-browsers` and then `python scripts/image_run.py "podman compose" --dev`. Substitute `docker compose` if needed.
 - `check:docs-links` builds the documentation site and runs `duxt report` on it. `check:docs-i18n` fails when `docs/` and `docs/de/` differ in pages, front matter, headings, code blocks or links. A change that alters what a user sees changes the pages in both languages.
 - `check:generate` and `check:web-generate` fail when the generated code is stale. `task generate` writes it again.
 - `check:gitignore` fails when the `.gitignore` differs from the stacks in its managed region. `task gitignore:sync` renders the region again. Add own lines below the region, with a comment that says why.
@@ -63,6 +63,8 @@ Each check is its own task named `check:<name>`. CI runs one job per check, name
 ## Releases
 
 Releases are cut with `release-me`. It keeps one release pull request open with the next version and the changelog. Merging that pull request tags the commit and creates the release as a draft. The workflow `release` then builds, signs and pushes `ghcr.io/<owner>/my-wishes-api`, `ghcr.io/<owner>/my-wishes-app`, `ghcr.io/<owner>/my-wishes-docs` and `ghcr.io/<owner>/my-wishes-landing` for `linux/amd64` and `linux/arm64`, with an SBOM per platform, and makes the release public. `latest` moves only on a stable release. `task release:next` shows the next version.
+
+The release script strips the leading `v` from the tag and passes the result as `VERSION` to each image build. Nuxt writes it into the app, documentation and landing page during generation. The footer displays the tag and links to its public GitHub release notes. Local builds with an unset, blank or `dev` value show `dev` without a link.
 
 The workflow needs the variable `GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY` of a GitHub App with write access to contents, pull requests and issues. Until they exist the release job is skipped. After the first release make the packages `my-wishes-api`, `my-wishes-app`, `my-wishes-docs` and `my-wishes-landing` public in the package settings.
 

@@ -6,11 +6,40 @@ import sys
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import image_run  # noqa: E402
+
+
+class ImageVersionTest(unittest.TestCase):
+    def test_build_and_browsers_receive_the_same_version(self) -> None:
+        for value, dev, expected in [
+            ("dev", False, "1.2.3-rc.1"),
+            (" ", False, "1.2.3-rc.1"),
+            (" 2.4.0-beta.3 ", False, "2.4.0-beta.3"),
+            ("dev", True, "dev"),
+        ]:
+            with (
+                self.subTest(value=value, dev=dev),
+                patch.dict(image_run.os.environ, {"VERSION": value}),
+                patch.object(image_run.subprocess, "run") as run,
+            ):
+                steps = image_run.real_steps("podman compose", dev=dev)
+                steps.up()
+                steps.browser()
+                steps.docs_browser()
+                steps.landing_browser()
+                self.assertEqual(
+                    [call.kwargs["env"]["VERSION"] for call in run.call_args_list], [expected] * 4
+                )
+
+    def test_dev_argument(self) -> None:
+        with patch.object(image_run, "real_steps") as steps, patch.object(image_run, "check_image"):
+            image_run.main(["image_run.py", "podman compose", "--dev"])
+            steps.assert_called_once_with("podman compose", dev=True)
 
 
 class FakeClock:

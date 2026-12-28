@@ -11,11 +11,12 @@ the login page, the documentation and the landing page without a policy violatio
 stops everything and removes the volumes. It runs next to `task dev` and `task up`.
 
 Usage:
-    python scripts/image_run.py "<compose command>"
+    python scripts/image_run.py "<compose command>" [--dev]
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shlex
@@ -373,7 +374,15 @@ def check_image(
         steps.down()
 
 
-def real_steps(compose: str) -> Steps:
+def image_version(value: str, *, dev: bool) -> str:
+    """Exercise release links on untagged checkouts unless testing local builds."""
+    if dev:
+        return "dev"
+    version = value.strip()
+    return version if version and version != "dev" else "1.2.3-rc.1"
+
+
+def real_steps(compose: str, *, dev: bool = False) -> Steps:
     """The steps against a real container engine, on free ports."""
     base = compose_command(compose, f"my-wishes-image-run-{os.getpid()}")
     ports = free_ports()
@@ -381,6 +390,7 @@ def real_steps(compose: str) -> Steps:
     docs_port, landing_port = ports["DOCS_PORT"], ports["LANDING_PORT"]
     env = {
         **os.environ,
+        "VERSION": image_version(os.getenv("VERSION", ""), dev=dev),
         **{name: str(port) for name, port in ports.items()},
         # The settings of the running app image. The browser script expects the links they make.
         "IMPRINT_URL": LEGAL_SETTINGS["imprint_url"],
@@ -524,10 +534,14 @@ def real_steps(compose: str) -> Steps:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print("usage: image_run.py <compose command>", file=sys.stderr)
-        return 2
-    return check_image(real_steps(argv[1]))
+    parser = argparse.ArgumentParser(prog=argv[0])
+    parser.add_argument("compose")
+    parser.add_argument("--dev", action="store_true", help="check the unlinked development build")
+    try:
+        args = parser.parse_args(argv[1:])
+    except SystemExit as error:
+        return int(error.code or 0)
+    return check_image(real_steps(args.compose, dev=args.dev))
 
 
 if __name__ == "__main__":

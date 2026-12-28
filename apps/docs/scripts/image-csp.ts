@@ -7,6 +7,7 @@
 //
 // Usage: node scripts/image-csp.ts <site url>
 import { chromium } from '@playwright/test'
+import { expectFooterVersion } from '../../app/e2e/footer-version.ts'
 
 const siteUrl = process.argv[2]
 if (!siteUrl) {
@@ -83,17 +84,29 @@ try {
   if (cookies.length > 0)
     problems.push(`loading the pages set the cookie ${cookies.map((cookie) => cookie.name).join(', ')}`)
 
-  // The links to the imprint and the privacy policy come from the settings of the running image.
-  // The file server writes them into the HTML, and the footer shows them without a script.
-  await page.goto(at('/en-US/guides/share-a-guest-link'), { waitUntil: 'networkidle' })
-  for (const href of [process.env.IMPRINT_URL, process.env.PRIVACY_URL]) {
-    if (!href) continue
-    await page
-      .locator(`footer a[href="${href}"]`)
-      .first()
-      .waitFor({ timeout: 10_000 })
-      .catch(() => problems.push(`the footer has no link to ${href}`))
+  // Compare the prerendered page with the hydrated one, including static-server substitutions.
+  const staticPage = await browser.newPage({
+    javaScriptEnabled: false,
+    viewport: { width: 360, height: 740 },
+  })
+  for (const view of [staticPage, page]) {
+    for (const locale of ['en-US', 'de-DE']) {
+      await view.goto(at(`/${locale}/guides/share-a-guest-link`), { waitUntil: 'networkidle' })
+      await expectFooterVersion(view, locale)
+      for (const href of [process.env.IMPRINT_URL, process.env.PRIVACY_URL]) {
+        if (href && !(await view.locator(`footer a[href="${href}"]`).isVisible()))
+          problems.push(`the footer has no link to ${href}`)
+      }
+    }
   }
+  await staticPage.close()
+
+  // The home pages redirect. The error page uses Duxt's default layout and renders in the browser.
+  const missing = await browser.newPage()
+  const response = await missing.goto(at('/en-US/no-such-page'), { waitUntil: 'networkidle' })
+  if (response?.status() !== 404) problems.push('the missing page did not return 404')
+  await expectFooterVersion(missing, 'en-US')
+  await missing.close()
 
   // The icon link has to carry the base path. Below /docs, the address /favicon.svg answers 200 with
   // the icon of the root of the host, so the address is compared and not only the status.
