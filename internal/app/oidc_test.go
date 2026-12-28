@@ -273,12 +273,12 @@ func TestOIDCSameSubjectIsTheSameOwner(t *testing.T) {
 	p := newFakeProvider(t)
 	e := newEnv(t, withOIDC(p))
 	first := e.client()
-	requireLanding(t, signIn{sub: "sub-1", email: "ada@example.com", verified: true}.run(t, p, first), origin+"/en-US/")
+	requireLanding(t, signIn{sub: "92cb06d4-0bba-4988-ba9c-324aff6f1504", email: "ada@example.com", verified: true}.run(t, p, first), origin+"/en-US/")
 	want := requireSignedIn(t, first)
 
 	// The address changed at the provider, and is not even verified: the subject decides.
 	second := e.client()
-	requireLanding(t, signIn{sub: "sub-1", email: "ada@new.example.com"}.run(t, p, second), origin+"/en-US/")
+	requireLanding(t, signIn{sub: "92cb06d4-0bba-4988-ba9c-324aff6f1504", email: "ada@new.example.com"}.run(t, p, second), origin+"/en-US/")
 	if got := requireSignedIn(t, second); got.Id != want.Id || got.Email != want.Email {
 		t.Errorf("owner = %+v, want %+v", got, want)
 	}
@@ -405,6 +405,7 @@ func TestOIDCRefusals(t *testing.T) {
 		{"no email", signIn{claims: func(c map[string]any) { delete(c, "email") }}},
 		{"bad email", signIn{claims: func(c map[string]any) { c["email"] = "not an address" }}},
 		{"no subject", signIn{claims: func(c map[string]any) { c["sub"] = "" }}},
+		{"blank subject", signIn{claims: func(c map[string]any) { c["sub"] = " " }}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

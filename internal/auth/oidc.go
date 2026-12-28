@@ -287,7 +287,7 @@ func (s *Service) exchange(ctx context.Context, state loginState, code string) (
 	if !validEmail(email) {
 		return idClaims{}, "no valid email claim", errors.New("the email claim is missing or invalid")
 	}
-	if idToken.Subject == "" {
+	if strings.TrimSpace(idToken.Subject) == "" {
 		return idClaims{}, "no subject", errors.New("the subject is empty")
 	}
 	allowed := true
