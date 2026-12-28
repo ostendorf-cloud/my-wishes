@@ -45,6 +45,26 @@ cosign verify ghcr.io/ostendorf-cloud/charts/my-wishes:<version> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
+## Upgrade from My Wishes 0.4.0 to shared accounts
+
+Run this procedure from the infrastructure repository for the release that switches both the API and the browser to accounts-go. The Helm hook cannot drain old pods.
+
+1. Confirm that every replica runs the 0.4.0 compatibility release with the writable `public.sessions` view over `public.owner_sessions`.
+2. Block traffic and writes, stop jobs and drain all replicas. Keep them stopped through verification.
+3. Before the upgrade, run this query in the rollout script. If it fails or returns a count above zero, stop before Helm runs. Keycloak must supply a stable subject for every identity. Keep the original links for investigation.
+
+   ```sql
+   SELECT count(*) FROM public.owner_identities WHERE btrim(subject) = '';
+   ```
+
+4. Retain the original `MY_WISHES_TOTP_KEY` as version `initial`. Back up PostgreSQL and verify that the backup restores into an isolated database.
+5. Run the migration hook. Check the applied versions in `goose_db_version` and `accounts_go_version` against the release. Confirm one `owner_accounts` row in `account_imports`. Compare counts for owners and accounts, identities, sessions, API tokens including revoked tokens, confirmed factors and their recovery codes. Owners restart unfinished factor setups and provider sign-ins.
+6. Stage the matching API and browser. Verify the import and configuration with read-only checks before starting any worker or accepting writes. A worker can write as soon as the server starts.
+
+Before the first application write, you can stop the new release, restore the verified backup and original key, then start the compatibility API and browser together. Helm rollback alone leaves the shared sessions table in place. Never run the preparation Down migration against it.
+
+After any application write, or if you cannot rule one out, keep the old release stopped. Preserve the current database and fix the new release in place. Restoring the earlier backup could revive revoked access or deleted accounts.
+
 ## One host
 
 The session cookies are `__Host-` cookies. The browser sends them only over HTTPS, to the host that set them, and the app and the API must share that host. The chart therefore has one `host`:
