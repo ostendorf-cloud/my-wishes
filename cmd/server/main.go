@@ -34,7 +34,7 @@ var (
 	revision = "unknown"
 )
 
-// cleanupInterval is how often deleted accounts and unused pictures are deleted.
+// cleanupInterval is how often we remove expired sessions, deleted accounts and unused pictures.
 const cleanupInterval = 10 * time.Minute
 
 const usage = "usage: server <serve|migrate|healthcheck|version|--version>\n" +
@@ -225,7 +225,7 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 		return err
 	}
 
-	// The clean-up of deleted accounts and of unused pictures runs until the shutdown begins.
+	// Clean up expired sessions, deleted accounts and unused pictures until shutdown.
 	cleanupCtx, stopCleanup := context.WithCancel(ctx)
 	var cleanups sync.WaitGroup
 	cleanups.Go(func() { server.Auth.RunCleanup(cleanupCtx, cleanupInterval) })

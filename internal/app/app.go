@@ -62,7 +62,7 @@ type Options struct {
 type App struct {
 	// Handler serves the API below /api.
 	Handler http.Handler
-	// Auth runs account deletion and refusal retention.
+	// Auth removes expired sessions, deleted accounts and old refusals.
 	Auth interface {
 		RunCleanup(context.Context, time.Duration)
 	}

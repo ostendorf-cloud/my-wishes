@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/db"
@@ -99,15 +100,14 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 	}, nil
 }
 
-// RunCleanup handles deferred deletions immediately and on each subsequent tick.
+// RunCleanup removes expired sessions and handles deferred deletions immediately and on each subsequent tick.
 func (b *BrowserAccounts) RunCleanup(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	q := sqlcgen.New(b.Pool)
-	live := shared.New(b.Pool)
 	for ctx.Err() == nil {
 		now := b.Clock.Now()
-		if err := live.DeleteExpiredSessions(ctx, now); err != nil && ctx.Err() == nil {
+		if err := b.deleteExpiredSessions(ctx, now); err != nil && ctx.Err() == nil {
 			b.Options.Logger.ErrorContext(ctx, "delete expired sessions", "error", err)
 		}
 		if _, err := q.DeleteExpiredSessions(ctx, now); err != nil && ctx.Err() == nil {
@@ -125,4 +125,20 @@ func (b *BrowserAccounts) RunCleanup(ctx context.Context, interval time.Duration
 		case <-ticker.C:
 		}
 	}
+}
+
+func (b *BrowserAccounts) deleteExpiredSessions(ctx context.Context, now time.Time) error {
+	return pgx.BeginFunc(ctx, b.Pool, func(tx pgx.Tx) error {
+		q := shared.New(tx)
+		if err := q.PruneSessionAuthorizations(ctx, now); err != nil {
+			return fmt.Errorf("prune authorizations: %w", err)
+		}
+		if err := q.PruneSessionChallenges(ctx, now); err != nil {
+			return fmt.Errorf("prune challenges: %w", err)
+		}
+		if err := q.PruneSessionEnrollments(ctx, now); err != nil {
+			return fmt.Errorf("prune enrollments: %w", err)
+		}
+		return q.DeleteExpiredSessions(ctx, now)
+	})
 }

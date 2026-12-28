@@ -287,6 +287,14 @@ func TestCleanupExpiresImportedSessions(t *testing.T) {
 	if e.count("SELECT count(*) FROM sessions") != 2 || e.count("SELECT count(*) FROM owner_sessions") != 1 {
 		t.Fatal("missing imported session")
 	}
+	waitForCleanup(t, e, 1)
+	if res := current.get("/me"); res.Status != 200 {
+		t.Fatal("cleanup removed a current session")
+	}
+}
+
+func waitForCleanup(t *testing.T, e *env, remaining int) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
@@ -295,14 +303,51 @@ func TestCleanupExpiresImportedSessions(t *testing.T) {
 	}()
 	defer func() { cancel(); <-done }()
 	deadline := time.Now().Add(5 * time.Second)
-	for e.count("SELECT (SELECT count(*) FROM sessions) + (SELECT count(*) FROM owner_sessions)") != 1 {
+	for e.count("SELECT (SELECT count(*) FROM sessions) + (SELECT count(*) FROM owner_sessions)") != remaining {
 		if time.Now().After(deadline) {
 			t.Fatal("expired sessions remain")
 		}
-		time.Sleep(10 * time.Millisecond)
+		<-time.After(10 * time.Millisecond)
 	}
-	if res := current.get("/me"); res.Status != 200 {
-		t.Fatal("cleanup removed a current session")
+}
+
+func TestCleanupPreservesSetupLock(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := newEnv(t, withOIDC(p))
+	c := e.client()
+	c.signup(totpEmail)
+	if res := e.client().post("/v1/sessions", loginBody()); res.Status != 200 {
+		t.Fatalf("password sign-in = %d", res.Status)
+	}
+	in := signIn{sub: "provider", email: "provider@example.com", verified: true}
+	if res := in.shared(t, p, e.client(), providerLogin, true); res.Status != 200 {
+		t.Fatalf("provider sign-in = %d", res.Status)
+	}
+	e.clock.Advance(49 * time.Minute)
+	factor := beginSharedSetup(t, c)
+	wrong := map[string]string{"totp_code": factor.wrongCode(e)}
+	for _, want := range []int{401, 401, 401, 401, 429} {
+		if res := c.post(enroll+"/confirm", wrong); res.Status != want {
+			t.Fatalf("wrong setup code = %d, want %d", res.Status, want)
+		}
+	}
+	e.clock.Advance(11 * time.Minute)
+	waitForCleanup(t, e, 1)
+	if e.count("SELECT count(*) FROM credential_authorizations WHERE stage='throttle' AND locked_until IS NOT NULL AND secret_ciphertext IS NULL") != 1 {
+		t.Fatal("missing setup throttle")
+	}
+	next := e.client()
+	if res := next.post("/v1/sessions", loginBody()); res.Status != 200 {
+		t.Fatalf("new sign-in = %d", res.Status)
+	}
+	if res := next.post(enroll, map[string]string{"current_password": password}); res.Status != 429 {
+		t.Fatalf("locked setup = %d", res.Status)
+	}
+	e.clock.Advance(4 * time.Minute)
+	waitForCleanup(t, e, 1)
+	if res := next.get("/me"); res.Status != 200 {
+		t.Fatal("current session lost")
 	}
 }
 
@@ -527,17 +572,10 @@ func TestSharedProviderLimit(t *testing.T) {
 	}
 }
 
-func TestSharedProviderSecondFactor(t *testing.T) {
-	t.Parallel()
-	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p))
-	c := e.client()
-	owner := c.signup(totpEmail)
-	in := signIn{sub: "known", email: totpEmail, verified: true}
-	if res := in.shared(t, p, c, providerLink, true); res.Status != 204 {
-		t.Fatalf("link = %d", res.Status)
-	}
-	const enroll = "/v1/accounts/current/totp-enrollments"
+const enroll = "/v1/accounts/current/totp-enrollments"
+
+func beginSharedSetup(t *testing.T, c *client) totpAccount {
+	t.Helper()
 	start := c.post(enroll, map[string]string{"current_password": password})
 	if start.Status != 201 {
 		t.Fatalf("enrollment = %d", start.Status)
@@ -554,7 +592,20 @@ func TestSharedProviderSecondFactor(t *testing.T) {
 	if err != nil {
 		t.Fatal("invalid enrollment")
 	}
-	factor := totpAccount{secret: raw}
+	return totpAccount{secret: raw}
+}
+
+func TestSharedProviderSecondFactor(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := newEnv(t, withOIDC(p))
+	c := e.client()
+	owner := c.signup(totpEmail)
+	in := signIn{sub: "known", email: totpEmail, verified: true}
+	if res := in.shared(t, p, c, providerLink, true); res.Status != 204 {
+		t.Fatalf("link = %d", res.Status)
+	}
+	factor := beginSharedSetup(t, c)
 	confirm := c.post(enroll+"/confirm", map[string]string{"totp_code": factor.code(e)})
 	if confirm.Status != 200 {
 		t.Fatalf("confirmation = %d", confirm.Status)
@@ -566,7 +617,8 @@ func TestSharedProviderSecondFactor(t *testing.T) {
 	if len(codes.Values) == 0 {
 		t.Fatal("missing recovery codes")
 	}
-	e.clock.Advance(auth.TOTPPeriod)
+	e.clock.Advance(time.Hour)
+	waitForCleanup(t, e, 0)
 	for field, value := range map[string]string{"totp_code": factor.code(e), "recovery_code": codes.Values[0]} {
 		browser := e.client()
 		res := in.shared(t, p, browser, providerLogin, true)
