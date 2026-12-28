@@ -121,6 +121,14 @@ type OwnerTotp struct {
 	UpdatedAt        time.Time
 }
 
+type PictureObject struct {
+	ID        uuid.UUID
+	OwnerID   uuid.UUID
+	ImageKey  string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type Pledge struct {
 	ID           uuid.UUID
 	WishID       uuid.UUID

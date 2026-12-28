@@ -3,7 +3,10 @@
 package app_test
 
 import (
+	"bytes"
+	"context"
 	"errors"
+	"log/slog"
 	"maps"
 	"net/http"
 	"reflect"
@@ -11,16 +14,19 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
+	"github.com/ostendorf-cloud/my-wishes/internal/auth"
 	"github.com/ostendorf-cloud/my-wishes/internal/config"
+	"github.com/ostendorf-cloud/my-wishes/internal/db"
 	"github.com/ostendorf-cloud/my-wishes/internal/picture/picturetest"
 )
 
 // ownerTables are all tables that hold something of an owner.
 var ownerTables = []string{
 	"owners", "owner_identities", "owner_totp", "owner_recovery_codes", "owner_sessions", "api_tokens", "mcp_refusals",
-	"lists", "wishes", "wish_images", "comments", "comment_answers", "reservations", "pledges",
+	"lists", "wishes", "wish_images", "picture_objects", "comments", "comment_answers", "reservations", "pledges",
 }
 
 func (e *env) rows() map[string]int {
@@ -410,5 +416,79 @@ func TestDeleteAccountAnswersTheSameForATakenWish(t *testing.T) {
 	}
 	if taken, free := answer(true), answer(false); !reflect.DeepEqual(taken, free) {
 		t.Errorf("answers differ: %+v and %+v", taken, free)
+	}
+}
+
+func TestSharedDeletionRetriesPictureCleanup(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := newPictures(t)
+	e := f.env
+	f.upload(t, picturetest.PNG(2, 2))
+	f.store.DeleteErr = errors.New("store offline")
+	f.upload(t, picturetest.PNG(3, 3))
+	if e.count("SELECT count(*) FROM picture_objects") != 2 {
+		t.Fatal("replacement lost old object key")
+	}
+	if err := db.Cutover(ctx, e.dbURL, slog.New(slog.DiscardHandler), nil); err != nil {
+		t.Fatal(err)
+	}
+	service := func() *accounts.Service {
+		t.Helper()
+		svc, err := auth.NewAccounts(e.pool, e.clock, time.Hour, make([]byte, 32), false, func(context.Context, string) bool { return true })
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc, err = svc.WithDeletion(accounts.DeletionConfig{Cleanup: e.app.Owner.CleanupAccount})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return svc
+	}
+	svc := service()
+	g, err := svc.Login(ctx, "ada@example.com", password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteAccount(ctx, g.Token, g.CSRF, accounts.DeletionProof{Password: password}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Current(ctx, g.Token); !errors.Is(err, accounts.ErrUnauthorized) {
+		t.Fatalf("session after acceptance: %v", err)
+	}
+	// A request authenticated before acceptance reaches publication after it.
+	stale := auth.WithSession(ctx, auth.Session{OwnerID: g.Account.ID})
+	_, err = e.app.Owner.SetWishPicture(stale, gen.SetWishPictureRequestObject{WishId: f.wish.Id, Body: bytes.NewReader(picturetest.PNG(1, 1))})
+	if err == nil || len(f.store.Keys()) != 2 {
+		t.Fatal("stale upload wrote an object after acceptance")
+	}
+	if err := svc.RunPendingDeletions(ctx); err == nil {
+		t.Fatal("store failure did not defer cleanup")
+	}
+	if e.count("SELECT count(*) FROM picture_objects") != 2 || e.count("SELECT count(*) FROM owners") != 1 {
+		t.Fatal("failed cleanup lost owner or objects")
+	}
+	f.store.DeleteErr = nil
+	if err := f.store.Delete(ctx, f.store.Keys()[0]); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	for range 2 {
+		worker := service()
+		go func() { results <- worker.RunPendingDeletions(ctx) }()
+	}
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Error(err)
+		}
+	}
+	if len(f.store.Keys()) != 0 || e.count("SELECT count(*) FROM owners") != 0 || e.count("SELECT count(*) FROM accounts") != 0 {
+		t.Fatal("cleanup incomplete after retry")
+	}
+	if err := db.Cutover(ctx, e.dbURL, slog.New(slog.DiscardHandler), nil); err != nil {
+		t.Fatal(err)
+	}
+	if e.count("SELECT count(*) FROM accounts") != 0 {
+		t.Fatal("retry restored deleted account")
 	}
 }

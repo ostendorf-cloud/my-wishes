@@ -40,3 +40,13 @@ WHERE id IN (
     ORDER BY i.created_at DESC, i.id DESC
     OFFSET @keep::bigint
 );
+
+-- name: TrackPicture :exec
+INSERT INTO picture_objects (id, owner_id, image_key, created_at, updated_at)
+VALUES (@id, @owner_id, @image_key, @now, @now);
+
+-- name: ForgetPicture :exec
+DELETE FROM picture_objects WHERE image_key = @image_key;
+
+-- name: TrackedPictures :many
+SELECT image_key FROM picture_objects WHERE owner_id = @owner_id ORDER BY id;
