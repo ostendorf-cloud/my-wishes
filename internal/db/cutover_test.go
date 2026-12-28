@@ -160,7 +160,7 @@ func TestPopulatedCutover(t *testing.T) {
 	check("SELECT secret_ciphertext=$1 AND session_id IS NULL FROM totp_enrollments", sealed)
 	check("SELECT code_hash=$1 AND used_at IS NULL FROM totp_recovery_codes", recoveryHash)
 	check("SELECT token_id=k.id FROM mcp_refusals CROSS JOIN api_keys k")
-	svc, err := auth.NewAccounts(pool, importClock{now}, time.Hour, bytes.Repeat([]byte{1}, 32), false, func(context.Context, string) bool { return true })
+	svc, err := auth.NewAccounts(auth.Options{DB: pool, Cookies: auth.Cookies{SessionTTL: time.Hour}, TOTPKey: bytes.Repeat([]byte{1}, 32)}, importClock{now}, func(context.Context, string) bool { return true })
 	if err != nil {
 		t.Fatal(err)
 	}

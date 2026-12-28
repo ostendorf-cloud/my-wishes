@@ -439,7 +439,7 @@ func TestSharedDeletionRetriesPictureCleanup(t *testing.T) {
 	}
 	service := func() *accounts.Service {
 		t.Helper()
-		svc, err := auth.NewAccounts(e.pool, e.clock, time.Hour, make([]byte, 32), false, func(context.Context, string) bool { return true })
+		svc, err := auth.NewAccounts(auth.Options{DB: e.pool, Cookies: auth.Cookies{SessionTTL: time.Hour}, TOTPKey: make([]byte, 32)}, e.clock, func(context.Context, string) bool { return true })
 		if err != nil {
 			t.Fatal(err)
 		}

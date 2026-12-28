@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ostendorf-cloud/accounts-go"
+	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen/shared"
 	"github.com/ostendorf-cloud/my-wishes/internal/problem"
@@ -25,7 +26,26 @@ type accountBackend interface {
 	accounts.DeletionStore
 }
 
-type ownerStore struct{ accountBackend }
+type ownerStore struct {
+	accountBackend
+	created prometheus.Counter
+}
+
+func (s ownerStore) Create(ctx context.Context, c accounts.Credential, session accounts.Session) error {
+	err := s.accountBackend.Create(ctx, c, session)
+	if err == nil && s.created != nil {
+		s.created.Inc()
+	}
+	return err
+}
+
+func (s ownerStore) CreateIdentity(ctx context.Context, c accounts.Credential, identity accounts.Identity, email string, session accounts.Session) error {
+	err := s.accountBackend.CreateIdentity(ctx, c, identity, email, session)
+	if err == nil && s.created != nil {
+		s.created.Inc()
+	}
+	return err
+}
 
 // ReplacePassword keeps the first password on a provider account operator-only.
 // PostgreSQL rechecks the supplied snapshot under the account lock.
@@ -37,24 +57,24 @@ func (s ownerStore) ReplacePassword(ctx context.Context, c accounts.Credential, 
 }
 
 // NewAccounts applies the owner password and MCP policies to the shared service.
-func NewAccounts(pool *pgxpool.Pool, clock accounts.Clock, lifetime time.Duration, key []byte, signup bool, allow func(context.Context, string) bool) (*accounts.Service, error) {
-	backend, ok := accounts.NewPostgres(pool).(accountBackend)
+func NewAccounts(opts Options, clock accounts.Clock, allow func(context.Context, string) bool) (*accounts.Service, error) {
+	backend, ok := accounts.NewPostgres(opts.DB).(accountBackend)
 	if !ok {
 		return nil, fmt.Errorf("incomplete account storage")
 	}
 	svc, err := accounts.NewWithTOTP(accounts.Config{
-		Store: ownerStore{backend}, Clock: clock, Lifetime: lifetime, Allow: allow,
+		Store: ownerStore{backend, opts.AccountsCreated}, Clock: clock, Lifetime: opts.Cookies.SessionTTL, Allow: allow,
 		Admit: func(context.Context, accounts.Account) bool { return true },
 	}, accounts.TOTPConfig{Issuer: "My Wishes", CurrentVersion: "initial", Key: func(version string) []byte {
 		if version != "initial" {
 			return nil
 		}
-		return key
+		return opts.TOTPKey
 	}})
 	if err != nil {
 		return nil, fmt.Errorf("configure owner factors: %w", err)
 	}
-	svc, err = svc.WithSignInPolicy(accounts.SignInPolicy{DisableSignup: !signup})
+	svc, err = svc.WithSignInPolicy(accounts.SignInPolicy{DisableSignup: !opts.SignupEnabled})
 	if err != nil {
 		return nil, fmt.Errorf("configure password signup: %w", err)
 	}

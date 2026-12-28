@@ -49,7 +49,7 @@ func withProvider(next http.Handler, opts Options, box *SecretBox, allow func(co
 	}
 	o := flow.opts
 	binding := sha256.Sum256([]byte(strings.Join([]string{o.Issuer, o.ClientID, o.RedirectURL, o.RequiredClaim, o.RequiredValue, providerLanding}, "\x00")))
-	p := &providerHandler{oidcFlow: flow, Cookies: opts.Cookies, clock: accountClock(opts.Now), store: store, binding: binding, allow: allow, signup: opts.SignupEnabled, box: box}
+	p := &providerHandler{oidcFlow: flow, Cookies: opts.Cookies, clock: accountClock(opts.Now), store: ownerStore{store, opts.AccountsCreated}, binding: binding, allow: allow, signup: opts.SignupEnabled, box: box}
 	mux := http.NewServeMux()
 	mux.Handle("/", next)
 	mux.HandleFunc("GET "+providerCallback, p.callback)

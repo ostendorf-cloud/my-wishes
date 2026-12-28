@@ -15,16 +15,17 @@ import (
 
 	"github.com/ostendorf-cloud/my-wishes/internal/app"
 	"github.com/ostendorf-cloud/my-wishes/internal/auth"
+	"github.com/ostendorf-cloud/my-wishes/internal/config"
 	"github.com/ostendorf-cloud/my-wishes/internal/db"
 	"github.com/ostendorf-cloud/my-wishes/internal/httpserver"
 )
 
-func sharedBrowser(t *testing.T, provider *auth.OIDCOptions) (*env, *auth.BrowserAccounts) {
+func sharedBrowser(t *testing.T) (*env, *auth.BrowserAccounts) {
 	t.Helper()
 	ctx := t.Context()
 	e := preparedEnv(t)
 	logger := slog.New(slog.DiscardHandler)
-	opts := auth.Options{DB: e.pool, Logger: logger, Limiter: auth.NewLimiter(100, time.Minute, e.clock.Now), Now: e.clock.Now, Cookies: auth.Cookies{Insecure: true, SessionTTL: time.Hour}, TOTPKey: make([]byte, 32), SignupEnabled: provider == nil, OIDC: provider}
+	opts := auth.Options{DB: e.pool, Logger: logger, Limiter: auth.NewLimiter(100, time.Minute, e.clock.Now), Now: e.clock.Now, Cookies: auth.Cookies{Insecure: true, SessionTTL: time.Hour}, TOTPKey: make([]byte, 32), SignupEnabled: true}
 	deletion := accounts.DeletionConfig{Cleanup: e.app.Owner.CleanupAccount}
 	if _, err := auth.NewBrowserAccounts(ctx, opts, origin, deletion); err == nil {
 		t.Fatal("served before import")
@@ -48,7 +49,7 @@ func sharedBrowser(t *testing.T, provider *auth.OIDCOptions) (*env, *auth.Browse
 func TestSharedBrowserAccounts(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	e, browser := sharedBrowser(t, nil)
+	e, browser := sharedBrowser(t)
 	c := e.client()
 	credentials := map[string]string{"email": "ada@example.com", "password": password}
 	c.origin = "https://elsewhere.example"
@@ -91,7 +92,11 @@ func TestSharedBrowserAccounts(t *testing.T) {
 func TestSharedProviderReturn(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e, _ := sharedBrowser(t, &auth.OIDCOptions{Issuer: p.server.URL, ClientID: oidcClientID, ClientSecret: "secret", AppOrigin: origin, RedirectURL: oidcRedirect, Name: "Test provider", RequiredClaim: "groups", RequiredValue: "members"})
+	e := newEnv(t, withOIDC(p), func(cfg *config.Config) {
+		cfg.SignupEnabled = false
+		cfg.OIDC.RequiredClaim = "groups"
+		cfg.OIDC.RequiredValue = "members"
+	})
 	const email = "ada@example.com"
 	const subject = "a31813a0-75c4-48f1-af7a-87eac50c08de"
 	const results = "/v1/oidc/results"
@@ -160,6 +165,9 @@ func TestSharedProviderReturn(t *testing.T) {
 			t.Fatalf("provider return %+v: %d", tc, res.Status)
 		}
 	}
+	if n := e.counter("my_wishes_accounts_created_total"); n != 1 {
+		t.Fatalf("provider creations = %v, want 1", n)
+	}
 	if e.count("SELECT count(*) FROM oidc_identities") != 1 || e.count("SELECT count(*) FROM owners") != 1 {
 		t.Fatal("identity collision changed ownership")
 	}
@@ -212,6 +220,9 @@ func TestServerUsesOnlySharedCredentials(t *testing.T) {
 	e := newEnv(t)
 	c := e.client()
 	c.signup("ada@example.com")
+	if n := e.counter("my_wishes_accounts_created_total"); n != 1 {
+		t.Fatalf("password creations = %v, want 1", n)
+	}
 	if e.count("SELECT count(*) FROM accounts WHERE password_hash IS NOT NULL") != 1 || e.count("SELECT count(*) FROM owner_sessions") != 0 || e.count("SELECT count(*) FROM owners WHERE password_hash IS NOT NULL") != 0 {
 		t.Fatal("server wrote legacy credentials")
 	}

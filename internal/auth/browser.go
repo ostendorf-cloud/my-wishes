@@ -55,7 +55,7 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 		ok, _ := opts.Limiter.Allow("accounts:" + ClientKey(r, opts.ClientIPHeader))
 		return ok
 	}
-	svc, err := NewAccounts(opts.DB, clock, opts.Cookies.SessionTTL, opts.TOTPKey, opts.SignupEnabled, allow)
+	svc, err := NewAccounts(opts, clock, allow)
 	if err != nil {
 		return nil, err
 	}
