@@ -304,6 +304,9 @@
   },
   "settings": {
     "title": "Settings",
+    "totp": {
+      "fileName": "my-wishes-recovery-codes.txt"
+    },
     "passwordHelp": "Changing your password ends all sessions. Your API tokens stay valid.",
     "manageTokens": "Go to API tokens"
   },
@@ -349,7 +352,17 @@
     "language": "Language",
     "secret": "Copy this token now. It appears only once.",
     "codes": "Save these recovery codes now. Each works once.",
-    "setup": "Enter this key in your authenticator app.",
+    "setup": "Or import this address into the app.",
+    "scan": "Scan the QR code with your authenticator app, then enter the 6-digit code it shows.",
+    "qrLabel": "QR code for your authenticator app",
+    "setupKey": "Key to type if you cannot scan the code",
+    "openInApp": "Open in an authenticator app on this device",
+    "copyToken": "Copy token",
+    "tokenCopied": "Token copied",
+    "copyCodes": "Copy codes",
+    "codesCopied": "Recovery codes copied",
+    "copyFailed": "Nothing was copied. Select the text and copy it by hand.",
+    "downloadCodes": "Download as text",
     "remaining": "Recovery codes left",
     "recent": "Use recent sign-in",
     "verify": "Confirm your identity",

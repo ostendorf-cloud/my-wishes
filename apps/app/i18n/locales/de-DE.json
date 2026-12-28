@@ -304,6 +304,9 @@
   },
   "settings": {
     "title": "Einstellungen",
+    "totp": {
+      "fileName": "my-wishes-wiederherstellungscodes.txt"
+    },
     "passwordHelp": "Wenn du dein Passwort änderst, enden alle Sitzungen. Deine API-Tokens bleiben gültig.",
     "manageTokens": "Zu den API-Tokens"
   },
@@ -349,7 +352,17 @@
     "language": "Sprache",
     "secret": "Kopiere den Token jetzt. Er wird nur einmal angezeigt.",
     "codes": "Bewahre diese Wiederherstellungscodes sicher auf. Jeder gilt nur einmal.",
-    "setup": "Gib diesen Schlüssel in deiner Authenticator-App ein.",
+    "setup": "Oder übernimm diese Adresse in die App.",
+    "scan": "Scanne den QR-Code mit deiner Authenticator-App und gib dann den 6-stelligen Code ein, den sie zeigt.",
+    "qrLabel": "QR-Code für deine Authenticator-App",
+    "setupKey": "Schlüssel zum Abtippen, falls du den Code nicht scannen kannst",
+    "openInApp": "In einer Authenticator-App auf diesem Gerät öffnen",
+    "copyToken": "Token kopieren",
+    "tokenCopied": "Token kopiert",
+    "copyCodes": "Codes kopieren",
+    "codesCopied": "Wiederherstellungscodes kopiert",
+    "copyFailed": "Es wurde nichts kopiert. Markiere den Text und kopiere ihn von Hand.",
+    "downloadCodes": "Als Text herunterladen",
     "remaining": "Übrige Wiederherstellungscodes",
     "recent": "Letzte Anmeldung verwenden",
     "verify": "Identität bestätigen",

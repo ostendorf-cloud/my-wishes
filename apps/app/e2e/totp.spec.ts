@@ -1,5 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { button, enableFactor, enterCode, expect, login, signUp, submit, test } from './fixtures'
+import { readFile } from 'node:fs/promises'
+import { encode } from 'uqr'
+import {
+  button,
+  enableFactor,
+  enterCode,
+  expect,
+  expectAccessible,
+  expectNoSidewaysScroll,
+  login,
+  signUp,
+  submit,
+  test,
+} from './fixtures'
 
 test('turn on, sign in with a code and with a recovery code, then turn off', async ({ page }) => {
   await signUp(page)
@@ -39,3 +52,85 @@ test('cancel returns to the first step', async ({ page }) => {
   await expect(page.getByRole('dialog')).toBeHidden()
   await expect(button(page, 'Set up an authenticator')).toBeVisible()
 })
+
+for (const [locale, text] of [
+  [
+    'en-US',
+    {
+      setup: 'Set up an authenticator',
+      qr: 'QR code for your authenticator app',
+      link: 'Open in an authenticator app on this device',
+      otp: 'Authenticator code',
+      confirm: 'Confirm setup',
+      copy: 'Copy codes',
+      copied: 'Recovery codes copied',
+      failed: 'Nothing was copied.',
+      download: 'Download as text',
+      file: 'my-wishes-recovery-codes.txt',
+    },
+  ],
+  [
+    'de-DE',
+    {
+      setup: 'Authenticator einrichten',
+      qr: 'QR-Code für deine Authenticator-App',
+      link: 'In einer Authenticator-App auf diesem Gerät öffnen',
+      otp: 'Authenticator-Code',
+      confirm: 'Einrichtung bestätigen',
+      copy: 'Codes kopieren',
+      copied: 'Wiederherstellungscodes kopiert',
+      failed: 'Es wurde nichts kopiert.',
+      download: 'Als Text herunterladen',
+      file: 'my-wishes-wiederherstellungscodes.txt',
+    },
+  ],
+] as const) {
+  test('QR code, key and saving the recovery codes on a phone in ' + locale, async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.setViewportSize({ width: 360, height: 740 })
+    await signUp(page)
+    await page.goto('/' + locale + '/settings')
+    await button(page, text.setup).click()
+    await submit(page, text.setup)
+
+    const dialog = page.getByRole('dialog')
+    const uri = await dialog.getByRole('link', { name: text.link }).getAttribute('href')
+    expect(uri).toMatch(/^otpauth:\/\/totp\/.*[?&]secret=JBSWY3DPEHPK3PXP&/)
+    await expect(dialog.getByTestId('totp-key')).toHaveText('JBSW Y3DP EHPK 3PXP')
+    // The squares of the picture are the QR code of that same address.
+    const qr = dialog.getByRole('img', { name: text.qr })
+    await expect(qr).toBeInViewport({ ratio: 1 })
+    const drawn = await qr
+      .locator('rect[width="1"]')
+      .evaluateAll((all) => all.map((r) => `${r.getAttribute('x')},${r.getAttribute('y')}`))
+    const expected = encode(uri!, { ecc: 'M', border: 0 }).data.flatMap((row, y) =>
+      row.flatMap((dark, x) => (dark ? [`${x},${y}`] : [])),
+    )
+    expect(drawn).toEqual(expected)
+    await expectAccessible(page)
+    await expectNoSidewaysScroll(page)
+
+    await page.getByLabel(text.otp, { exact: true }).first().focus()
+    await page.keyboard.type('123456')
+    await submit(page, text.confirm)
+    await expect(dialog).toContainText('mockc-00000')
+    await expect(qr).toBeHidden()
+    await expectAccessible(page)
+    await expectNoSidewaysScroll(page)
+    const codes = Array.from({ length: 10 }, (_, i) => `mockc-0000${i}`).join('\n')
+    await button(page, text.copy).click()
+    await expect(page.getByText(text.copied)).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(codes)
+    const waiting = page.waitForEvent('download')
+    await button(page, text.download).click()
+    const download = await waiting
+    expect(download.suggestedFilename()).toBe(text.file)
+    expect(await readFile(await download.path(), 'utf8')).toBe(codes + '\n')
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error('refused'))
+    })
+    await button(page, text.copy).click()
+    await expect(page.getByText(text.failed)).toBeVisible()
+    await expect(dialog).toContainText('mockc-00009')
+  })
+}

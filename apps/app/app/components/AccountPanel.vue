@@ -59,6 +59,11 @@ watch(
     }
   },
 )
+// A value that is shown once stays when somebody clicks next to the dialog, for example on the message
+// about the copy.
+function keepValue(event: Event) {
+  if (value.value && !state.selected) event.preventDefault()
+}
 const trigger = ref<HTMLElement>()
 function rememberTrigger(event: MouseEvent) {
   if (event.target instanceof Element) trigger.value = event.target.closest('button') ?? undefined
@@ -104,7 +109,9 @@ function rememberTrigger(event: MouseEvent) {
         class="max-h-[90dvh] overflow-y-auto"
         :close-label="labels.dismiss"
         @close-auto-focus.prevent="trigger?.focus()"
+        @interact-outside="keepValue"
       >
+        <TotpSetup v-if="state.selected && state.result.setup" :uri="state.result.setup" />
         <CustomAccountForm
           v-if="state.selected"
           :key="state.selected.action"
@@ -114,10 +121,11 @@ function rememberTrigger(event: MouseEvent) {
           @submit="state.submit"
         />
         <template v-else-if="value">
-          <UiDialogTitle>{{ state.result.secret ? labels.secret : labels.codes }}</UiDialogTitle>
+          <UiDialogTitle class="pe-8">{{ state.result.secret ? labels.secret : labels.codes }}</UiDialogTitle>
           <UiDialogDescription class="break-all whitespace-pre-wrap">{{ value }}</UiDialogDescription>
+          <OneTimeValue :value="value" :kind="state.result.secret ? 'token' : 'codes'" />
           <UiDialogClose as-child
-            ><UiButton>{{ labels.dismiss }}</UiButton></UiDialogClose
+            ><UiButton variant="outline">{{ labels.dismiss }}</UiButton></UiDialogClose
           >
         </template>
       </CustomDialogContent>
