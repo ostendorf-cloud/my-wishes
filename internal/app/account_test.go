@@ -494,3 +494,128 @@ func TestSharedDeletionRetriesPictureCleanup(t *testing.T) {
 		t.Fatal("retry restored deleted account")
 	}
 }
+
+// pausePublication holds the object write while a deletion reaches the same account.
+type pausePublication struct {
+	picturetest.Memory
+	started chan struct{}
+	resume  chan struct{}
+}
+
+func (s *pausePublication) Put(ctx context.Context, key, mime string, body []byte) error {
+	close(s.started)
+	select {
+	case <-s.resume:
+		return s.Memory.Put(ctx, key, mime, body)
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestSharedDeletionWaitsForPublication(t *testing.T) {
+	t.Parallel()
+	for _, source := range []string{"upload", "link"} {
+		t.Run(source, func(t *testing.T) {
+			t.Parallel()
+			store := &pausePublication{started: make(chan struct{}), resume: make(chan struct{})}
+			image := picturetest.PNG(2, 2)
+			e := newEnvFull(t, &fakePreviewer{picture: image}, store)
+			c := e.client()
+			c.signup(totpEmail)
+			list := c.createList("Birthday")
+			wish := c.createWish(list, map[string]any{"title": "Book"})
+			path := "/wishes/" + wish.Id.String() + "/picture"
+			uploader := c.copy()
+			published := make(chan response, 1)
+			go func() {
+				if source == "link" {
+					published <- uploader.post(path+"-link", map[string]string{"picture_url": pictureLink})
+				} else {
+					published <- uploader.putRaw(path, octet, image)
+				}
+			}()
+			select {
+			case <-store.started:
+			case res := <-published:
+				t.Fatalf("store was not reached: %d", res.Status)
+			case <-time.After(10 * time.Second):
+				t.Fatal("no publication")
+			}
+			accepted := make(chan response, 1)
+			go func() {
+				accepted <- c.post("/v1/accounts/current/deletion", map[string]string{"current_password": password})
+			}()
+			func() {
+				defer close(store.resume)
+				deadline := time.Now().Add(10 * time.Second)
+				for e.count("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'") == 0 {
+					select {
+					case res := <-accepted:
+						t.Fatalf("deletion overtook publication: %d", res.Status)
+					default:
+					}
+					if time.Now().After(deadline) {
+						t.Fatal("deletion did not wait for picture")
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}()
+			if r := <-published; r.Status != 200 {
+				t.Fatalf("publish: %d", r.Status)
+			}
+			if r := <-accepted; r.Status != 202 {
+				t.Fatalf("accept: %d", r.Status)
+			}
+			browser, ok := e.app.Auth.(*auth.BrowserAccounts)
+			if !ok {
+				t.Fatal("missing shared accounts")
+			}
+			if err := browser.Accounts.RunPendingDeletions(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if len(store.Keys()) != 0 || e.count("SELECT count(*) FROM picture_objects") != 0 {
+				t.Fatal("orphaned picture")
+			}
+		})
+	}
+}
+
+func TestSharedDeletionRevokesAtomically(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	user := e.client()
+	user.signup(totpEmail)
+	const keys = "/v1/accounts/current/api-keys"
+	for _, input := range []map[string]string{
+		{"name": "expiry", "scope": "read", "expires_at": e.clock.Now().Add(time.Hour).Format(time.RFC3339)},
+		{"name": "unknown", "scope": "admin"},
+	} {
+		if res := user.post(keys, input); res.Status != 403 {
+			t.Fatalf("key policy: %d", res.Status)
+		}
+	}
+	key := user.createToken("Reader", "read")
+	other := user.copy()
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := e.pool.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("ALTER TABLE api_keys ADD CONSTRAINT force_abort CHECK (revoked_at IS NULL) NOT VALID")
+	const endpoint = "/v1/accounts/current/deletion"
+	proof := map[string]string{"current_password": password}
+	if res := user.post(endpoint, proof); res.Status != 500 {
+		t.Fatalf("forced failure: %d", res.Status)
+	}
+	if other.get("/me").Status != 200 || e.rpc(key.Token, "tools/list", nil).Status != 200 {
+		t.Fatal("partial revocation")
+	}
+	exec("ALTER TABLE api_keys DROP CONSTRAINT force_abort")
+	if res := user.post(endpoint, proof); res.Status != 202 {
+		t.Fatalf("retry: %d", res.Status)
+	}
+	if other.get("/me").Status != 401 || e.rpc(key.Token, "tools/list", nil).Status != 401 {
+		t.Fatal("accepted deletion left credentials usable")
+	}
+}

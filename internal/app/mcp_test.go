@@ -241,26 +241,36 @@ func TestOneOwnerCannotRevokeTheTokenOfAnother(t *testing.T) {
 
 func TestAnOwnerHasAtMostTwentyActiveTokens(t *testing.T) {
 	t.Parallel()
-	e := preparedEnv(t)
-	owner := e.client()
-	owner.signup("ada@example.com")
-	var first gen.ApiTokenCreated
-	for i := range 20 {
-		tok := owner.createToken("t", "read")
-		if i == 0 {
-			first = tok
-		}
-	}
-	wantCode(t, owner.post("/tokens", map[string]any{"name": "one too many", "scope": "read"}), http.StatusConflict, gen.Conflict)
+	for _, tc := range []struct {
+		name, path string
+		prepared   bool
+	}{
+		{"preparation", "/tokens", true},
+		{"shared", "/v1/accounts/current/api-keys", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := buildEnv(t, tc.prepared, nil, nil)
+			owner := e.client()
+			owner.signup("ada@example.com")
+			var first gen.ApiTokenCreated
+			for i := range 20 {
+				tok := owner.createToken("t", "read")
+				if i == 0 {
+					first = tok
+				}
+			}
+			wantCode(t, owner.post(tc.path, map[string]any{"name": "one too many", "scope": "read"}), http.StatusConflict, gen.Conflict)
 
-	// Another owner has a budget of their own, and revoking frees a place.
-	other := e.client()
-	other.signup("other@example.com")
-	other.createToken("t", "read")
-	if res := owner.delete("/tokens/" + first.Id.String()); res.Status != http.StatusNoContent {
-		t.Fatal(res.Status)
+			// Another owner has a budget of their own, and revoking frees a place.
+			other := e.client()
+			other.signup("other@example.com")
+			other.createToken("t", "read")
+			if res := owner.delete(tc.path + "/" + first.Id.String()); res.Status != http.StatusNoContent {
+				t.Fatal(res.Status)
+			}
+			owner.createToken("again", "read")
+		})
 	}
-	owner.createToken("again", "read")
 }
 
 func TestMCPNeedsAValidToken(t *testing.T) {
