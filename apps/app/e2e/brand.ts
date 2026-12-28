@@ -23,6 +23,23 @@ export async function expectIcons(page: Page, at: (path: string) => string, app 
     const bytes = await asset(file, 'image/png')
     expect(bytes.toString('hex', 0, 8)).toBe('89504e470d0a1a0a')
     expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([size, size])
+    const opaque = await page.evaluate(
+      async (url) => {
+        const image = new Image()
+        image.src = url
+        await image.decode()
+        const canvas = new OffscreenCanvas(image.width, image.height)
+        const context = canvas.getContext('2d')!
+        context.drawImage(image, 0, 0)
+        const { data } = context.getImageData(0, 0, image.width, image.height)
+        for (let i = 3; i < data.length; i += 4) {
+          if (data[i] !== 255) return false
+        }
+        return true
+      },
+      at('/' + file),
+    )
+    expect(opaque, file + ' must have an opaque background').toBe(true)
     return bytes
   }
 
