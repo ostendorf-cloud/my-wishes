@@ -104,6 +104,18 @@ func TestPopulatedCutover(t *testing.T) {
 	exec("INSERT INTO owner_identities(id,owner_id,issuer,subject,created_at,updated_at) VALUES($1,$1,'https://example.org','subject',$2,$2)", owner.ID, now)
 	exec("INSERT INTO api_tokens(id,owner_id,name,scope,token_hash,created_at,updated_at) VALUES($1,$1,'demo','read',$2,$3,$3)", owner.ID, token.Hash(bearer), now)
 	exec("INSERT INTO mcp_refusals(id,owner_id,token_id,token_name,tool,reason,created_at,updated_at) VALUES($1,$1,$1,'demo','write','scope',$2,$2)", owner.ID, now)
+	original := legacyRows(t, pool)
+	pool.Close()
+	backup := dbtest.Snapshot(t, url)
+	if err := db.Cutover(ctx, url, logger, box); err != nil {
+		t.Fatal(err)
+	}
+	// Restore to a separate database before any application writes.
+	url = dbtest.Snapshot(t, backup)
+	pool = sessionPool(t, url)
+	if legacyRows(t, pool) != original {
+		t.Fatal("restored compatibility view changed session data")
+	}
 	exec("CREATE OR REPLACE VIEW sessions AS SELECT id,token_hash,csrf_hash,owner_id,created_at,updated_at,expires_at FROM owner_sessions WHERE false")
 	if err := db.Cutover(ctx, url, logger, box); err == nil || !strings.Contains(err.Error(), "expected the owner session") {
 		t.Fatalf("altered view: %v", err)
@@ -186,10 +198,14 @@ func TestPopulatedCutover(t *testing.T) {
 		t.Fatalf("imported recovery code: %v", err)
 	}
 	check("SELECT used_at IS NOT NULL FROM totp_recovery_codes")
+	// Simulate completed cleanup of the newly projected owner.
+	exec("DELETE FROM owners WHERE id=$1", live.ID)
+	exec("DELETE FROM accounts WHERE id=$1", live.ID)
 	exec("UPDATE api_keys SET revoked_at=now(); UPDATE sessions SET revoked_at=now() WHERE revoked_at IS NULL")
 	if err := db.Cutover(ctx, url, logger, box); err != nil {
 		t.Fatal(err)
 	}
+	check("SELECT NOT EXISTS(SELECT 1 FROM accounts WHERE id=$1) AND NOT EXISTS(SELECT 1 FROM owners WHERE id=$1)", live.ID)
 	check("SELECT revoked_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sessions WHERE revoked_at IS NULL) FROM api_keys")
 	exec("DELETE FROM api_keys")
 	check("SELECT token_id IS NULL AND token_name='demo' FROM mcp_refusals")
