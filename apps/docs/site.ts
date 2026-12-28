@@ -10,7 +10,7 @@
 // folds a doubled base path into one.
 export const siteUrl = process.env.MY_WISHES_DOCS_URL || 'https://docs.my-wishes.de'
 
-// The languages of the site. The first is the default language, which has no prefix in its address.
+// The languages of the site. The first is the default language. Both languages have a prefix.
 // app.config.ts names the same two in duxt.locales.
 export const siteLocales = ['en-US', 'de-DE'] as const
 
