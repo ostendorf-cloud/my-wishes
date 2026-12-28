@@ -77,3 +77,17 @@ func (q *Queries) PruneSessionEnrollments(ctx context.Context, now time.Time) er
 	_, err := q.db.Exec(ctx, pruneSessionEnrollments, now)
 	return err
 }
+
+const pruneSessionThrottles = `-- name: PruneSessionThrottles :exec
+DELETE FROM credential_authorizations AS a
+USING sessions AS s
+WHERE a.session_id = s.id AND s.expires_at <= $1
+  AND a.stage = 'throttle' AND (a.locked_until IS NULL OR a.locked_until <= $1)
+`
+
+// Pruning above can turn an expired setup into a throttle in the same pass.
+// Only an active lock needs to outlive its session.
+func (q *Queries) PruneSessionThrottles(ctx context.Context, now time.Time) error {
+	_, err := q.db.Exec(ctx, pruneSessionThrottles, now)
+	return err
+}

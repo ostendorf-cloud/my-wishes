@@ -311,6 +311,23 @@ func waitForCleanup(t *testing.T, e *env, remaining int) {
 	}
 }
 
+func TestCleanupExpiresAbandonedSetup(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	c := e.client()
+	c.signup(totpEmail)
+	factor := beginSharedSetup(t, c)
+	wrong := map[string]string{"totp_code": factor.wrongCode(e)}
+	if res := c.post(enroll+"/confirm", wrong); res.Status != 401 {
+		t.Fatalf("wrong setup code = %d, want 401", res.Status)
+	}
+	e.clock.Advance(time.Hour)
+	waitForCleanup(t, e, 0)
+	if e.count("SELECT count(*) FROM credential_authorizations") != 0 {
+		t.Fatal("abandoned setup authorization remains")
+	}
+}
+
 func TestCleanupPreservesSetupLock(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)

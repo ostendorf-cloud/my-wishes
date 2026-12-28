@@ -133,6 +133,9 @@ func (b *BrowserAccounts) deleteExpiredSessions(ctx context.Context, now time.Ti
 		if err := q.PruneSessionAuthorizations(ctx, now); err != nil {
 			return fmt.Errorf("prune authorizations: %w", err)
 		}
+		if err := q.PruneSessionThrottles(ctx, now); err != nil {
+			return fmt.Errorf("prune session throttles: %w", err)
+		}
 		if err := q.PruneSessionChallenges(ctx, now); err != nil {
 			return fmt.Errorf("prune challenges: %w", err)
 		}

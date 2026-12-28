@@ -13,6 +13,14 @@ WITH retained AS (
 DELETE FROM credential_authorizations AS expired
 WHERE expired.expires_at <= @now AND (failed_attempts = 0 OR locked_until <= @now);
 
+-- Pruning above can turn an expired setup into a throttle in the same pass.
+-- Only an active lock needs to outlive its session.
+-- name: PruneSessionThrottles :exec
+DELETE FROM credential_authorizations AS a
+USING sessions AS s
+WHERE a.session_id = s.id AND s.expires_at <= @now
+  AND a.stage = 'throttle' AND (a.locked_until IS NULL OR a.locked_until <= @now);
+
 -- name: PruneSessionChallenges :exec
 WITH attempts AS (
     DELETE FROM oidc_attempts WHERE oidc_attempts.expires_at <= @now
