@@ -8,6 +8,7 @@
 // Usage: node scripts/image-csp.ts <site url>
 import { chromium } from '@playwright/test'
 import { expectFooterVersion } from '../../app/e2e/footer-version.ts'
+import { isAbortedPayload } from './request-failure.ts'
 
 const siteUrl = process.argv[2]
 if (!siteUrl) {
@@ -33,7 +34,10 @@ try {
     problems.push(`console error: ${message.text()}`)
   })
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`))
-  page.on('requestfailed', (request) => problems.push(`request failed: ${request.url()}`))
+  page.on('requestfailed', (request) => {
+    if (isAbortedPayload(request.url(), request.failure()?.errorText)) return
+    problems.push(`request failed: ${request.url()}`)
+  })
   // The console names no address for a status of 404, so the answer is checked here.
   page.on('response', (response) => {
     if (response.status() >= 400) problems.push(`${response.url()} answered ${response.status()}`)
