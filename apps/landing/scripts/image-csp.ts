@@ -4,13 +4,15 @@
 // Content-Security-Policy violation, a page error, a console error, a failed request or a request
 // to another origin. The page must work with no call outside its own origin.
 //
-// It opens both languages, switches the language and the theme with the controls of the page, and
-// opens the page of an unknown address and the path of an old guest link, which both answer 404.
+// It requires the root to redirect to a language with a 200 response. Only then may Chromium
+// cancel the first root document. It opens both languages and switches the language and theme.
+// An unknown address and an old guest link must both answer 404.
 //
 // Usage: node scripts/image-csp.ts <site url>
-import { chromium } from '@playwright/test'
+import { chromium, type Request } from '@playwright/test'
 import { expectIcons } from '../../app/e2e/brand.ts'
 import { expectFooterVersion } from '../../app/e2e/footer-version.ts'
+import { checkRedirect, isAbortedRoot, isMainNavigation } from './request-failure.ts'
 
 const siteUrl = process.argv[2]
 if (!siteUrl) {
@@ -39,18 +41,31 @@ try {
     problems.push(`console error: ${message.text()}`)
   })
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`))
-  page.on('requestfailed', (request) => problems.push(`request failed: ${request.url()}`))
+  const root = at('/')
+  const navigations: Request[] = []
+  page.on('requestfailed', (request) => {
+    const errorText = request.failure()?.errorText
+    if (isAbortedRoot(request, navigations[0], root, errorText)) return
+    problems.push(`request failed: ${request.url()} (${errorText ?? 'unknown error'})`)
+  })
   page.on('request', (request) => {
+    if (navigations.length < 2 && isMainNavigation(request, page.mainFrame())) navigations.push(request)
     const url = request.url()
     if (!url.startsWith('data:') && !url.startsWith('blob:') && new URL(url).origin !== origin) {
       problems.push(`request to another origin: ${url}`)
     }
   })
 
-  for (const path of ['/', '/en-US/', '/de-DE/']) {
+  const locales = ['/en-US/', '/de-DE/']
+  const start = await page.goto(root, { waitUntil: 'networkidle' })
+  if (start?.status() !== 200 || start.url() !== root || start.request() !== navigations[0])
+    throw new Error(`Expected the initial document at ${root} to answer 200, got ${start?.status()}`)
+  await page.waitForURL((url) => url.href !== root, { waitUntil: 'networkidle', timeout: 10_000 })
+  checkRedirect(locales.map(at), page.url(), (await navigations[1]?.response()) ?? null)
+
+  for (const path of locales) {
     const response = await page.goto(at(path), { waitUntil: 'networkidle' })
     if (response?.status() !== 200) problems.push(`${path} answered ${response?.status()}`)
-    if (path === '/') continue
     const header = response?.headers()['content-security-policy'] ?? ''
     if (!header.includes("script-src 'self'") || !header.includes("'sha256-"))
       problems.push(`${path}: the policy has no script hashes`)
@@ -187,4 +202,4 @@ if (problems.length > 0) {
   for (const problem of new Set(problems)) console.error(`image-csp: ${problem}`)
   process.exit(1)
 }
-console.log('image-csp: no policy violation, no failed request and no request to another origin')
+console.log('image-csp: no policy violation, no unexpected request failure and no request to another origin')
