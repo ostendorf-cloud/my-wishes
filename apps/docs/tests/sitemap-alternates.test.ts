@@ -15,7 +15,26 @@ test('pageOf names the page and its language, also with doubled base paths', () 
     locale: 'de-DE',
   })
   assert.deepEqual(pageOf(`${o}/en-US/guides/x`, locales), { key: `${o}/guides/x`, locale: 'en-US' })
-  assert.deepEqual(pageOf(`${o}/de-DE`, locales), { key: o, locale: 'de-DE' })
+})
+
+test('localized redirects never become locations or alternates', () => {
+  const intro = '/getting-started/what-is-my-wishes'
+  for (const prefix of ['', '/__ss_base__', '/__ss_base__/__ss_base__']) {
+    const files = new Map<string, string>()
+    for (const locale of locales) {
+      const root = `${o}${prefix}/${locale}`
+      const redirects = ['', '/', '///'].map((suffix) => entry(root + suffix)).join('')
+      files.set(locale, redirects + entry(root + intro))
+    }
+    for (const xml of withAlternates(files, locales, 'en-US').values()) {
+      assert.equal(xml.match(/<loc>/g)?.length, 1)
+      assert.equal(xml.match(/href=/g)?.length, 3)
+      for (const lang of [...locales, 'x-default']) {
+        const locale = lang === 'x-default' ? 'en-US' : lang
+        assert.ok(xml.includes(`href="${o}${prefix}/${locale}${intro}" hreflang="${lang}"`))
+      }
+    }
+  }
 })
 
 test('pageOf finds no page in an address without a language', () => {

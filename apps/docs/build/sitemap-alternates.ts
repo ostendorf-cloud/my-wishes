@@ -29,7 +29,9 @@ export function pageOf(loc: string, locales: string[]): { key: string; locale: s
   const match = /^(https?:\/\/[^/]+)(\/[^/]+)?(\/.*)?$/.exec(plain(loc))
   const first = match?.[2]?.slice(1)
   if (!match || !first || !locales.includes(first)) return undefined
-  return { key: `${match[1]}${match[3] ?? ''}`, locale: first }
+  const path = match[3]
+  if (!path || !/[^/]/.test(path)) return undefined
+  return { key: `${match[1]}${path}`, locale: first }
 }
 
 /**
@@ -104,8 +106,9 @@ export async function fixSitemaps(
   const folder = join(publicDir, '__sitemap__')
   const files = new Map<string, string>()
   for (const name of await readdir(folder).catch(() => [] as string[])) {
-    const [language] = name.split('.xml')
-    if (language !== undefined && locales.includes(language)) {
+    if (!name.endsWith('.xml')) continue
+    const language = name.slice(0, -4)
+    if (locales.includes(language)) {
       files.set(join(folder, name), await readFile(join(folder, name), 'utf8'))
     }
   }
