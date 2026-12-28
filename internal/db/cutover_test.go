@@ -185,6 +185,39 @@ func TestPopulatedCutover(t *testing.T) {
 		t.Fatalf("imported recovery code: %v", err)
 	}
 	check("SELECT used_at IS NOT NULL FROM totp_recovery_codes")
+	_ = challenge()
+	exec("ALTER TABLE api_keys ADD CONSTRAINT force_abort CHECK (revoked_at IS NULL) NOT VALID")
+	if r, err := auth.ResetAccountPassword(ctx, pool, owner.Email, true, now); err == nil || r.Password != "" {
+		t.Fatal("failed reset returned a password or succeeded")
+	}
+	check("SELECT password_hash=$2 FROM accounts WHERE id=$1", owner.ID, hash)
+	check("SELECT EXISTS(SELECT 1 FROM sessions WHERE account_id=$1 AND revoked_at IS NULL)", owner.ID)
+	check("SELECT EXISTS(SELECT 1 FROM totp_challenges WHERE consumed_at IS NULL)")
+	check("SELECT EXISTS(SELECT 1 FROM totp_recovery_codes)")
+	exec("ALTER TABLE api_keys DROP CONSTRAINT force_abort")
+	kept, err := auth.ResetAccountPassword(ctx, pool, owner.Email, false, now)
+	if err != nil || !kept.SecondFactorOn || !kept.HadPassword {
+		t.Fatalf("preserve factor: %v", err)
+	}
+	check("SELECT NOT EXISTS(SELECT 1 FROM totp_challenges)")
+	check("SELECT NOT EXISTS(SELECT 1 FROM sessions WHERE account_id=$1 AND revoked_at IS NULL)", owner.ID)
+	check("SELECT NOT EXISTS(SELECT 1 FROM api_keys WHERE account_id=$1 AND revoked_at IS NULL)", owner.ID)
+	check("SELECT used_at IS NOT NULL FROM totp_recovery_codes")
+	removed, err := auth.ResetAccountPassword(ctx, pool, owner.Email, true, now)
+	if err != nil || !removed.SecondFactorRemoved {
+		t.Fatalf("remove factor: %v", err)
+	}
+	check("SELECT NOT EXISTS(SELECT 1 FROM totp_recovery_codes)")
+	grant, err := svc.Login(ctx, owner.Email, removed.Password)
+	if err != nil || grant.Account.ID != owner.ID {
+		t.Fatalf("new password: %v", err)
+	}
+	first, err := auth.ResetAccountPassword(ctx, pool, " NEW@example.org ", false, now)
+	if err != nil || first.HadPassword || first.Password == "" {
+		t.Fatalf("first operator password: %v", err)
+	}
+	check("SELECT EXISTS(SELECT 1 FROM oidc_identities WHERE account_id=$1)", live.ID)
+	check("SELECT password_hash IS NULL FROM owners WHERE id=$1", live.ID)
 	// Simulate completed cleanup of the newly projected owner.
 	exec("DELETE FROM owners WHERE id=$1", live.ID)
 	exec("DELETE FROM oidc_identities WHERE account_id=$1", live.ID)
