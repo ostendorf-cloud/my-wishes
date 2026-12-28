@@ -14,3 +14,4 @@ CREATE TABLE oidc_returns (account_id uuid, issuer text, subject text);
 CREATE TABLE oidc_identities (account_id uuid NOT NULL, issuer text NOT NULL, subject text NOT NULL);
 CREATE TABLE account_mail_tokens (account_id uuid NOT NULL);
 CREATE TABLE passkey_ceremonies (account_id uuid);
+CREATE TABLE api_keys (id uuid NOT NULL, account_id uuid NOT NULL, name text NOT NULL, revoked_at timestamptz);

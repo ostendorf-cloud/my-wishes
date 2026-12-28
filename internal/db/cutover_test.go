@@ -8,6 +8,8 @@ import (
 	"crypto/sha256"
 	"errors"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -168,8 +170,12 @@ func TestPopulatedCutover(t *testing.T) {
 	testProviderPolicy(t, accounts.NewPostgres(pool), svc, live.ID, now)
 	check("SELECT password_hash IS NULL FROM owners WHERE id=$1", live.ID)
 	check("SELECT password_hash IS NULL FROM accounts WHERE id=$1", live.ID)
-	if principal, err := svc.VerifyAPIKey(ctx, bearer, "mcp", "read"); err != nil || principal.Account.ID != owner.ID {
-		t.Fatalf("imported key: %v", err)
+	mcp := auth.MCPKeys{Accounts: svc, Options: auth.Options{DB: pool, Logger: logger}}
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/mcp", nil)
+	req.Header.Set("Authorization", "Bearer "+bearer)
+	principal, key, err := mcp.AuthenticateToken(ctx, req)
+	if err != nil || principal.OwnerID != owner.ID || key.ID != owner.ID || key.Name != "demo" || key.Scope != auth.ScopeRead || key.CanWrite() {
+		t.Fatalf("imported read key: %v", err)
 	}
 	if a, err := svc.Current(ctx, session); err != nil || a.ID != owner.ID {
 		t.Fatalf("imported session: %v", err)
@@ -206,6 +212,9 @@ func TestPopulatedCutover(t *testing.T) {
 	kept, err := auth.ResetAccountPassword(ctx, pool, owner.Email, false, now)
 	if err != nil || !kept.SecondFactorOn || !kept.HadPassword {
 		t.Fatalf("preserve factor: %v", err)
+	}
+	if _, _, err := mcp.AuthenticateToken(ctx, req); err == nil {
+		t.Fatal("MCP accepted revoked key still present in legacy storage")
 	}
 	check("SELECT NOT EXISTS(SELECT 1 FROM totp_challenges)")
 	check("SELECT NOT EXISTS(SELECT 1 FROM sessions WHERE account_id=$1 AND revoked_at IS NULL)", owner.ID)
