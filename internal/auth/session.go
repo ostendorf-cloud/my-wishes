@@ -95,9 +95,14 @@ func (c Cookies) ClearOIDC(w http.ResponseWriter) {
 }
 
 func (c Cookies) cookie(name, value string, ttl time.Duration, httpOnly bool) *http.Cookie {
+	return c.expiringCookie(name, value, ttl, httpOnly, time.Time{})
+}
+
+func (c Cookies) expiringCookie(name, value string, ttl time.Duration, httpOnly bool, expires time.Time) *http.Cookie {
 	// Secure is off only for plain http on localhost, which the configuration allows for localhost origins alone.
 	cookie := &http.Cookie{ //nolint:gosec // See above.
 		Name:     name,
+		Expires:  expires,
 		Value:    value,
 		Path:     "/",
 		HttpOnly: httpOnly,

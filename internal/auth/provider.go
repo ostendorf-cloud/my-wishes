@@ -189,9 +189,7 @@ func (p *providerHandler) start(w http.ResponseWriter, r *http.Request, input pr
 		providerFailure(w, err)
 		return
 	}
-	cookie := p.cookie(p.OIDCName(), browser, a.ExpiresAt.Sub(now), true)
-	cookie.Expires = a.ExpiresAt
-	http.SetCookie(w, cookie)
+	http.SetCookie(w, p.expiringCookie(p.OIDCName(), browser, a.ExpiresAt.Sub(now), true, a.ExpiresAt))
 	url := p.oauth(provider).AuthCodeURL(state, options...)
 	providerJSON(w, 200, map[string]any{"authorization_url": url, "attempt_id": id})
 }

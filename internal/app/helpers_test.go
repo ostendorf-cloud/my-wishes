@@ -60,6 +60,7 @@ func (c *clock) Advance(d time.Duration) {
 
 // env is a running API on a fresh database.
 type env struct {
+	inputs   app.Options
 	prepared bool
 	t        *testing.T
 	server   *httptest.Server
@@ -174,7 +175,7 @@ func buildEnv(t *testing.T, prepared bool, previewer owner.Previewer, pictures p
 	}
 	srv := httptest.NewServer(a.Handler)
 	t.Cleanup(srv.Close)
-	return &env{prepared: prepared, t: t, server: srv, clock: clk, metrics: metrics, pool: pool, dbURL: url, app: a}
+	return &env{inputs: inputs, prepared: prepared, t: t, server: srv, clock: clk, metrics: metrics, pool: pool, dbURL: url, app: a}
 }
 
 // client is a browser: it keeps cookies and sends the CSRF token and the Origin header on its own.

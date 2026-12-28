@@ -223,3 +223,86 @@ func TestServerUsesOnlySharedCredentials(t *testing.T) {
 		t.Fatalf("owner access: %d", res.Status)
 	}
 }
+
+func TestLiveUpgradePreservesBrowserAndGuest(t *testing.T) {
+	t.Parallel()
+	e := preparedEnv(t)
+	user, guest := e.client(), e.client()
+	owner := user.signup(totpEmail)
+	list := user.createList("Before migration")
+	wish := user.createWish(list, map[string]any{"title": "Book"})
+	f := sharedFixture{env: e, owner: user, list: list, token: user.share(list)}
+	if res := guest.put(f.path(wish), map[string]any{}); res.Status >= 300 {
+		t.Fatalf("reservation: %d", res.Status)
+	}
+	key := user.createToken("Reader", "read")
+	factor := user.enableTotp()
+	e.server.Close()
+	ctx := t.Context()
+	box, err := auth.NewSecretBox(e.inputs.Config.TOTPKeyValue())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Cutover(ctx, e.dbURL, e.inputs.Logger, box); err != nil {
+		t.Fatal(err)
+	}
+	e.inputs.Metrics = httpserver.NewMetrics()
+	e.app, err = app.New(ctx, e.inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.prepared = false
+	e.server = httptest.NewServer(e.app.Handler)
+	t.Cleanup(e.server.Close)
+	if res := user.get("/me"); res.Status != 200 {
+		t.Fatalf("imported session: %d", res.Status)
+	}
+	if got := user.createList("After migration"); got.Id == list.Id {
+		t.Fatal("missing second list")
+	}
+	if find(t, f.view(t, guest), wish).Mine == nil {
+		t.Fatal("guest lost the reservation")
+	}
+	if res := e.rpc(key.Token, "tools/list", nil); res.Status != 200 {
+		t.Fatalf("imported MCP key: %d", res.Status)
+	}
+	if res := user.post("/v1/accounts/current/api-keys", map[string]string{"name": "new", "scope": "read"}); res.Status == 201 {
+		t.Fatal("import gave the session fresh proof")
+	}
+	if res := user.delete("/v1/sessions/current"); res.Status != 204 {
+		t.Fatalf("logout: %d", res.Status)
+	}
+	if res := user.get("/me"); res.Status != 401 {
+		t.Fatal("logout kept the session")
+	}
+	login := func(field, value string) int {
+		t.Helper()
+		client := e.client()
+		res := client.post("/v1/sessions", loginBody())
+		if res.Status != 202 {
+			t.Fatalf("challenge: %d", res.Status)
+		}
+		var v struct{ Challenge string }
+		res.decode(t, &v)
+		res = client.post("/v1/sessions/complete", map[string]string{"challenge": v.Challenge, field: value})
+		if res.Status == 200 {
+			var account struct{ ID string }
+			res.decode(t, &account)
+			if account.ID != owner.Id.String() {
+				t.Fatal("changed owner")
+			}
+		}
+		return res.Status
+	}
+	for _, proof := range []struct{ field, value string }{{"totp_code", factor.code(e)}, {"recovery_code", factor.codes[0]}} {
+		if status := login(proof.field, proof.value); status != 200 {
+			t.Fatalf("imported %s: %d", proof.field, status)
+		}
+		if status := login(proof.field, proof.value); status != 401 {
+			t.Fatalf("replayed %s: %d", proof.field, status)
+		}
+	}
+	if find(t, f.view(t, guest), wish).Mine == nil {
+		t.Fatal("owner logout changed guest access")
+	}
+}

@@ -43,17 +43,14 @@ export async function secureApp(app: string, run: (page: Page) => Promise<void>)
     const headers = {
       ...req.headers,
       origin: app,
-      cookie: req.headers.cookie?.replaceAll('__Host-wishlist_', 'wishlist_') ?? '',
+      cookie: req.headers.cookie?.replaceAll('__Host-', '') ?? '',
     }
     const upstream = request(
       (path.startsWith('/api/') ? apiOrigin : app) + path,
       { method: req.method, headers },
       (reply) => {
         const cookies = reply.headers['set-cookie']
-        if (cookies)
-          reply.headers['set-cookie'] = cookies.map(
-            (value) => value.replace(/^wishlist_/, '__Host-wishlist_') + '; Secure',
-          )
+        if (cookies) reply.headers['set-cookie'] = cookies.map((value) => '__Host-' + value + '; Secure')
         res.writeHead(reply.statusCode ?? 502, reply.headers)
         reply.pipe(res)
       },
