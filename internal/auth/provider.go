@@ -9,12 +9,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/ostendorf-cloud/accounts-go"
 	"golang.org/x/oauth2"
 
@@ -30,6 +34,7 @@ const (
 type providerHandler struct {
 	*oidcFlow
 	Cookies
+	logger  *slog.Logger
 	clock   accounts.Clock
 	store   accountBackend
 	binding [32]byte
@@ -49,7 +54,7 @@ func withProvider(next http.Handler, opts Options, box *SecretBox, allow func(co
 	}
 	o := flow.opts
 	binding := sha256.Sum256([]byte(strings.Join([]string{o.Issuer, o.ClientID, o.RedirectURL, o.RequiredClaim, o.RequiredValue, providerLanding}, "\x00")))
-	p := &providerHandler{oidcFlow: flow, Cookies: opts.Cookies, clock: accountClock(opts.Now), store: ownerStore{store, opts.AccountsCreated}, binding: binding, allow: allow, signup: opts.SignupEnabled, box: box}
+	p := &providerHandler{logger: opts.Logger, oidcFlow: flow, Cookies: opts.Cookies, clock: accountClock(opts.Now), store: ownerStore{store, opts.AccountsCreated}, binding: binding, allow: allow, signup: opts.SignupEnabled, box: box}
 	mux := http.NewServeMux()
 	mux.Handle("/", next)
 	mux.HandleFunc("GET "+providerCallback, p.callback)
@@ -83,6 +88,47 @@ func providerJSON(w http.ResponseWriter, status int, v any) {
 
 func providerError(w http.ResponseWriter, status int, code string) {
 	providerJSON(w, status, map[string]any{"code": code, "status": status, "detail": http.StatusText(status)})
+}
+
+// Provider responses, URLs and database errors can contain private values.
+// Only report fixed reasons, error types and structured status codes.
+func providerCause(err error) string {
+	var pg *pgconn.PgError
+	var exchange *oauth2.RetrieveError
+	var network net.Error
+	switch {
+	case errors.As(err, &pg):
+		return "SQLSTATE " + pg.Code
+	case errors.As(err, &exchange) && exchange.Response != nil:
+		return fmt.Sprintf("HTTP %d", exchange.Response.StatusCode)
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return "connection refused"
+	case errors.As(err, &network) && network.Timeout():
+		return "timeout"
+	case errors.Is(err, accounts.ErrUnauthorized):
+		return "unauthorized"
+	case errors.Is(err, accounts.ErrForbidden):
+		return "forbidden"
+	case errors.Is(err, accounts.ErrConflict):
+		return "conflict"
+	}
+	for errors.Unwrap(err) != nil {
+		err = errors.Unwrap(err)
+	}
+	return fmt.Sprintf("%T", err)
+}
+
+func (p *providerHandler) logFailure(w http.ResponseWriter, r *http.Request, reason string, err error) {
+	log := p.logger.With("request_id", w.Header().Get("X-Request-ID"), "reason", reason)
+	if err != nil {
+		log = log.With("cause", providerCause(err))
+	}
+	log.WarnContext(r.Context(), "provider operation failed")
+}
+
+func (p *providerHandler) internal(w http.ResponseWriter, r *http.Request, reason string, err error) {
+	p.logFailure(w, r, reason, err)
+	providerError(w, 500, "internal")
 }
 
 type providerInput struct {
@@ -135,12 +181,13 @@ func (p *providerHandler) start(w http.ResponseWriter, r *http.Request, input pr
 	ctx := r.Context()
 	provider, err := p.discover(ctx)
 	if err != nil {
+		p.logFailure(w, r, "discovery failed", err)
 		providerError(w, 502, "oidc_failed")
 		return
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
-		providerError(w, 500, "internal")
+		p.internal(w, r, "create attempt ID", err)
 		return
 	}
 	state, nonce, browser, verifier := oauth2.GenerateVerifier(), oauth2.GenerateVerifier(), oauth2.GenerateVerifier(), oauth2.GenerateVerifier()
@@ -154,7 +201,7 @@ func (p *providerHandler) start(w http.ResponseWriter, r *http.Request, input pr
 	if r.URL.Path != "/v1/sessions/oidc/start" {
 		c, err = p.current(r)
 		if err != nil {
-			providerFailure(w, err)
+			p.failure(w, r, "read session", err)
 			return
 		}
 		result.Attempt.AccountID = c.ID
@@ -165,7 +212,7 @@ func (p *providerHandler) start(w http.ResponseWriter, r *http.Request, input pr
 			op = accounts.LinkOIDC
 			proof, err = p.authorize(c, input)
 			if err != nil {
-				providerFailure(w, err)
+				p.failure(w, r, "authorize link", err)
 				return
 			}
 		case "/v1/accounts/current/deletion/oidc/start":
@@ -186,7 +233,7 @@ func (p *providerHandler) start(w http.ResponseWriter, r *http.Request, input pr
 		}
 	}
 	if err := p.store.SaveReturn(ctx, result, c, p.clock, op, proof); err != nil {
-		providerFailure(w, err)
+		p.failure(w, r, "save return", err)
 		return
 	}
 	http.SetCookie(w, p.expiringCookie(p.OIDCName(), browser, a.ExpiresAt.Sub(now), true, a.ExpiresAt))
@@ -200,34 +247,53 @@ func (p *providerHandler) callback(w http.ResponseWriter, r *http.Request) {
 	defer http.Redirect(w, r, p.opts.AppOrigin+providerLanding, http.StatusSeeOther)
 	ctx := r.Context()
 	q := r.URL.Query()
-	if len(q["state"]) != 1 || !p.allow(ctx, "oidc") {
+	if len(q["state"]) != 1 {
+		p.logFailure(w, r, "invalid state", nil)
+		return
+	}
+	if !p.allow(ctx, "oidc") {
+		p.logFailure(w, r, "callback rate limited", nil)
 		return
 	}
 	result, err := p.store.ClaimReturn(ctx, providerID, digest(q.Get("state")), cookieDigest(r, p.OIDCName()), p.clock.Now())
 	if err != nil {
+		p.logFailure(w, r, "claim return", err)
 		return
 	}
 	a := result.Attempt
 	result.Phase = "refused"
-	if a.Config == p.binding && a.Method == "S256" && a.Verifier != nil && len(q["code"]) == 1 && q.Get("code") != "" && !q.Has("error") && (!q.Has("iss") || len(q["iss"]) == 1 && q.Get("iss") == p.opts.Issuer) {
+	switch {
+	case q.Has("error"):
+		p.logFailure(w, r, "provider returned an error", nil)
+	case len(q["code"]) != 1 || q.Get("code") == "":
+		p.logFailure(w, r, "missing authorization code", nil)
+	case a.Config != p.binding || a.Method != "S256" || a.Verifier == nil:
+		p.logFailure(w, r, "invalid attempt configuration", nil)
+	case q.Has("iss") && (len(q["iss"]) != 1 || q.Get("iss") != p.opts.Issuer):
+		p.logFailure(w, r, "callback issuer mismatch", nil)
+	default:
 		var fresh time.Time
 		if a.Kind != "login" {
 			fresh = a.CreatedAt
 		}
-		claims, _, err := p.exchange(ctx, *a.Verifier, a.Nonce, q.Get("code"), fresh, p.clock.Now())
-		if err != nil {
+		claims, reason, err := p.exchange(ctx, *a.Verifier, a.Nonce, q.Get("code"), fresh, p.clock.Now())
+		switch {
+		case err != nil:
+			p.logFailure(w, r, reason, err)
 			result.Phase = "failed"
-		} else if claims.Allowed {
+		case claims.Allowed:
 			result.Phase = "ready"
 			result.Identity = accounts.Identity{Issuer: claims.Issuer, Subject: claims.Subject}
 			// A known identity needs no email proof. An empty value cannot provision an account.
 			if claims.EmailVerified {
 				result.Email = claims.Email
 			}
+		default:
+			p.logFailure(w, r, "required claim missing", nil)
 		}
 	}
 	if err := p.store.FinishReturn(ctx, result, p.clock.Now()); err != nil {
-		return
+		p.logFailure(w, r, "finish return", err)
 	}
 }
 
@@ -239,6 +305,10 @@ func (p *providerHandler) redeem(w http.ResponseWriter, r *http.Request, input p
 		return
 	}
 	result, err := p.store.FindReturn(ctx, input.Attempt, cookieDigest(r, p.OIDCName()), p.clock.Now())
+	if err != nil && !errors.Is(err, accounts.ErrUnauthorized) && !errors.Is(err, accounts.ErrForbidden) {
+		p.internal(w, r, "find return", err)
+		return
+	}
 	if err != nil || result.Path != providerLanding || result.Attempt.Config != p.binding || result.SessionHash != cookieDigest(r, p.SessionName()) {
 		providerError(w, 410, "oidc_stale")
 		return
@@ -246,12 +316,20 @@ func (p *providerHandler) redeem(w http.ResponseWriter, r *http.Request, input p
 	var c accounts.Credential
 	if result.Attempt.Kind != "login" {
 		c, err = p.current(r)
+		if err != nil && !errors.Is(err, accounts.ErrUnauthorized) && !errors.Is(err, accounts.ErrForbidden) {
+			p.internal(w, r, "read return session", err)
+			return
+		}
 		if err != nil || c.ID != result.Attempt.AccountID {
 			providerError(w, 410, "oidc_stale")
 			return
 		}
 	}
-	if p.store.TakeReturn(ctx, result, p.clock.Now()) != nil {
+	if err := p.store.TakeReturn(ctx, result, p.clock.Now()); err != nil {
+		if !errors.Is(err, accounts.ErrUnauthorized) {
+			p.internal(w, r, "take return", err)
+			return
+		}
 		providerError(w, 410, "oidc_stale")
 		return
 	}
@@ -269,6 +347,11 @@ func (p *providerHandler) redeem(w http.ResponseWriter, r *http.Request, input p
 		return
 	}
 	if err := p.login(ctx, w, result); err != nil {
+		if !errors.Is(err, accounts.ErrUnauthorized) && !errors.Is(err, accounts.ErrForbidden) && !errors.Is(err, accounts.ErrConflict) {
+			p.internal(w, r, "sign in identity", err)
+			return
+		}
+		p.logFailure(w, r, "sign in identity", err)
 		providerError(w, 403, "oidc_refused")
 	}
 }

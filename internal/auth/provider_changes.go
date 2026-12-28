@@ -16,7 +16,7 @@ import (
 	"github.com/ostendorf-cloud/my-wishes/internal/token"
 )
 
-func providerFailure(w http.ResponseWriter, err error) {
+func (p *providerHandler) failure(w http.ResponseWriter, r *http.Request, reason string, err error) {
 	switch {
 	case errors.Is(err, accounts.ErrUnauthorized):
 		providerError(w, 401, "unauthorized")
@@ -29,7 +29,7 @@ func providerFailure(w http.ResponseWriter, err error) {
 	case errors.Is(err, accounts.ErrInvalid):
 		providerError(w, 400, "invalid")
 	default:
-		providerError(w, 500, "internal")
+		p.internal(w, r, reason, err)
 	}
 }
 
@@ -100,12 +100,12 @@ func (p *providerHandler) firstFactors() accounts.FirstFactors {
 
 func (p *providerHandler) unlink(w http.ResponseWriter, r *http.Request, in providerInput) {
 	if in.Provider != providerID || strings.TrimSpace(in.Subject) == "" {
-		providerFailure(w, accounts.ErrInvalid)
+		providerError(w, 400, "invalid")
 		return
 	}
 	c, err := p.current(r)
 	if err != nil {
-		providerFailure(w, err)
+		p.failure(w, r, "read session", err)
 		return
 	}
 	proof, err := p.authorize(c, in)
@@ -114,7 +114,7 @@ func (p *providerHandler) unlink(w http.ResponseWriter, r *http.Request, in prov
 		err = p.store.UnlinkIdentity(r.Context(), c, cookieDigest(r, p.SessionName()), p.clock, i, p.firstFactors(), proof)
 	}
 	if err != nil {
-		providerFailure(w, err)
+		p.failure(w, r, "unlink identity", err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -148,7 +148,7 @@ func (p *providerHandler) finishChange(w http.ResponseWriter, r *http.Request, v
 		err = accounts.ErrInvalid
 	}
 	if err != nil {
-		providerFailure(w, err)
+		p.failure(w, r, "finish identity change", err)
 		return
 	}
 	providerJSON(w, 202, out)
@@ -159,7 +159,7 @@ func (p *providerHandler) methods(w http.ResponseWriter, r *http.Request) {
 	h := cookieDigest(r, p.SessionName())
 	c, _, err := p.store.Active(ctx, h, p.clock.Now())
 	if err != nil {
-		providerFailure(w, err)
+		p.failure(w, r, "read session", err)
 		return
 	}
 	q := r.URL.Query()
@@ -170,12 +170,12 @@ func (p *providerHandler) methods(w http.ResponseWriter, r *http.Request) {
 	cursor := q.Get("cursor")
 	after, decodeErr := hex.DecodeString(cursor)
 	if err != nil || limit < 1 || limit > 64 || decodeErr != nil || cursor != strings.ToLower(cursor) || len(after) != 0 && len(after) != 32 {
-		providerFailure(w, accounts.ErrInvalid)
+		providerError(w, 400, "invalid")
 		return
 	}
 	m, err := p.store.SignInSnapshot(ctx, c.ID, h, p.clock, p.firstFactors(), int32(limit), after)
 	if err != nil {
-		providerFailure(w, err)
+		p.failure(w, r, "list sign-in methods", err)
 		return
 	}
 	items := make([]map[string]any, 0, len(m.Links))

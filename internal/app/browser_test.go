@@ -3,6 +3,7 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"net/http"
@@ -99,60 +100,10 @@ func TestSharedProviderReturn(t *testing.T) {
 	})
 	const email = "ada@example.com"
 	const subject = "a31813a0-75c4-48f1-af7a-87eac50c08de"
-	const results = "/v1/oidc/results"
-	const login = "/v1/sessions/oidc/start"
-	const link = "/v1/accounts/current/oidc/start"
-	const proof = "/v1/accounts/current/credential-changes/oidc/start"
+	const login, link, proof = providerLogin, providerLink, providerProof
 	attempt := func(c *client, path, sub string, allowed, verified bool) response {
 		t.Helper()
-		input := map[string]any{"provider": "keycloak", "redirect": true}
-		if path == proof {
-			input["operation"] = "change_password"
-		}
-		start := c.post(path, input)
-		if cookie := c.cookies["wishlist_oidc"]; cookie == nil || cookie.MaxAge != 300 || cookie.Expires.IsZero() || !cookie.HttpOnly {
-			t.Fatal("missing five-minute browser proof")
-		}
-		if start.Status != 200 {
-			t.Fatalf("provider start: %d", start.Status)
-		}
-		var v struct {
-			URL string `json:"authorization_url"`
-			ID  string `json:"attempt_id"`
-		}
-		start.decode(t, &v)
-		u, err := url.Parse(v.URL)
-		if err != nil {
-			t.Fatal("invalid provider URL")
-		}
-		q := u.Query()
-		claims := map[string]any{"iss": p.server.URL, "sub": sub, "aud": oidcClientID, "nonce": q.Get("nonce"), "email": email, "email_verified": verified, "exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix()}
-		if path != login {
-			if q.Get("prompt") != "login" || q.Get("max_age") != "0" {
-				t.Fatal("missing fresh authentication request")
-			}
-			claims["auth_time"] = e.clock.Now().Unix()
-		}
-		if allowed {
-			claims["groups"] = []string{"members"}
-		}
-		p.mu.Lock()
-		p.codes["example"] = pendingCode{claims: claims, challenge: q.Get("code_challenge")}
-		p.mu.Unlock()
-		callback := c.get("/auth/oidc/callback?code=example&state=" + url.QueryEscape(q.Get("state")))
-		if callback.Status != 303 || callback.Header.Get("Location") != origin+"/account/return" || path == login && c.cookies["wishlist_session"] != nil {
-			t.Fatalf("callback: %d", callback.Status)
-		}
-		body := map[string]string{"attempt_id": v.ID}
-		if res := e.client().post(results, body); res.Status != 410 {
-			t.Fatalf("wrong browser: %d", res.Status)
-		}
-		before := c.copy()
-		res := c.post(results, body)
-		if replay := before.post(results, body); replay.Status != 410 {
-			t.Fatalf("replayed result: %d", replay.Status)
-		}
-		return res
+		return signIn{sub: sub, email: email, verified: verified}.shared(t, p, c, path, allowed)
 	}
 	for _, tc := range []struct {
 		sub               string
@@ -364,7 +315,7 @@ func TestSharedAccountRouteMetrics(t *testing.T) {
 	c.get("/v1/sessions/current")
 	c.post("/v1/accounts/current/deletion", map[string]string{"current_password": password})
 	rec := httptest.NewRecorder()
-	e.metrics.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	e.metrics.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
 	for _, route := range []string{"POST /api/v1/accounts", "DELETE /api/v1/accounts/current/api-keys/{id}", "GET /api/v1/sessions/current", "POST /api/v1/accounts/current/deletion"} {
 		if !contains(rec.Body.Bytes(), `route="`+route+`"`) {
 			t.Errorf("missing route %q", route)
@@ -372,5 +323,120 @@ func TestSharedAccountRouteMetrics(t *testing.T) {
 	}
 	if contains(rec.Body.Bytes(), key.Id.String(), "unmatched") {
 		t.Error("unexpected raw or unmatched route")
+	}
+}
+
+const (
+	providerResults = "/v1/oidc/results"
+	providerLogin   = "/v1/sessions/oidc/start"
+	providerLink    = "/v1/accounts/current/oidc/start"
+	providerProof   = "/v1/accounts/current/credential-changes/oidc/start"
+)
+
+func (in signIn) shared(t *testing.T, p *fakeProvider, c *client, path string, allowed bool) response {
+	e := c.env
+	t.Helper()
+	input := map[string]any{"provider": "keycloak", "redirect": true}
+	if path == providerProof {
+		input["operation"] = "change_password"
+	}
+	start := c.post(path, input)
+	if cookie := c.cookies["wishlist_oidc"]; cookie == nil || cookie.MaxAge != 300 || cookie.Expires.IsZero() || !cookie.HttpOnly {
+		t.Fatal("missing five-minute browser proof")
+	}
+	if start.Status != 200 {
+		t.Fatalf("provider start: %d", start.Status)
+	}
+	var v struct {
+		URL string `json:"authorization_url"`
+		ID  string `json:"attempt_id"`
+	}
+	start.decode(t, &v)
+	u, err := url.Parse(v.URL)
+	if err != nil {
+		t.Fatal("invalid provider URL")
+	}
+	q := u.Query()
+	claims := map[string]any{"iss": p.server.URL, "sub": in.sub, "aud": oidcClientID, "nonce": q.Get("nonce"), "email": in.email, "email_verified": in.verified, "exp": time.Now().Add(time.Hour).Unix(), "iat": time.Now().Unix()}
+	if path != providerLogin {
+		if q.Get("prompt") != "login" || q.Get("max_age") != "0" {
+			t.Fatal("missing fresh authentication request")
+		}
+		claims["auth_time"] = e.clock.Now().Unix()
+	}
+	if allowed {
+		claims["groups"] = []string{"members"}
+	}
+	if in.claims != nil {
+		in.claims(claims)
+	}
+	p.mu.Lock()
+	p.codes["example"] = pendingCode{claims: claims, challenge: q.Get("code_challenge")}
+	p.mu.Unlock()
+	params := url.Values{"code": {"example"}, "state": {q.Get("state")}}
+	if in.query != nil {
+		in.query(params)
+	}
+	callback := c.get("/auth/oidc/callback?" + params.Encode())
+	if callback.Status != 303 || callback.Header.Get("Location") != origin+"/account/return" || path == providerLogin && c.cookies["wishlist_session"] != nil {
+		t.Fatalf("callback: %d", callback.Status)
+	}
+	body := map[string]string{"attempt_id": v.ID}
+	if res := e.client().post(providerResults, body); res.Status != 410 {
+		t.Fatalf("wrong browser: %d", res.Status)
+	}
+	if in.before != nil {
+		in.before(c)
+	}
+	before := c.copy()
+	res := c.post(providerResults, body)
+	if replay := before.post(providerResults, body); replay.Status != 410 {
+		t.Fatalf("replayed result: %d", replay.Status)
+	}
+	return res
+}
+
+func TestSharedProviderFailureLogs(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := preparedEnv(t, withOIDC(p))
+	var logs bytes.Buffer
+	e.inputs.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	upgradeBrowser(t, e)
+	in := signIn{sub: "private-subject", email: "private@example.com", verified: true}
+	in.query = func(q url.Values) { q.Set("code", "private-code") }
+	if res := in.shared(t, p, e.client(), providerLogin, true); res.Status != 502 || res.code(t) != "oidc_failed" {
+		t.Fatalf("exchange failure = %d", res.Status)
+	}
+	in.query = nil
+	if _, err := e.pool.Exec(t.Context(), "ALTER TABLE sessions ADD CONSTRAINT refuse_insert CHECK (false)"); err != nil {
+		t.Fatal(err)
+	}
+	if res := in.shared(t, p, e.client(), providerLogin, true); res.Status != 500 || res.code(t) != "internal" {
+		t.Fatalf("storage failure = %d", res.Status)
+	}
+	e.server.Close()
+	for _, want := range []string{"code exchange failed", "HTTP 400", "sign in identity", "SQLSTATE 23514", "POST /api/v1/oidc/results"} {
+		if !contains(logs.Bytes(), want) {
+			t.Errorf("log missing %q", want)
+		}
+	}
+	if contains(logs.Bytes(), in.sub, in.email, "private-code", p.server.URL, "access_token", "id_token") {
+		t.Error("private provider data logged")
+	}
+}
+
+func TestSharedProviderDiscoveryFailure(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	p.server.Close()
+	e := preparedEnv(t, withOIDC(p))
+	var logs bytes.Buffer
+	e.inputs.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	upgradeBrowser(t, e)
+	res := e.client().post(providerLogin, map[string]any{"provider": "keycloak", "redirect": true})
+	e.server.Close()
+	if res.Status != 502 || res.code(t) != "oidc_failed" || !contains(logs.Bytes(), "discovery failed") || !contains(logs.Bytes(), "connection refused") || contains(logs.Bytes(), p.server.URL) {
+		t.Fatal("expected a safe discovery failure with cause")
 	}
 }
