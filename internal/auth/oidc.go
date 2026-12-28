@@ -4,6 +4,7 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
@@ -255,12 +256,16 @@ type idClaims struct {
 // exchange trades the code for tokens and checks the ID token: signature, issuer, audience,
 // expiry and nonce. reason is the text for the log when err is set.
 func (s *Service) exchange(ctx context.Context, state loginState, code string) (idClaims, string, error) {
-	provider, err := s.oidc.discover(ctx)
+	return s.oidc.exchange(ctx, state.Verifier, sha256.Sum256([]byte(state.Nonce)), code, time.Time{})
+}
+
+func (f *oidcFlow) exchange(ctx context.Context, verifier string, nonce [32]byte, code string, freshSince time.Time) (idClaims, string, error) {
+	provider, err := f.discover(ctx)
 	if err != nil {
 		return idClaims{}, "discovery failed", err
 	}
-	hctx := oidc.ClientContext(ctx, s.oidc.http)
-	tok, err := s.oidc.oauth(provider).Exchange(hctx, code, oauth2.VerifierOption(state.Verifier))
+	hctx := oidc.ClientContext(ctx, f.http)
+	tok, err := f.oauth(provider).Exchange(hctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
 		return idClaims{}, "code exchange failed", err
 	}
@@ -268,20 +273,28 @@ func (s *Service) exchange(ctx context.Context, state loginState, code string) (
 	if raw == "" {
 		return idClaims{}, "no ID token", errors.New("the token response has no id_token")
 	}
-	idToken, err := provider.Verifier(&oidc.Config{ClientID: s.oidc.opts.ClientID}).Verify(hctx, raw)
+	idToken, err := provider.Verifier(&oidc.Config{ClientID: f.opts.ClientID}).Verify(hctx, raw)
 	if err != nil {
 		return idClaims{}, "ID token is not valid", err
 	}
-	if state.Nonce == "" || subtle.ConstantTimeCompare([]byte(idToken.Nonce), []byte(state.Nonce)) != 1 {
+	if idToken.Nonce == "" || sha256.Sum256([]byte(idToken.Nonce)) != nonce {
 		return idClaims{}, "nonce does not match", errors.New("nonce does not match")
 	}
 	var body struct {
-		Email string `json:"email"`
+		Email    string  `json:"email"`
+		Party    *string `json:"azp"`
+		AuthTime int64   `json:"auth_time"`
 		// Some providers send the flag as the text "true".
 		EmailVerified any `json:"email_verified"`
 	}
 	if err := idToken.Claims(&body); err != nil {
 		return idClaims{}, "claims are not readable", err
+	}
+	if (body.Party != nil && *body.Party != f.opts.ClientID) || (len(idToken.Audience) > 1 && body.Party == nil) {
+		return idClaims{}, "wrong authorized party", errors.New("invalid authorized party")
+	}
+	if !freshSince.IsZero() && (body.AuthTime < freshSince.Unix() || body.AuthTime > time.Now().Unix()) {
+		return idClaims{}, "fresh authentication required", errors.New("invalid authentication time")
 	}
 	email := strings.TrimSpace(body.Email)
 	if !validEmail(email) {
@@ -291,12 +304,12 @@ func (s *Service) exchange(ctx context.Context, state loginState, code string) (
 		return idClaims{}, "no subject", errors.New("the subject is empty")
 	}
 	allowed := true
-	if s.oidc.opts.RequiredClaim != "" {
+	if f.opts.RequiredClaim != "" {
 		var all map[string]any
 		if err := idToken.Claims(&all); err != nil {
 			return idClaims{}, "claims are not readable", err
 		}
-		allowed = holds(all[s.oidc.opts.RequiredClaim], s.oidc.opts.RequiredValue)
+		allowed = holds(all[f.opts.RequiredClaim], f.opts.RequiredValue)
 	}
 	verified := body.EmailVerified == true || body.EmailVerified == "true"
 	return idClaims{Issuer: idToken.Issuer, Subject: idToken.Subject, Email: email, EmailVerified: verified, Allowed: allowed}, "", nil

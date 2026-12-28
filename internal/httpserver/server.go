@@ -95,7 +95,9 @@ func New(opts Options) (http.Handler, error) {
 	// A path or a method the contract does not know gets the problem answer, not the plain text of the mux.
 	root := http.NewServeMux()
 	if opts.Accounts != nil {
-		root.Handle(APIBasePath+"/v1/", http.StripPrefix(APIBasePath, opts.Accounts))
+		accountHandler := http.StripPrefix(APIBasePath, opts.Accounts)
+		root.Handle(APIBasePath+"/v1/", accountHandler)
+		root.Handle(APIBasePath+"/auth/oidc/callback", accountHandler)
 	}
 	if opts.MCP != nil {
 		root.Handle(MCPPath, opts.MCP)

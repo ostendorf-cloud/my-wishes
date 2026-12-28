@@ -66,6 +66,15 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 	if err != nil {
 		return nil, fmt.Errorf("build account handler: %w", err)
 	}
+	if opts.OIDC != nil {
+		if opts.OIDC.AppOrigin != origin || opts.OIDC.RedirectURL != origin+"/api"+providerCallback {
+			return nil, errors.New("provider callback must use the app origin")
+		}
+		h, err = withProvider(h, opts, box, allow)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return &BrowserAccounts{
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			h.ServeHTTP(w, r.WithContext(reqctx.With(r.Context(), w, r)))

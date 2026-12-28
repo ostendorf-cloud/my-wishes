@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package auth
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/google/uuid"
+	"github.com/ostendorf-cloud/accounts-go"
+	"golang.org/x/oauth2"
+
+	"github.com/ostendorf-cloud/my-wishes/internal/token"
+)
+
+const (
+	providerID       = "keycloak"
+	providerLanding  = "/account/return"
+	providerCallback = "/auth/oidc/callback"
+)
+
+type providerHandler struct {
+	*oidcFlow
+	Cookies
+	clock   accounts.Clock
+	store   accountBackend
+	binding [32]byte
+	allow   func(context.Context, string) bool
+	signup  bool
+	box     *SecretBox
+}
+
+func withProvider(next http.Handler, opts Options, box *SecretBox, allow func(context.Context, string) bool) (http.Handler, error) {
+	flow, err := newOIDCFlow(*opts.OIDC)
+	if err != nil {
+		return nil, err
+	}
+	store, ok := accounts.NewPostgres(opts.DB).(accountBackend)
+	if !ok {
+		return nil, errors.New("missing provider storage")
+	}
+	o := flow.opts
+	binding := sha256.Sum256([]byte(strings.Join([]string{o.Issuer, o.ClientID, o.RedirectURL, o.RequiredClaim, o.RequiredValue, providerLanding}, "\x00")))
+	p := &providerHandler{oidcFlow: flow, Cookies: opts.Cookies, clock: accountClock(opts.Now), store: store, binding: binding, allow: allow, signup: opts.SignupEnabled, box: box}
+	mux := http.NewServeMux()
+	mux.Handle("/", next)
+	mux.HandleFunc("GET "+providerCallback, p.callback)
+	mux.HandleFunc("GET /v1/sign-in-methods", func(w http.ResponseWriter, _ *http.Request) {
+		providerJSON(w, 200, map[string]any{"password": true, "signup": p.signup, "passkey": false, "password_reset": false, "providers": []any{p.label()}})
+	})
+	mux.HandleFunc("POST /v1/sessions/oidc/start", p.post(p.start))
+	mux.HandleFunc("POST /v1/oidc/results", p.post(p.redeem))
+	return mux, nil
+}
+
+func (p *providerHandler) label() map[string]string {
+	return map[string]string{"id": providerID, "display_name": p.opts.Name}
+}
+
+func providerJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Cache-Control", "no-store")
+	if status >= 400 {
+		w.Header().Set("Content-Type", "application/problem+json")
+	} else {
+		w.Header().Set("Content-Type", "application/json")
+	}
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func providerError(w http.ResponseWriter, status int, code string) {
+	providerJSON(w, status, map[string]any{"code": code, "status": status, "detail": http.StatusText(status)})
+}
+
+type providerInput struct {
+	Provider string    `json:"provider"`
+	Redirect bool      `json:"redirect"`
+	Attempt  uuid.UUID `json:"attempt_id"`
+}
+
+func (p *providerHandler) post(fn func(http.ResponseWriter, *http.Request, providerInput)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Header.Values("Origin")) != 1 || r.Header.Get("Origin") != p.opts.AppOrigin {
+			providerError(w, 403, "forbidden")
+			return
+		}
+		if !p.allow(r.Context(), "oidc") {
+			providerError(w, 429, "limited")
+			return
+		}
+		var input providerInput
+		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+		d.DisallowUnknownFields()
+		if r.URL.RawQuery != "" || len(r.CookiesNamed(p.SessionName())) > 1 || d.Decode(&input) != nil || d.Decode(new(any)) != io.EOF {
+			providerError(w, 400, "invalid")
+			return
+		}
+		fn(w, r, input)
+	}
+}
+
+func digest(value string) [32]byte { return sha256.Sum256([]byte(value)) }
+func cookieDigest(r *http.Request, name string) [32]byte {
+	v := r.CookiesNamed(name)
+	if len(v) != 1 || !token.Valid(v[0].Value, tokenBytes) {
+		return [32]byte{}
+	}
+	return digest(v[0].Value)
+}
+
+func (p *providerHandler) start(w http.ResponseWriter, r *http.Request, input providerInput) {
+	if input.Provider != providerID || !input.Redirect || input.Attempt != uuid.Nil {
+		providerError(w, 400, "invalid")
+		return
+	}
+	ctx := r.Context()
+	provider, err := p.discover(ctx)
+	if err != nil {
+		providerError(w, 502, "oidc_failed")
+		return
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		providerError(w, 500, "internal")
+		return
+	}
+	state, nonce, browser, verifier := oauth2.GenerateVerifier(), oauth2.GenerateVerifier(), oauth2.GenerateVerifier(), oauth2.GenerateVerifier()
+	now := p.clock.Now().UTC()
+	a := accounts.OIDCAttempt{State: digest(state), Nonce: digest(nonce), Browser: digest(browser), Config: p.binding, Kind: "login", Provider: providerID, Issuer: p.opts.Issuer, ClientID: p.opts.ClientID, RedirectURI: p.opts.RedirectURL, Method: "S256", Verifier: &verifier, CreatedAt: now, ExpiresAt: now.Add(5 * time.Minute)}
+	result := accounts.OIDCReturn{ID: id, Attempt: a, Path: providerLanding, Phase: "pending", SessionHash: cookieDigest(r, p.SessionName())}
+	if err := p.store.SaveReturn(ctx, result, accounts.Credential{}, p.clock, "", accounts.Authorization{}); err != nil {
+		providerError(w, 500, "internal")
+		return
+	}
+	p.SetOIDC(w, browser)
+	url := p.oauth(provider).AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier))
+	providerJSON(w, 200, map[string]any{"authorization_url": url, "attempt_id": id})
+}
+
+func (p *providerHandler) callback(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	defer http.Redirect(w, r, p.opts.AppOrigin+providerLanding, http.StatusSeeOther)
+	ctx := r.Context()
+	q := r.URL.Query()
+	if len(q["state"]) != 1 || !p.allow(ctx, "oidc") {
+		return
+	}
+	result, err := p.store.ClaimReturn(ctx, providerID, digest(q.Get("state")), cookieDigest(r, p.OIDCName()), p.clock.Now())
+	if err != nil {
+		return
+	}
+	a := result.Attempt
+	result.Phase = "refused"
+	if a.Config == p.binding && a.Method == "S256" && a.Verifier != nil && len(q["code"]) == 1 && q.Get("code") != "" && !q.Has("error") && (!q.Has("iss") || len(q["iss"]) == 1 && q.Get("iss") == p.opts.Issuer) {
+		claims, _, err := p.exchange(ctx, *a.Verifier, a.Nonce, q.Get("code"), time.Time{})
+		if err != nil {
+			result.Phase = "failed"
+		} else if claims.Allowed {
+			result.Phase = "ready"
+			result.Identity = accounts.Identity{Issuer: claims.Issuer, Subject: claims.Subject}
+			// A known identity needs no email proof. An empty value cannot provision an account.
+			if claims.EmailVerified {
+				result.Email = claims.Email
+			}
+		}
+	}
+	if err := p.store.FinishReturn(ctx, result, p.clock.Now()); err != nil {
+		return
+	}
+}
+
+func (p *providerHandler) redeem(w http.ResponseWriter, r *http.Request, input providerInput) {
+	ctx := r.Context()
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	if input.Attempt.Version() != 7 || input.Provider != "" || input.Redirect {
+		providerError(w, 400, "invalid")
+		return
+	}
+	result, err := p.store.FindReturn(ctx, input.Attempt, cookieDigest(r, p.OIDCName()), p.clock.Now())
+	if err != nil || result.Path != providerLanding || result.Attempt.Config != p.binding || result.SessionHash != cookieDigest(r, p.SessionName()) || result.Attempt.Kind != "login" || p.store.TakeReturn(ctx, result, p.clock.Now()) != nil {
+		providerError(w, 410, "oidc_stale")
+		return
+	}
+	p.ClearOIDC(w)
+	if result.Phase == "failed" {
+		providerError(w, 502, "oidc_failed")
+		return
+	}
+	if result.Phase != "ready" || result.Identity.Issuer != p.opts.Issuer {
+		providerError(w, 403, "oidc_refused")
+		return
+	}
+	if err := p.login(ctx, w, result); err != nil {
+		providerError(w, 403, "oidc_refused")
+	}
+}
+
+func (p *providerHandler) login(ctx context.Context, w http.ResponseWriter, result accounts.OIDCReturn) error {
+	c, err := p.store.Owner(ctx, result.Identity)
+	create := errors.Is(err, accounts.ErrUnauthorized)
+	if create {
+		if !validEmail(result.Email) {
+			return accounts.ErrUnauthorized
+		}
+		id, err := uuid.NewV7()
+		if err != nil {
+			return err
+		}
+		c = accounts.Credential{Account: accounts.Account{ID: id, Email: result.Email}, EmailKey: emailKey(result.Email)}
+	} else if err != nil {
+		return err
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return err
+	}
+	session, csrf, challenge := oauth2.GenerateVerifier(), oauth2.GenerateVerifier(), oauth2.GenerateVerifier()
+	now := p.clock.Now().UTC()
+	grant := accounts.Session{ID: id, CreatedAt: now, ExpiresAt: now.Add(p.SessionTTL), TokenHash: digest(session), CSRFHash: digest(csrf)}
+	if create {
+		err = p.store.CreateIdentity(ctx, c, result.Identity, result.Email, grant)
+	} else {
+		var pending bool
+		h := digest(challenge)
+		pending, err = p.store.LoginReturnIdentity(ctx, c, result.Identity, p.clock, &h, grant, result.Attempt.ExpiresAt)
+		if err == nil && pending {
+			providerJSON(w, 202, map[string]any{"kind": "login", "challenge": challenge, "expires_at": result.Attempt.ExpiresAt})
+			return nil
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("sign in identity: %w", err)
+	}
+	p.SetOwner(w, session, csrf)
+	providerJSON(w, 200, map[string]any{"id": c.ID, "email": c.Email})
+	return nil
+}
