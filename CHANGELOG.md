@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.5.0](https://github.com/ostendorf-cloud/my-wishes/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+### Features
+
+- **footer:** show the running version beside the legal links ([#44](https://github.com/ostendorf-cloud/my-wishes/pull/44))
+
+### Bug Fixes
+
+- **landing:** verify the language redirect before accepting an abort ([#47](https://github.com/ostendorf-cloud/my-wishes/pull/47))
+- **web:** use My Wishes and the gift across all three sites ([#46](https://github.com/ostendorf-cloud/my-wishes/pull/46))
+
 ## [v0.4.0](https://github.com/ostendorf-cloud/my-wishes/compare/v0.3.1...v0.4.0) (2026-12-27)
 
 ### Breaking Changes
