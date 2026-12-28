@@ -120,6 +120,12 @@ func checkActivation(ctx context.Context, conn sqlcgen.DBTX, key FactorReader) e
 	if err := checkBindings(ctx, conn); err != nil {
 		return err
 	}
+	return CheckAccountKey(ctx, conn, key)
+}
+
+// CheckAccountKey verifies every active enrollment before serving requests.
+// Operator recovery remains available without the key.
+func CheckAccountKey(ctx context.Context, conn sqlcgen.DBTX, key FactorReader) error {
 	q := shared.New(conn)
 	page := shared.ConfirmedFactorSecretsParams{PageSize: 100}
 	for {
