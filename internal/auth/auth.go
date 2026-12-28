@@ -219,8 +219,13 @@ func (s *Service) Authenticate(ctx context.Context, r *http.Request) (Session, e
 
 // CheckCSRF requires the session’s CSRF token in both the cookie and header.
 func (s *Service) CheckCSRF(r *http.Request, session Session) error {
+	return s.opts.Cookies.CheckCSRF(r, session)
+}
+
+// CheckCSRF binds both copies of the proof to the authenticated session.
+func (c Cookies) CheckCSRF(r *http.Request, session Session) error {
 	values := r.Header.Values(CSRFHeader)
-	cookies := r.CookiesNamed(s.opts.Cookies.CSRFName())
+	cookies := r.CookiesNamed(c.CSRFName())
 	if len(values) != 1 || len(cookies) != 1 || values[0] == "" || values[0] != cookies[0].Value ||
 		!token.Equal(token.Hash(values[0]), session.CSRFHash) {
 		return problem.ErrForbidden

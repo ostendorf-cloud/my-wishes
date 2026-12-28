@@ -180,8 +180,31 @@ func TestPopulatedCutover(t *testing.T) {
 	if a, err := svc.Current(ctx, session); err != nil || a.ID != owner.ID {
 		t.Fatalf("imported session: %v", err)
 	}
+	sessions := auth.OwnerSessions{Pool: pool, Clock: importClock{now}}
+	write := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/lists", nil)
+	write.Header.Set("Authorization", "Bearer "+bearer)
+	write.Header.Add("Cookie", sessions.GuestName()+"="+session)
+	if _, err := sessions.Authenticate(ctx, write); err == nil {
+		t.Fatal("owner route accepted guest or MCP credentials")
+	}
+	write.Header.Add("Cookie", sessions.SessionName()+"="+session)
+	current, err := sessions.Authenticate(ctx, write)
+	if err != nil || current.OwnerID != owner.ID || !current.HasPassword || !current.TOTPEnabled {
+		t.Fatalf("imported owner cookie: %v", err)
+	}
+	write.Header.Set(auth.CSRFHeader, csrf)
+	if sessions.CheckCSRF(write, current) == nil {
+		t.Fatal("accepted header without cookie")
+	}
+	write.Header.Add("Cookie", sessions.CSRFName()+"="+csrf)
+	if err := sessions.CheckCSRF(write, current); err != nil {
+		t.Fatalf("imported CSRF: %v", err)
+	}
 	if err := svc.Logout(ctx, session, csrf); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := sessions.Authenticate(ctx, write); err == nil {
+		t.Fatal("owner route accepted revoked session")
 	}
 	challenge := func() string {
 		t.Helper()

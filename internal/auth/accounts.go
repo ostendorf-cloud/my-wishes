@@ -4,11 +4,18 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
+	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ostendorf-cloud/accounts-go"
+
+	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen/shared"
+	"github.com/ostendorf-cloud/my-wishes/internal/problem"
+	"github.com/ostendorf-cloud/my-wishes/internal/token"
 )
 
 type accountBackend interface {
@@ -61,4 +68,32 @@ func NewAccounts(pool *pgxpool.Pool, clock accounts.Clock, lifetime time.Duratio
 			return channel == "mcp" && k.ExpiresAt == nil && permission == ScopeRead && (k.Scope == ScopeRead || k.Scope == ScopeWrite)
 		},
 	})
+}
+
+// OwnerSessions supplies the owner routes with the same live sessions as accounts-go.
+type OwnerSessions struct {
+	Cookies
+	Pool  *pgxpool.Pool
+	Clock accounts.Clock
+}
+
+// Authenticate accepts one owner cookie. A bearer key never identifies a browser.
+func (s OwnerSessions) Authenticate(ctx context.Context, r *http.Request) (Session, error) {
+	cookies := r.CookiesNamed(s.SessionName())
+	if len(cookies) != 1 || !token.Valid(cookies[0].Value, tokenBytes) {
+		return Session{}, problem.ErrUnauthenticated
+	}
+	digest := sha256.Sum256([]byte(cookies[0].Value))
+	c, csrf, err := accounts.NewPostgres(s.Pool).Active(ctx, digest, s.Clock.Now())
+	if errors.Is(err, accounts.ErrUnauthorized) {
+		return Session{}, problem.ErrUnauthenticated
+	}
+	if err != nil {
+		return Session{}, problem.ErrInternal.WithCause(fmt.Errorf("read account session: %w", err))
+	}
+	factor, err := shared.New(s.Pool).HasConfirmedFactor(ctx, c.ID)
+	if err != nil {
+		return Session{}, problem.ErrInternal.WithCause(fmt.Errorf("read account factor: %w", err))
+	}
+	return Session{OwnerID: c.ID, Email: c.Email, HasPassword: c.PasswordHash != nil, TOTPEnabled: factor, CSRFHash: csrf[:]}, nil
 }
