@@ -48,6 +48,7 @@ spec:
           {{- end }}
           env:
             {{- include "my-wishes.databaseEnv" . | nindent 12 }}
+            {{- include "my-wishes.totpEnv" . | nindent 12 }}
             - name: MY_WISHES_LOG_LEVEL
               value: {{ .Values.api.logLevel | quote }}
             {{- with .Values.api.databaseWait }}
