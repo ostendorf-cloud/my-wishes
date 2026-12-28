@@ -3,17 +3,22 @@
 import { expect, type Page } from '@playwright/test'
 import { checkCopy } from '../../app/scripts/i18n-check-lib.ts'
 
-export async function expectLandingCopy(page: Page, locale: string) {
-  const messages = await page.evaluate(() => {
+export async function landingMessages(page: Page) {
+  return await page.evaluate(() => {
     const result: Record<string, string> = { body: document.body.innerText, title: document.title }
-    for (const element of document.querySelectorAll('meta[content], [aria-label], [alt], [title]')) {
+    const elements = document.querySelectorAll('meta[content], [aria-label], [alt], [title]')
+    for (const [index, element] of elements.entries()) {
       for (const attr of ['content', 'aria-label', 'alt', 'title']) {
         const value = element.getAttribute(attr)
-        if (value) result[element.outerHTML.slice(0, 80) + attr] = value
+        if (value) result[`${element.localName}[${index}].${attr}`] = value
       }
     }
     return result
   })
+}
+
+export async function expectLandingCopy(page: Page, locale: string) {
+  const messages = await landingMessages(page)
   expect(checkCopy({ name: locale, messages }, true)).toEqual([])
   expect(Object.values(messages).join(' ')).not.toContain('{productName}')
   await expect(page.getByRole('banner')).toContainText('My Wishes')

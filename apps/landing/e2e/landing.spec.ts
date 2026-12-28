@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { expectIcons } from '../../app/e2e/brand.ts'
-import { expectLandingCopy } from './copy.ts'
+import { expectLandingCopy, landingMessages } from './copy.ts'
 import { expectFooterVersion } from '../../app/e2e/footer-version.ts'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page, type Route } from '@playwright/test'
@@ -33,6 +33,14 @@ const test = base.extend({
     await use(page)
     expect(problems).toEqual([])
   },
+})
+
+test('keeps both accessible labels on elements with repeated markup', async ({ page }) => {
+  const prefix = 'x'.repeat(80)
+  await page.setContent(
+    ['First', 'Second'].map((label) => `<button class="${prefix}" aria-label="${label}"></button>`).join(''),
+  )
+  expect(Object.values(await landingMessages(page))).toEqual(expect.arrayContaining(['First', 'Second']))
 })
 
 const pages = [
