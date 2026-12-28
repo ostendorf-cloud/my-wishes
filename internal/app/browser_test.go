@@ -5,6 +5,7 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"encoding/base32"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -438,5 +439,150 @@ func TestSharedProviderDiscoveryFailure(t *testing.T) {
 	e.server.Close()
 	if res.Status != 502 || res.code(t) != "oidc_failed" || !contains(logs.Bytes(), "discovery failed") || !contains(logs.Bytes(), "connection refused") || contains(logs.Bytes(), p.server.URL) {
 		t.Fatal("expected a safe discovery failure with cause")
+	}
+}
+
+func TestSharedProviderRefusals(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := newEnv(t, withOIDC(p))
+	for _, tc := range []struct {
+		name   string
+		claims func(map[string]any)
+		query  func(url.Values)
+	}{
+		{"nonce", func(v map[string]any) { v["nonce"] = "other" }, nil},
+		{"issuer", func(v map[string]any) { v["iss"] = "https://other.example" }, nil},
+		{"audience", func(v map[string]any) { v["aud"] = "other" }, nil},
+		{"expiry", func(v map[string]any) { v["exp"] = time.Now().Add(-time.Hour).Unix() }, nil},
+		{"missing code", nil, func(q url.Values) { q.Del("code") }},
+		{"provider error", nil, func(q url.Values) { q.Set("error", "access_denied") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := signIn{sub: "known", email: totpEmail, verified: true, claims: tc.claims, query: tc.query}
+			res := in.shared(t, p, e.client(), providerLogin, true)
+			if tc.query != nil {
+				wantCode(t, res, 403, "oidc_refused")
+			} else {
+				wantCode(t, res, 502, "oidc_failed")
+			}
+		})
+	}
+	if e.count("SELECT count(*) FROM accounts") != 0 || e.count("SELECT count(*) FROM sessions") != 0 {
+		t.Error("refusal created an account or session")
+	}
+}
+
+func TestSharedProviderBindings(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := newEnv(t, withOIDC(p))
+	c, other := e.client(), e.client()
+	in := signIn{sub: "known", email: totpEmail, verified: true}
+	if res := in.shared(t, p, c, providerLogin, true); res.Status != 200 {
+		t.Fatalf("login = %d", res.Status)
+	}
+	other.signup("other@example.com")
+	wantCode(t, in.shared(t, p, other, providerLink, true), 401, "unauthorized")
+	for _, path := range []string{providerLink, providerProof} {
+		for _, missing := range []bool{false, true} {
+			proof := in
+			if path == providerLink {
+				proof.sub = "new"
+			}
+			proof.claims = func(v map[string]any) {
+				if missing {
+					delete(v, "auth_time")
+				} else {
+					v["auth_time"] = e.clock.Now().Add(-time.Hour).Unix()
+				}
+			}
+			wantCode(t, proof.shared(t, p, c, path, true), 502, "oidc_failed")
+		}
+	}
+	in.before = func(browser *client) {
+		for _, name := range []string{"wishlist_session", "wishlist_csrf"} {
+			browser.cookies[name] = other.cookies[name]
+		}
+	}
+	wantCode(t, in.shared(t, p, c.copy(), providerProof, true), 410, "oidc_stale")
+	if e.count("SELECT count(*) FROM oidc_identities") != 1 {
+		t.Error("identity links changed")
+	}
+}
+
+func TestSharedProviderLimit(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := newEnv(t, withOIDC(p), func(cfg *config.Config) { cfg.AuthAttempts = 1 })
+	c := e.client()
+	input := map[string]any{"provider": "keycloak", "redirect": true}
+	if res := c.post(providerLogin, input); res.Status != 200 {
+		t.Fatalf("first start = %d", res.Status)
+	}
+	wantCode(t, c.post(providerLogin, input), 429, "limited")
+	e.clock.Advance(time.Minute)
+	if res := c.post(providerLogin, input); res.Status != 200 {
+		t.Fatalf("after window = %d", res.Status)
+	}
+}
+
+func TestSharedProviderSecondFactor(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := newEnv(t, withOIDC(p))
+	c := e.client()
+	owner := c.signup(totpEmail)
+	in := signIn{sub: "known", email: totpEmail, verified: true}
+	if res := in.shared(t, p, c, providerLink, true); res.Status != 204 {
+		t.Fatalf("link = %d", res.Status)
+	}
+	const enroll = "/v1/accounts/current/totp-enrollments"
+	start := c.post(enroll, map[string]string{"current_password": password})
+	if start.Status != 201 {
+		t.Fatalf("enrollment = %d", start.Status)
+	}
+	var provisioning struct {
+		URI string `json:"provisioning_uri"`
+	}
+	start.decode(t, &provisioning)
+	u, err := url.Parse(provisioning.URI)
+	if err != nil {
+		t.Fatal("invalid provisioning URI")
+	}
+	raw, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(u.Query().Get("secret"))
+	if err != nil {
+		t.Fatal("invalid enrollment")
+	}
+	factor := totpAccount{secret: raw}
+	confirm := c.post(enroll+"/confirm", map[string]string{"totp_code": factor.code(e)})
+	if confirm.Status != 200 {
+		t.Fatalf("confirmation = %d", confirm.Status)
+	}
+	var codes struct {
+		Values []string `json:"recovery_codes"`
+	}
+	confirm.decode(t, &codes)
+	if len(codes.Values) == 0 {
+		t.Fatal("missing recovery codes")
+	}
+	e.clock.Advance(auth.TOTPPeriod)
+	for field, value := range map[string]string{"totp_code": factor.code(e), "recovery_code": codes.Values[0]} {
+		browser := e.client()
+		res := in.shared(t, p, browser, providerLogin, true)
+		if res.Status != 202 || browser.cookies["wishlist_session"] != nil {
+			t.Fatalf("factor challenge = %d", res.Status)
+		}
+		var v struct{ Challenge string }
+		res.decode(t, &v)
+		done := browser.post("/v1/sessions/complete", map[string]string{"challenge": v.Challenge, field: value})
+		if done.Status != 200 || browser.cookies["wishlist_session"] == nil {
+			t.Fatalf("%s completion = %d", field, done.Status)
+		}
+		var account struct{ ID string }
+		done.decode(t, &account)
+		if account.ID != owner.Id.String() {
+			t.Error("wrong account")
+		}
 	}
 }
