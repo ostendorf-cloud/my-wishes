@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { expectIcons } from '../../app/e2e/brand.ts'
+import { expectLandingCopy } from './copy.ts'
 import { expectFooterVersion } from '../../app/e2e/footer-version.ts'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page, type Route } from '@playwright/test'
@@ -62,6 +64,8 @@ for (const { locale, heading, open } of pages) {
     test('has the head of a page that search engines read', async ({ page }) => {
       await page.goto(`/${locale}/`)
       await expect(page).toHaveTitle(/My Wishes/)
+      await expectLandingCopy(page, locale)
+      await expectIcons(page, (path) => new URL(path, page.url()).href)
       await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.{40,}/)
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
         'href',
@@ -88,6 +92,7 @@ for (const { locale, heading, open } of pages) {
         'summary_large_image',
       )
       const data = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent()) ?? '')
+      expect(data['@graph'].map((item: { name: string }) => item.name)).toEqual(['My Wishes', 'My Wishes'])
       expect(data['@graph'].map((item: { '@type': string }) => item['@type'])).toEqual([
         'WebSite',
         'SoftwareApplication',
@@ -365,6 +370,7 @@ test('the root page links both languages without a script', async ({ browser, ba
 
 test('an unknown address answers 404 with the page of the site', async ({ page }) => {
   const response = await page.goto('/no-such-page')
+  await expectIcons(page, (path) => new URL(path, page.url()).href)
   expect(response?.status()).toBe(404)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 })

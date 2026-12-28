@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { productName } from '#shared/brand'
+
 import { EyeOff, Gift, Layers, Link, MessageCircle, ShieldCheck } from '@lucide/vue'
 
 // The six things My Wishes does. The keys are written out, so the check for unused keys sees them.
@@ -20,7 +22,7 @@ const features = [
       id="features"
       :eyebrow="t('features.eyebrow')"
       :icon="Layers"
-      :title="t('features.title')"
+      :title="t('features.title', { productName })"
       :intro="t('features.intro')"
     />
     <ul class="mx-auto mt-14 grid max-w-6xl gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -32,7 +34,7 @@ const features = [
             </span>
             <UiCardTitle class="text-lg leading-snug">{{ t(feature.title) }}</UiCardTitle>
           </UiCardHeader>
-          <UiCardContent class="text-muted-foreground">{{ t(feature.text) }}</UiCardContent>
+          <UiCardContent class="text-muted-foreground">{{ t(feature.text, { productName }) }}</UiCardContent>
         </UiCard>
       </li>
     </ul>

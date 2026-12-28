@@ -11,6 +11,7 @@
 //
 // Usage: node e2e/image-csp.ts <app url>
 import { chromium, type Page } from '@playwright/test'
+import { expectIcons } from './brand.ts'
 import { expectFooterVersion } from './footer-version.ts'
 
 const appUrl = process.argv[2]
@@ -219,18 +220,7 @@ try {
   const robots = await page.request.get(at('/robots.txt'))
   if ((await robots.text()).includes('Disallow: /'))
     problems.push('robots.txt disallows the app, which hides noindex')
-  // The favicon link carries the base path and the file is served as SVG.
-  const iconHref = await page.locator('link[rel="icon"]').first().getAttribute('href')
-  if (!iconHref) {
-    problems.push('the page has no icon link')
-  } else {
-    const icon = await page.request.get(new URL(iconHref, page.url()).href)
-    if (icon.status() !== 200 || !(icon.headers()['content-type'] ?? '').includes('image/svg+xml')) {
-      problems.push(
-        `the icon answered ${icon.status()} ${icon.headers()['content-type']}, not 200 image/svg+xml`,
-      )
-    }
-  }
+  await expectIcons(page, at, true)
   const header = response?.headers()['content-security-policy'] ?? ''
   if (!header.includes("script-src 'self' 'sha256-")) problems.push('the policy has no script hashes')
   // A guest link carries a secret. The server sends no referrer to another site, and the page says so too.

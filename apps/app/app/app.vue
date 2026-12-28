@@ -1,11 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-const { locale, t } = useI18n()
+import { iconLinks, productName } from '#shared/brand'
+
+const { locale } = useI18n()
 
 useHead({
   htmlAttrs: { lang: locale },
-  titleTemplate: (title) => (title ? `${title} - ${t('app.name')}` : t('app.name')),
-  link: [{ rel: 'icon', type: 'image/svg+xml', href: `${useRuntimeConfig().app.baseURL}favicon.svg` }],
+  titleTemplate: (title) => (title ? `${title} - ${productName}` : productName),
+  link: iconLinks(useRuntimeConfig().app.baseURL),
 })
 </script>
 

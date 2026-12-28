@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { productName } from '#shared/brand'
+
 import { buildHead } from '../../shared/seo'
 import { ogHeight, ogPath, ogWidth } from '../../shared/og'
 
@@ -11,7 +13,7 @@ useHead(() =>
   buildHead({
     settings,
     locale: locale.value,
-    title: t('meta.title'),
+    title: t('meta.title', { productName }),
     description: t('meta.description'),
     image: {
       // The site address holds the base path already.

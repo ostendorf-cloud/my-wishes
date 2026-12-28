@@ -7,7 +7,7 @@
   </picture>
 </h1>
 
-**Wish lists you share with a link, where the people you share them with can take a wish and you never see which one**
+**With My Wishes, you share a wish list by link. Guests can take a wish without spoiling the surprise.**
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-00656e?style=flat-square&labelColor=24292f)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/ostendorf-cloud/my-wishes/check.yaml?label=CI&style=flat-square&labelColor=24292f)](https://github.com/ostendorf-cloud/my-wishes/actions/workflows/check.yaml)

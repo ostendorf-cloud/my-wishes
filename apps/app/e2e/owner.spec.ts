@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { expectIcons } from './brand.ts'
 import { expectFooterVersion } from './footer-version.ts'
 import {
   apiOrigin,
@@ -18,12 +19,21 @@ test('without a session every page goes to the login page and back after the sig
   await page.goto('/en-US/lists/new')
   await expect(page).toHaveURL(/\/en-US\/login\?return_to=(%2F|\/)en-US(%2F|\/)lists(%2F|\/)new/)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await expect(page).toHaveTitle('Sign in - My Wishes')
+  await expect(
+    page.getByText('My Wishes', { exact: true }).locator('svg[aria-hidden="true"] path'),
+  ).toHaveCount(3)
+  await expectIcons(page, (path) => new URL(path, page.url()).href, true)
   await page.getByRole('link', { name: 'Create an account' }).click()
   await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible()
   await page.getByLabel('Email address').fill('ada@example.com')
   await page.getByLabel('Password').fill('correct horse battery')
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByRole('heading', { name: 'New list' })).toBeVisible()
+  await expect(page).toHaveTitle('New list - My Wishes')
+  await expect(
+    page.getByText('My Wishes', { exact: true }).locator('svg[aria-hidden="true"] path'),
+  ).toHaveCount(3)
 })
 
 test('the login page offers the provider only when the operator set one up', async ({ page, request }) => {
@@ -746,6 +756,7 @@ test.describe('an unknown address', () => {
     await page.goto('/de-DE/nothing-here')
     await expect(page.getByRole('link', { name: 'Zurück zu deinen Listen' })).toBeVisible()
     await expect(page).toHaveTitle('Seite nicht gefunden - My Wishes')
+    await expectIcons(page, (path) => new URL(path, page.url()).href, true)
     await expect(page.locator('html')).toHaveAttribute('lang', 'de-DE')
     await expectAccessible(page)
 

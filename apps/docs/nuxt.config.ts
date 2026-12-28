@@ -83,7 +83,10 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      link: [{ rel: 'icon', type: 'image/svg+xml', href: `${basePath}/favicon.svg` }],
+      link: [
+        { rel: 'icon', type: 'image/svg+xml', href: `${basePath}/favicon.svg` },
+        { rel: 'apple-touch-icon', href: `${basePath}/apple-touch-icon.png` },
+      ],
     },
   },
 })

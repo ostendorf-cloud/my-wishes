@@ -1,5 +1,7 @@
 // Content, all rights reserved. See NOTICE.
 
+import { productName } from '../../shared/brand'
+
 // The own sections of the privacy page of My Wishes, and what the browser stores for the app and the
 // documentation beyond the shared text of the library. They describe the code as it is: a change of
 // what the app stores, shows or deletes changes this text in both languages. The German text is the
@@ -17,7 +19,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'scope',
       title: 'Geltungsbereich',
       paragraphs: [
-        'Diese Datenschutzerklärung gilt für die Startseite, die App und die Dokumentation von My Wishes. In der App führen Personen mit einem Konto Wunschlisten. Gäste öffnen eine Liste über einen Link und brauchen kein Konto.',
+        `Diese Datenschutzerklärung gilt für die Startseite, die App und die Dokumentation von ${productName}. In der App führen Personen mit einem Konto Wunschlisten. Gäste öffnen eine Liste über einen Link und brauchen kein Konto.`,
       ],
     },
     {
@@ -25,7 +27,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Konto und Anmeldung',
       paragraphs: [
         'Zu einem Konto speichern wir Ihre E-Mail-Adresse und den Zeitpunkt, zu dem das Konto angelegt und zuletzt geändert wurde. Wenn Sie ein Passwort festlegen, speichern wir davon nur einen Hash, also einen Prüfwert, der das Passwort nicht enthält.',
-        'Wenn Sie sich über einen Anmeldedienst anmelden, leitet Ihr Browser Sie dorthin weiter. Der Name des Dienstes steht auf der Schaltfläche der Anmeldeseite. Der Dienst erfährt, dass Sie sich bei My Wishes anmelden. Wir erhalten von ihm Ihre E-Mail-Adresse, die Angabe, ob sie bestätigt ist, und eine Kennung Ihres Kontos bei diesem Dienst. Wenn die Anmeldung auf eine Gruppe beschränkt ist, prüfen wir auch diese Angabe und speichern sie nicht. Wir speichern die Adresse des Dienstes und die Kennung, damit wir Ihr Konto bei der nächsten Anmeldung wiederfinden.',
+        `Wenn Sie sich über einen Anmeldedienst anmelden, leitet Ihr Browser Sie dorthin weiter. Der Name des Dienstes steht auf der Schaltfläche der Anmeldeseite. Der Dienst erfährt, dass Sie sich bei ${productName} anmelden. Wir erhalten von ihm Ihre E-Mail-Adresse, die Angabe, ob sie bestätigt ist, und eine Kennung Ihres Kontos bei diesem Dienst. Wenn die Anmeldung auf eine Gruppe beschränkt ist, prüfen wir auch diese Angabe und speichern sie nicht. Wir speichern die Adresse des Dienstes und die Kennung, damit wir Ihr Konto bei der nächsten Anmeldung wiederfinden.`,
         'Wenn Sie den zweiten Faktor einschalten, speichern wir seinen geheimen Schlüssel verschlüsselt und die Wiederherstellungscodes nur als Hash. Dazu speichern wir, wann ein Wiederherstellungscode benutzt wurde, die Zahl der Fehlversuche und eine Sperre, die daraus folgt.',
         'Für jede Anmeldung speichern wir eine Sitzung mit Beginn und Ablauf. Die Schlüssel der Sitzung stehen bei uns nur als Hash. Die Sitzung endet, wenn Sie sich abmelden, und spätestens nach einer festen Zeit, in der Voreinstellung nach 30 Tagen. Wenn Sie Ihr Passwort ändern oder zurücksetzen oder den zweiten Faktor einschalten, enden auch Sitzungen früher. Abgelaufene Sitzungen löscht der Server automatisch.',
         'Wir verarbeiten diese Daten, um Ihnen das Konto bereitzustellen und es vor fremdem Zugriff zu schützen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
@@ -53,7 +55,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'guests',
       title: 'Was Gäste eingeben',
       paragraphs: [
-        'Als Gast brauchen Sie kein Konto. Wenn Sie einen Wunsch übernehmen, speichern wir die Anzahl, den Stand („übernommen“ oder „gekauft“) und den Namen, falls Sie einen angeben. Bei einer Geldzusage speichern wir den Betrag und den Namen, falls Sie einen angeben. Es wird kein Geld über My Wishes gezahlt. Bei einem Kommentar speichern wir den Text und den Namen, falls Sie einen angeben, und die Antworten darauf. Zu jedem Eintrag speichern wir den Zeitpunkt und den Hash eines zufälligen Schlüssels aus dem Cookie „__Host-wishlist_guest“. Daran erkennt die App Ihre Einträge wieder.',
+        `Als Gast brauchen Sie kein Konto. Wenn Sie einen Wunsch übernehmen, speichern wir die Anzahl, den Stand („übernommen“ oder „gekauft“) und den Namen, falls Sie einen angeben. Bei einer Geldzusage speichern wir den Betrag und den Namen, falls Sie einen angeben. Es wird kein Geld über ${productName} gezahlt. Bei einem Kommentar speichern wir den Text und den Namen, falls Sie einen angeben, und die Antworten darauf. Zu jedem Eintrag speichern wir den Zeitpunkt und den Hash eines zufälligen Schlüssels aus dem Cookie „__Host-wishlist_guest“. Daran erkennt die App Ihre Einträge wieder.`,
         'Andere Gäste der Liste sehen, wie viele Stücke eines Wunsches noch offen sind, aber nicht, wer ihn übernommen hat. Geldzusagen sehen sie mit Betrag und Namen. Einen Kommentar und die Antworten darauf sehen nur Sie und die Person, der die Liste gehört.',
         'Solange die Liste geteilt ist und Sie das Cookie noch haben, können Sie eine Übernahme zurückgeben, eine Zusage zurückziehen und einen Kommentar löschen. Damit löschen wir den Eintrag. Sonst bleibt er gespeichert, bis der Wunsch, die Liste oder das Konto gelöscht wird. Kommentare kann auch die Person löschen, der die Liste gehört. Eine automatische Frist gibt es nicht. Wenn Sie das Cookie nicht mehr haben, schreiben Sie uns.',
         'Wir verarbeiten diese Daten, damit niemand dasselbe Geschenk zweimal kauft und Gäste Fragen stellen können. Grundlage ist unser berechtigtes Interesse daran nach Art. 6 Abs. 1 lit. f DSGVO.',
@@ -97,7 +99,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'scope',
       title: 'Scope',
       paragraphs: [
-        'This privacy policy applies to the start page, the app and the documentation of My Wishes. In the app, people with an account keep wish lists. Guests open a list through a link and need no account.',
+        `This privacy policy applies to the start page, the app and the documentation of ${productName}. In the app, people with an account keep wish lists. Guests open a list through a link and need no account.`,
       ],
     },
     {
@@ -105,7 +107,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       title: 'Account and sign-in',
       paragraphs: [
         'For an account we store your email address and the time at which the account was created and last changed. If you set a password, we store only a hash of it, a check value that does not contain the password.',
-        'If you sign in through a sign-in service, your browser takes you there. The name of the service is on the button of the sign-in page. The service learns that you sign in to My Wishes. From it we receive your email address, whether it is confirmed, and an identifier of your account at this service. If the sign-in is limited to a group, we check that information too and do not store it. We store the address of the service and the identifier, so that we find your account at the next sign-in.',
+        `If you sign in through a sign-in service, your browser takes you there. The name of the service is on the button of the sign-in page. The service learns that you sign in to ${productName}. From it we receive your email address, whether it is confirmed, and an identifier of your account at this service. If the sign-in is limited to a group, we check that information too and do not store it. We store the address of the service and the identifier, so that we find your account at the next sign-in.`,
         'If you turn on the second factor, we store its secret key encrypted and the recovery codes only as hashes. We also store when a recovery code was used, the number of failed attempts and a lock that follows from them.',
         'For each sign-in we store a session with its start and its end. We hold the keys of the session only as hashes. The session ends when you sign out, and at the latest after a fixed time, 30 days by default. If you change or reset your password or turn on the second factor, sessions also end earlier. The server deletes expired sessions automatically.',
         'We process this data to provide the account to you and to protect it against access by others. The basis is Art. 6(1)(b) GDPR.',
@@ -133,7 +135,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'guests',
       title: 'What guests enter',
       paragraphs: [
-        'As a guest you need no account. If you take a wish, we store the quantity, the state ("taken" or "bought") and the name, if you give one. For a pledge of money we store the amount and the name, if you give one. No money is paid through My Wishes. For a comment we store the text and the name, if you give one, and the answers to it. With each entry we store its time and the hash of a random key from the cookie "__Host-wishlist_guest". The app recognizes your entries by it.',
+        `As a guest you need no account. If you take a wish, we store the quantity, the state ("taken" or "bought") and the name, if you give one. For a pledge of money we store the amount and the name, if you give one. No money is paid through ${productName}. For a comment we store the text and the name, if you give one, and the answers to it. With each entry we store its time and the hash of a random key from the cookie "__Host-wishlist_guest". The app recognizes your entries by it.`,
         'Other guests of the list see how many pieces of a wish are still open, but not who took it. They see pledges with the amount and the name. Only you and the person who owns the list see a comment and the answers to it.',
         'While the list is shared and you still have the cookie, you can give a wish back, withdraw a pledge and delete a comment. This deletes the entry. Otherwise it stays stored until the wish, the list or the account is deleted. The person who owns the list can delete comments too. There is no automatic deadline. If you no longer have the cookie, write to us.',
         'We process this data so that nobody buys the same gift twice and guests can ask questions. The basis is our legitimate interest in this under Art. 6(1)(f) GDPR.',
@@ -176,11 +178,11 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
 
 export const browserStorage: Record<'de-DE' | 'en-US', readonly string[]> = {
   'de-DE': [
-    'Die App und die Dokumentation von My Wishes setzen außerdem die Cookies, die im Abschnitt „Cookies“ stehen.',
+    `Die App und die Dokumentation von ${productName} setzen außerdem die Cookies, die im Abschnitt „Cookies“ stehen.`,
     'Die Dokumentation speichert die Sprache nicht, sie steht in der Adresse der Seite. Dafür legt sie eigene Einträge im lokalen Speicher an. Schon beim ersten Aufruf speichert Ihr Browser unter „nuxt-color-mode“ die Farbdarstellung, unter „duxt:recent-pages“ die Adressen und Titel der Seiten, die Sie zuletzt gelesen haben, und unter „duxt:announcements“ die Hinweise, die Sie geschlossen haben. Wenn Sie die Suche öffnen, speichert Ihr Browser den Suchindex unter Schlüsseln, die mit „content_“ beginnen. Die Suche läuft in Ihrem Browser, und Ihre Suchbegriffe werden nicht an unseren Server gesendet. Die Einträge bleiben gespeichert, bis Sie sie in den Einstellungen Ihres Browsers löschen.',
   ],
   'en-US': [
-    'The app and the documentation of My Wishes also set the cookies named in the section "Cookies".',
+    `The app and the documentation of ${productName} also set the cookies named in the section "Cookies".`,
     'The documentation does not store the language, it is in the address of the page. It creates entries of its own in the local storage. From the first visit on, your browser stores the color scheme under "nuxt-color-mode", the addresses and titles of the pages you read last under "duxt:recent-pages", and the notices you have closed under "duxt:announcements". If you open the search, your browser stores the search index under keys that start with "content_". The search runs in your browser, and your search terms are not sent to our server. The entries stay stored until you delete them in the settings of your browser.',
   ],
 }

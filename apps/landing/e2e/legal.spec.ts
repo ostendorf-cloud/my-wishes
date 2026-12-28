@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { expectLandingCopy } from './copy.ts'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { browserStorage, privacySections } from '../app/legal/text'
@@ -56,6 +57,9 @@ for (const locale of locales) {
     test(`the ${name} page names the operator in ${locale}`, async ({ page }) => {
       await page.goto(`/${locale}/${name}`)
       await hydrated(page)
+      await expectLandingCopy(page, locale)
+      await expect(page).toHaveTitle(titles[locale][name] + ' | My Wishes')
+      await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /My Wishes/)
       const main = page.getByRole('main')
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(titles[locale][name])
       await expect(main.getByText('Example Operator').first()).toBeVisible()

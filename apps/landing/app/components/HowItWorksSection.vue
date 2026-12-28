@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { productName } from '#shared/brand'
+
 import { Route } from '@lucide/vue'
 
 // The three steps. The keys are written out, so the check for unused keys sees them.
@@ -32,7 +34,7 @@ const steps = [
             </span>
             <UiCardTitle class="text-lg leading-snug">{{ t(step.title) }}</UiCardTitle>
           </UiCardHeader>
-          <UiCardContent class="text-muted-foreground">{{ t(step.text) }}</UiCardContent>
+          <UiCardContent class="text-muted-foreground">{{ t(step.text, { productName }) }}</UiCardContent>
         </UiCard>
       </li>
     </ol>

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { productName } from './shared/brand'
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   ssr: false,
@@ -28,7 +32,27 @@ export default defineNuxtConfig({
 
   // static-server compresses nothing when a request arrives. The build writes .gz and .br files
   // next to its text files, and the server serves them to a client that accepts them.
-  nitro: { compressPublicAssets: true },
+  nitro: {
+    compressPublicAssets: true,
+    hooks: {
+      async compiled(nitro) {
+        const manifest = {
+          name: productName,
+          short_name: productName,
+          start_url: './',
+          icons: [192, 512].map((size) => ({
+            src: `./icon-${size}.png`,
+            sizes: `${size}x${size}`,
+            type: 'image/png',
+          })),
+        }
+        await writeFile(
+          join(nitro.options.output.publicDir, 'manifest.webmanifest'),
+          JSON.stringify(manifest),
+        )
+      },
+    },
+  },
 
   // The API address is not part of the build. The app loads /config.json at start.
   app: {
