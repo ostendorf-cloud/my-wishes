@@ -70,17 +70,21 @@ func (s Sender) deliver(ctx context.Context, to, msg string, secure *tls.Config)
 	cfg := s.SMTP
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)))
+	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)))
 	if err != nil {
 		return err
 	}
-	defer func() { _ = conn.Close() }()
+	// Interrupt established connections too when the shutdown budget expires.
+	stop := context.AfterFunc(ctx, func() { _ = raw.Close() })
+	defer stop()
+	defer func() { _ = raw.Close() }()
 	deadline, _ := ctx.Deadline()
-	if err = conn.SetDeadline(deadline); err != nil {
+	if err = raw.SetDeadline(deadline); err != nil {
 		return err
 	}
+	conn := raw
 	if cfg.TLS == "tls" {
-		conn = tls.Client(conn, secure)
+		conn = tls.Client(raw, secure)
 	}
 	c, err := smtp.NewClient(conn, cfg.Host)
 	if err != nil {
@@ -122,6 +126,8 @@ type Workers struct {
 	mu     sync.Mutex
 	closed bool
 	slots  chan struct{}
+	ctx    context.Context
+	cancel context.CancelFunc
 	wg     sync.WaitGroup
 }
 
@@ -133,13 +139,14 @@ func (w *Workers) Submit(job func(context.Context)) bool {
 		return false
 	}
 	if w.slots == nil {
+		w.ctx, w.cancel = context.WithCancel(context.Background())
 		w.slots = make(chan struct{}, 8)
 	}
 	select {
 	case w.slots <- struct{}{}:
 		w.wg.Go(func() {
 			defer func() { <-w.slots }()
-			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+			ctx, cancel := context.WithTimeout(w.ctx, 25*time.Second)
 			defer cancel()
 			job(ctx)
 		})
@@ -150,9 +157,14 @@ func (w *Workers) Submit(job func(context.Context)) bool {
 }
 
 // Close stops admission and waits for accepted work.
-func (w *Workers) Close() {
+func (w *Workers) Close(deadline time.Time) {
 	w.mu.Lock()
 	w.closed = true
+	if w.cancel != nil {
+		timer := time.AfterFunc(time.Until(deadline), w.cancel)
+		defer timer.Stop()
+		defer w.cancel()
+	}
 	w.mu.Unlock()
 	w.wg.Wait()
 }

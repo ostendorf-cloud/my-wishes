@@ -112,8 +112,28 @@ func TestSuppressionAndFailure(t *testing.T) {
 		t.Error("unbounded work")
 	}
 	close(gate)
-	w.Close()
+	w.Close(time.Now().Add(time.Minute))
 	if w.Submit(func(context.Context) {}) {
 		t.Error("accepted after shutdown")
+	}
+}
+
+func TestShutdownDeadline(t *testing.T) {
+	t.Parallel()
+	var w Workers
+	finished := make(chan error, 1)
+	if !w.Submit(func(ctx context.Context) {
+		select {
+		case <-ctx.Done():
+			finished <- ctx.Err()
+		case <-time.After(2 * time.Second):
+			finished <- errors.New("shutdown did not cancel mail")
+		}
+	}) {
+		t.Fatal("rejected work")
+	}
+	w.Close(time.Now())
+	if err := <-finished; !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
 	}
 }

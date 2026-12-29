@@ -110,9 +110,13 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 	}, nil
 }
 
+// CloseMail waits for accepted mail after both HTTP and cleanup have stopped.
+func (b *BrowserAccounts) CloseMail(deadline time.Time) {
+	b.workers.Close(deadline)
+}
+
 // RunCleanup removes expired sessions and handles deferred deletions immediately and on each subsequent tick.
 func (b *BrowserAccounts) RunCleanup(ctx context.Context, interval time.Duration) {
-	defer b.workers.Close()
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	q := sqlcgen.New(b.Pool)

@@ -70,6 +70,8 @@ type App struct {
 	Auth interface {
 		RunCleanup(context.Context, time.Duration)
 	}
+	// CloseMail drains mail after the last request.
+	CloseMail func(time.Time)
 	// Owner is kept for the clean-up of unused pictures.
 	Owner *owner.Service
 }
@@ -149,5 +151,5 @@ func New(ctx context.Context, opts Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &App{Handler: handler, Auth: authService, Owner: ownerService}, nil
+	return &App{Handler: handler, Auth: authService, CloseMail: authService.CloseMail, Owner: ownerService}, nil
 }
