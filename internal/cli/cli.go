@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Package cli implements the owner command line.
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/spf13/cobra"
+)
+
+type (
+	options struct{ server, file, name, output string }
+	secret  string
+)
+
+func (secret) String() string   { return "[redacted]" }
+func (secret) GoString() string { return "[redacted]" }
+
+type client struct {
+	server string
+	key    secret
+}
+
+var errUsage = errors.New("invalid arguments, see --help")
+
+// Run executes one command and returns its process exit status.
+func Run(args []string, in io.Reader, out, diagnostics io.Writer, version, revision string) int {
+	root := command(version, revision)
+	root.SetArgs(args)
+	root.SetIn(in)
+	root.SetOut(out)
+	root.InitDefaultCompletionCmd()
+	root.SetErr(diagnostics)
+	cmd, err := root.ExecuteC()
+	if err == nil {
+		return 0
+	}
+	if errors.Is(err, errUsage) || cmd == nil || !cmd.Runnable() || strings.HasPrefix(err.Error(), "unknown command") {
+		_, _ = fmt.Fprintln(diagnostics, errUsage)
+		return 2
+	}
+	_, _ = fmt.Fprintln(diagnostics, err)
+	return 1
+}
+
+func command(version, revision string) *cobra.Command {
+	o := new(options)
+	root := &cobra.Command{Use: "my-wishes", Short: "Manage your wish lists", Version: version + " (" + revision + ")", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
+	root.SetFlagErrorFunc(func(*cobra.Command, error) error { return errUsage })
+	f := root.PersistentFlags()
+	f.StringVar(&o.name, "context", "", "Saved context")
+	f.StringVar(&o.server, "server", "", "Server URL")
+	f.StringVar(&o.file, "token-file", "", "Private key file")
+	f.StringVarP(&o.output, "output", "o", "text", "text or json")
+	root.PersistentPreRunE = func(*cobra.Command, []string) error {
+		if o.output != "text" && o.output != "json" {
+			return errUsage
+		}
+		return nil
+	}
+	root.AddCommand(&cobra.Command{Use: "version", Short: "Show build information", Args: exact(0), RunE: func(c *cobra.Command, _ []string) error {
+		return o.print(c, map[string]string{"version": version, "revision": revision})
+	}})
+	o.contextCommands(root)
+	o.operations(root)
+	return root
+}
+
+func exact(n int) cobra.PositionalArgs {
+	return func(_ *cobra.Command, args []string) error {
+		if len(args) != n {
+			return errUsage
+		}
+		return nil
+	}
+}
+
+func (o *options) print(c *cobra.Command, value any) error {
+	if o.output == "json" {
+		return json.NewEncoder(c.OutOrStdout()).Encode(value)
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err = json.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	names := make([]string, 0, len(fields))
+	for k := range fields {
+		names = append(names, k)
+	}
+	slices.Sort(names)
+	w := tabwriter.NewWriter(c.OutOrStdout(), 0, 4, 2, ' ', 0)
+	for _, k := range names {
+		v := fields[k]
+		if len(v) > 0 && v[0] == '[' {
+			var rows []json.RawMessage
+			if err = json.Unmarshal(v, &rows); err != nil {
+				return err
+			}
+			for _, row := range rows {
+				_, _ = fmt.Fprintf(w, "%s\t%s\n", k, row)
+			}
+		} else {
+			_, _ = fmt.Fprintf(w, "%s\t%s\n", k, v)
+		}
+	}
+	return w.Flush()
+}
+
+func (a client) request(c *cobra.Command, method, path string, body, result any) error {
+	var data []byte
+	mime := "application/json"
+	if raw, ok := body.([]byte); ok {
+		data = raw
+		mime = "application/octet-stream"
+	} else if body != nil {
+		var err error
+		data, err = json.Marshal(body)
+		if err != nil {
+			return err
+		}
+	}
+	req, err := http.NewRequestWithContext(c.Context(), method, a.server+"/api"+path, bytes.NewReader(data))
+	if err != nil {
+		return errors.New("invalid request")
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", mime)
+	}
+	req.Header.Set("Authorization", "Bearer "+string(a.key))
+	transport := http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := transport.Do(req)
+	if err != nil {
+		return errors.New("request failed, check the server address and connection")
+	}
+	defer func() { _ = res.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
+	if err != nil {
+		return errors.New("could not read response")
+	}
+	if res.StatusCode/100 != 2 {
+		var problem struct{ Code string }
+		if json.Unmarshal(raw, &problem) == nil && problem.Code != "" && !strings.Contains(problem.Code, string(a.key)) {
+			return fmt.Errorf("HTTP %d (%q)", res.StatusCode, problem.Code)
+		}
+		return fmt.Errorf("HTTP %d", res.StatusCode)
+	}
+	if file, ok := result.(string); ok {
+		if !strings.HasPrefix(res.Header.Get("Content-Type"), "image/") || len(raw) > 5<<20 {
+			return errors.New("invalid picture response")
+		}
+		return os.WriteFile(file, raw, 0o600)
+	}
+	if result == nil {
+		return nil
+	}
+	if bytes.Contains(raw, []byte(a.key)) || json.Unmarshal(raw, result) != nil {
+		return errors.New("invalid server response")
+	}
+	return nil
+}

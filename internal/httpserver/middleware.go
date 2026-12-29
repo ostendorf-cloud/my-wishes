@@ -318,7 +318,7 @@ func originMiddleware(origins []string, acceptsKey func(*http.Request) bool) Mid
 			if writing || bearer {
 				values := r.Header.Values("Origin")
 				optional := bearer || r.URL.Path == MCPPath
-				if !(optional && len(values) == 0) && (len(values) != 1 || !slices.Contains(origins, strings.ToLower(values[0]))) {
+				if (!optional || len(values) != 0) && (len(values) != 1 || !slices.Contains(origins, strings.ToLower(values[0]))) {
 					WriteProblem(w, r, ErrOriginNotAllowed)
 					return
 				}

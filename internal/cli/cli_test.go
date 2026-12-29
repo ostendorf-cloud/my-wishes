@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+
+	"github.com/ostendorf-cloud/my-wishes/internal/token"
+)
+
+const id = "0190b588-f2e7-7283-bb75-930b65350412"
+
+func setup(t *testing.T) string {
+	t.Helper()
+	for _, k := range []string{"CONTEXT", "SERVER", "TOKEN", "TOKEN_FILE", "NO_CONFIG"} {
+		t.Setenv("MY_WISHES_"+k, "")
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	key, err := token.Random(32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "wl_" + key
+}
+
+func runCLI(t *testing.T, status int, input string, args ...string) string {
+	t.Helper()
+	var out, diag bytes.Buffer
+	got := Run(args, strings.NewReader(input), &out, &diag, "test", "revision")
+	if got != status || status != 0 && out.Len() != 0 {
+		t.Errorf("%v returned %d, want %d", args, got, status)
+	}
+	for _, key := range []string{input, env("TOKEN")} {
+		if key != "" && (strings.Contains(out.String(), key) || strings.Contains(diag.String(), key)) {
+			t.Fatal("secret printed")
+		}
+	}
+	return out.String()
+}
+
+func TestContextIsolation(t *testing.T) {
+	key := setup(t)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/me" || r.Header.Get("Authorization") != "Bearer "+key {
+			t.Error("wrong request")
+		}
+		_, _ = fmt.Fprint(w, `{"email":"demo@example.test"}`)
+	}))
+	defer s.Close()
+	runCLI(t, 0, key, "context", "create", "local", "--server", s.URL)
+	runCLI(t, 0, "", "whoami")
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("sent saved key elsewhere") }))
+	defer other.Close()
+	runCLI(t, 1, "", "whoami", "--server", other.URL)
+	dir, _ := baseDir()
+	path := filepath.Join(dir, "tokens", "local")
+	if err := os.Chmod(path, 0o644); err != nil { //nolint:gosec // Exercise refusal of a readable file.
+		t.Fatal(err)
+	}
+	runCLI(t, 1, "", "whoami")
+	runCLI(t, 0, "", "context", "delete", "local")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Error("key retained")
+	}
+}
+
+func TestImportAndDownload(t *testing.T) {
+	key := setup(t)
+	t.Setenv("MY_WISHES_TOKEN", key)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/wish-previews":
+			_, _ = fmt.Fprintf(w, `{"shop":"shop","image_id":%q,"price_cents":25}`, id)
+		case "/api/lists/" + id + "/wishes":
+			var b map[string]any
+			if json.NewDecoder(r.Body).Decode(&b) != nil || b["title"] != "Toy" || b["image_id"] != id || b["price_cents"] != float64(25) {
+				t.Error("incorrect import")
+			}
+			_, _ = fmt.Fprint(w, `{"title":"Toy","unrelated":"hidden"}`)
+		case "/api/images/" + id:
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = fmt.Fprint(w, "image")
+		case "/api/me":
+			http.Redirect(w, r, "/unexpected", http.StatusFound)
+		case "/api/lists":
+			w.WriteHeader(403)
+			_, _ = fmt.Fprintf(w, `{"code":"forbidden","detail":%q}`, key)
+		default:
+			t.Error("unexpected request")
+		}
+	}))
+	defer s.Close()
+	t.Setenv("MY_WISHES_SERVER", s.URL)
+	runCLI(t, 1, "", "wishes", "import", id, "https://shop.example")
+	out := runCLI(t, 0, "", "wishes", "import", id, "https://shop.example", "--title", "Toy", "-o", "json")
+	if !json.Valid([]byte(out)) || strings.Contains(out, "hidden") {
+		t.Error("unexpected output")
+	}
+	file := filepath.Join(t.TempDir(), "image")
+	runCLI(t, 0, "", "images", "get", id, file)
+	if data, err := os.ReadFile(filepath.Clean(file)); err != nil || string(data) != "image" {
+		t.Error("download failed")
+	}
+	runCLI(t, 1, "", "whoami")
+	runCLI(t, 1, "", "lists", "list")
+}
+
+func TestCommands(t *testing.T) {
+	setup(t)
+	var walk func(*cobra.Command)
+	walk = func(c *cobra.Command) {
+		if c.Runnable() {
+			runCLI(t, 2, "", append(strings.Fields(c.CommandPath())[1:], "--unknown")...)
+		}
+		for _, child := range c.Commands() {
+			walk(child)
+		}
+	}
+	root := command("test", "rev")
+	root.InitDefaultCompletionCmd()
+	walk(root)
+	for _, shell := range []string{"bash", "fish", "powershell", "zsh"} {
+		if runCLI(t, 0, "", "completion", shell) == "" {
+			t.Error(shell)
+		}
+	}
+	for _, v := range []string{"version", "--version"} {
+		if !strings.Contains(runCLI(t, 0, "", v), "revision") {
+			t.Error(v)
+		}
+	}
+}
