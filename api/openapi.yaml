@@ -1977,6 +1977,10 @@ components:
         id:
           type: string
           example: keycloak
+        kind:
+          type: string
+          description: Button icon. Treat missing or unknown values as oidc. Known values are google, microsoft, keycloak and oidc.
+          example: keycloak
         display_name:
           type: string
           example: Keycloak

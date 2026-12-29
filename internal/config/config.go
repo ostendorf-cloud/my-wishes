@@ -114,6 +114,7 @@ func (o ObjectStore) Enabled() bool { return o.Endpoint != "" }
 
 // OIDC holds the settings of the one OpenID Connect provider an operator can set.
 type OIDC struct {
+	Kind string
 	// Issuer is the URL of the provider, from which the discovery document is read.
 	Issuer string
 	// ClientID is the ID the provider gave to this server.
@@ -214,6 +215,7 @@ func (r *reader) oidc() OIDC {
 		Name:         r.value("OIDC_NAME", ""),
 		RedirectURL:  r.value("OIDC_REDIRECT_URL", ""),
 	}
+	icon := r.value("OIDC_ICON", "")
 	claim, value := r.value("OIDC_REQUIRED_CLAIM", ""), r.value("OIDC_REQUIRED_VALUE", "")
 	set := 0
 	for _, v := range []string{o.Issuer, o.ClientID, o.ClientSecret.Reveal(), o.RedirectURL} {
@@ -234,6 +236,9 @@ func (r *reader) oidc() OIDC {
 		r.fail("OIDC_REQUIRED_CLAIM", errors.New("is set without OIDC_REQUIRED_VALUE, so it limits nothing"))
 	}
 	switch {
+	case set == 0 && icon != "":
+		r.fail("OIDC_ICON", errors.New("is set without a provider"))
+		return OIDC{}
 	case set == 0 && o.Name == "":
 		return OIDC{}
 	case set == 0:
@@ -249,6 +254,22 @@ func (r *reader) oidc() OIDC {
 	}
 	if _, err := parseHTTPSURL(o.RedirectURL); err != nil {
 		r.fail("OIDC_REDIRECT_URL", err)
+	}
+	if issuer != nil {
+		switch strings.ToLower(issuer.Hostname()) {
+		case "accounts.google.com":
+			o.Kind = "google"
+		case "login.microsoftonline.com":
+			o.Kind = "microsoft"
+		default:
+			o.Kind = "oidc"
+		}
+		if icon != "" {
+			if icon != "keycloak" || o.Kind != "oidc" {
+				r.fail("OIDC_ICON", errors.New("only keycloak is allowed, and only for other issuers than Google and Microsoft"))
+			}
+			o.Kind = icon
+		}
 	}
 	if o.Name == "" && issuer != nil {
 		o.Name = issuer.Hostname()

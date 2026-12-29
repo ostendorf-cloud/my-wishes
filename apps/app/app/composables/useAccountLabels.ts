@@ -3,11 +3,12 @@ import type { AccountLabels } from '#ui/accounts'
 
 export function useAccountLabels() {
   const { t } = useI18n()
-  return computed<AccountLabels>(() => ({
+  return computed<AccountLabels & { connectProvider: string }>(() => ({
     login: t('accounts.login'),
     signup: t('accounts.signup'),
     logout: t('accounts.logout'),
-    provider: t('accounts.provider'),
+    provider: t('accounts.provider', { provider: '{provider}' }),
+    connectProvider: t('accounts.connectProvider', { provider: '{provider}' }),
     complete: t('accounts.complete'),
     confirmTotp: t('accounts.confirmTotp'),
     change_password: t('accounts.change_password'),

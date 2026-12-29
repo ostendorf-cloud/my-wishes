@@ -286,7 +286,7 @@ function handle(
         signup: signupOpen,
         passkey: false,
         password_reset: false,
-        providers: oidc === 'off' ? [] : [{ id: 'keycloak', display_name: 'Example ID' }],
+        providers: oidc === 'off' ? [] : [{ id: 'keycloak', display_name: 'Example ID', kind: 'keycloak' }],
       },
     }
   if (path === '/api/v1/sessions/complete') {
@@ -332,7 +332,7 @@ function handle(
           items: linked.has(o.id)
             ? [
                 {
-                  provider: { id: 'keycloak', display_name: 'Example ID' },
+                  provider: { id: 'keycloak', display_name: 'Example ID', kind: 'keycloak' },
                   subject: 'example',
                   removable: !!o.password,
                   linked_at: now(),

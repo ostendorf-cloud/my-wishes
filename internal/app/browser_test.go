@@ -98,6 +98,7 @@ func TestSharedProviderReturn(t *testing.T) {
 	p := newFakeProvider(t)
 	e := newEnv(t, withOIDC(p), func(cfg *config.Config) {
 		cfg.SignupEnabled = false
+		cfg.OIDC.Kind = "keycloak"
 		cfg.OIDC.RequiredClaim = "groups"
 		cfg.OIDC.RequiredValue = "members"
 	})
@@ -142,6 +143,11 @@ func TestSharedProviderReturn(t *testing.T) {
 	c.noCSRF = false
 	if res := attempt(c, link, "linked", true, true); res.Status != 204 {
 		t.Fatalf("link: %d", res.Status)
+	}
+	for _, path := range []string{"/v1/sign-in-methods", "/v1/accounts/current/sign-in-methods"} {
+		if res := c.get(path); res.Status != 200 || !bytes.Contains(res.Body, []byte(`"kind":"keycloak"`)) {
+			t.Errorf("missing provider kind on %s", path)
+		}
 	}
 	if res := c.get("/v1/accounts/current/sign-in-methods"); res.Status != 200 {
 		t.Fatalf("methods: %d", res.Status)

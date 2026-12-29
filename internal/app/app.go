@@ -85,7 +85,7 @@ func New(ctx context.Context, opts Options) (*App, error) {
 		oidcOptions = &auth.OIDCOptions{
 			Transport: opts.OIDCTransport,
 			Issuer:    o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret.Reveal(),
-			Name: o.Name, RedirectURL: o.RedirectURL, AppOrigin: cfg.AllowedOrigins[0],
+			Kind: o.Kind, Name: o.Name, RedirectURL: o.RedirectURL, AppOrigin: cfg.AllowedOrigins[0],
 			RequiredClaim: o.RequiredClaim, RequiredValue: o.RequiredValue,
 		}
 	}

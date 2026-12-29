@@ -2,6 +2,7 @@
 import { secureApp } from './https'
 import {
   apiOrigin,
+  signOutOwner,
   button,
   enableFactor,
   expect,
@@ -67,7 +68,9 @@ test('explicit linking, return to settings and unlinking', async ({ page, reques
   await signUp(page)
   await request.post(apiOrigin + '/__mock/oidc')
   await page.goto('/en-US/settings')
-  await page.getByRole('button', { name: /Connect.*Example ID/ }).click()
+  const connect = button(page, 'Connect Example ID')
+  await expect(connect.locator('img:visible')).toBeVisible()
+  await connect.click()
   await submit(page, 'Connect')
   const unlink = page.getByRole('button', { name: /Disconnect.*Example ID/ })
   await expect(unlink).toBeVisible()
@@ -135,7 +138,7 @@ test('HTTPS binds the owner cookies to the app host and signs out with CSRF', as
     expect(cookies.some((c) => c.name === '__Host-wishlist_csrf' && c.secure && !c.httpOnly)).toBe(true)
     await enableFactor(page)
     await page.goto('/en-US/settings?tab=data')
-    await button(page, 'Sign out').click()
+    await signOutOwner(page)
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
     await login(page)
     await button(page, 'Recovery code').click()

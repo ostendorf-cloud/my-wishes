@@ -2,13 +2,28 @@
 <script setup lang="ts">
 import { productName } from '#shared/brand'
 
-// The shell of the owner: the name of the app at the top left, the list of lists as the one page of
-// navigation, and the language, the theme and the sign-out button on the right.
+// The owner menu holds preferences, settings and sign-out.
+const { locale, languages, choose } = useLanguageChoice()
 const { t } = useI18n()
 const localePath = useLocalePath()
 const session = useSessionStore()
 const notify = useNotify()
 useFocusMainHeading()
+
+// The modal menu hides the shell from screen readers. Keep keyboard focus out of it too.
+const shell = ref<HTMLElement>()
+onMounted(() => {
+  const observer = new MutationObserver((records) => {
+    for (const { target } of records) {
+      if (target instanceof HTMLElement && target.parentElement === shell.value)
+        target.inert = target.getAttribute('aria-hidden') === 'true'
+    }
+  })
+  if (shell.value) observer.observe(shell.value, { subtree: true, attributeFilter: ['aria-hidden'] })
+  onScopeDisposeObserver = () => observer.disconnect()
+})
+let onScopeDisposeObserver: (() => void) | undefined
+onUnmounted(() => onScopeDisposeObserver?.())
 
 async function signOut() {
   try {
@@ -21,7 +36,7 @@ async function signOut() {
 </script>
 
 <template>
-  <div class="flex min-h-dvh flex-col">
+  <div ref="shell" class="flex min-h-dvh flex-col">
     <SkipLink />
     <header class="border-b bg-card">
       <!-- Below md the links take a second row of their own, so the first one holds the name and the buttons. -->
@@ -45,10 +60,27 @@ async function signOut() {
           </NuxtLink>
         </nav>
         <div class="ml-auto flex items-center gap-2 md:ml-0 md:gap-4">
-          <ControlBar />
-          <UiButton variant="outline" size="sm" class="min-h-11 md:min-h-8" @click="signOut">
-            {{ t('auth.signOut') }}
-          </UiButton>
+          <CustomUserMenu
+            v-if="session.owner"
+            variant="button"
+            :account-id="session.owner.id"
+            :name="session.owner.email"
+            :model-value="locale"
+            :locales="languages"
+            :settings-to="localePath('/settings')"
+            :labels="{
+              menu: t('nav.userMenu'),
+              language: t('accounts.language'),
+              theme: t('preferences.theme'),
+              light: t('theme.light'),
+              dark: t('theme.dark'),
+              system: t('theme.system'),
+              settings: t('nav.settings'),
+              signOut: t('auth.signOut'),
+            }"
+            @update:model-value="choose"
+            @sign-out="signOut"
+          />
         </div>
       </div>
     </header>

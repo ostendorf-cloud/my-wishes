@@ -4,7 +4,8 @@
   },
   "nav": {
     "lists": "Your lists",
-    "settings": "Settings"
+    "settings": "Settings",
+    "userMenu": "Account menu"
   },
   "auth": {
     "login": {
@@ -322,7 +323,7 @@
     "login": "Sign in",
     "signup": "Create account",
     "logout": "Sign out",
-    "provider": "Sign in with",
+    "provider": "Sign in with {provider}",
     "complete": "Confirm sign-in",
     "confirmTotp": "Confirm setup",
     "change_password": "Change password",
@@ -401,6 +402,7 @@
       "oidc_stale": "Your sign-in expired. Start again.",
       "oidc_failed": "Could not verify the provider response.",
       "oidc_refused": "The provider sign-in was refused."
-    }
+    },
+    "connectProvider": "Connect {provider}"
   }
 }

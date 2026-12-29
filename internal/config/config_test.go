@@ -443,6 +443,18 @@ func TestLoadOIDC(t *testing.T) {
 		}
 		return env
 	}
+	for _, tc := range []struct{ host, icon, want string }{
+		{"accounts.google.com", "", "google"}, {"login.microsoftonline.com", "", "microsoft"}, {"id.example", "", "oidc"}, {"id.example", "keycloak", "keycloak"}, {"accounts.google.com", "keycloak", ""}, {"login.microsoftonline.com", "keycloak", ""}, {"id.example", "google", ""}, {"", "keycloak", ""},
+	} {
+		env := full(map[string]string{"MY_WISHES_OIDC_ISSUER": "https://" + tc.host, "MY_WISHES_OIDC_ICON": tc.icon})
+		if tc.host == "" {
+			env = map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_OIDC_ICON": tc.icon}
+		}
+		cfg, err := config.Load(lookup(env))
+		if (err != nil) != (tc.want == "") || err == nil && cfg.OIDC.Kind != tc.want {
+			t.Errorf("issuer %q icon %q: kind %q error %v", tc.host, tc.icon, cfg.OIDC.Kind, err)
+		}
+	}
 	tests := []struct {
 		name    string
 		env     map[string]string

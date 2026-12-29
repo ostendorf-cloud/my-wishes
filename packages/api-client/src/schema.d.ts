@@ -1033,6 +1033,11 @@ export interface components {
         SharedAccountSignInProvider: {
             /** @example keycloak */
             id: string;
+            /**
+             * @description Button icon. Treat missing or unknown values as oidc. Known values are google, microsoft, keycloak and oidc.
+             * @example keycloak
+             */
+            kind?: string;
             /** @example Keycloak */
             display_name: string;
         };

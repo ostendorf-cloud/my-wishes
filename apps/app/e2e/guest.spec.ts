@@ -37,7 +37,7 @@ test('a guest takes a wish and gives it back, and the owner sees nothing of it',
   await expect(guest).toHaveURL(/\/en-US\/s\/[0-9a-f]{32}$/)
   await expect(guest.getByRole('heading', { name: 'Birthday', level: 1 })).toBeVisible()
   await expect(guest.getByText('2 still open')).toBeVisible()
-  await expect(guest.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
+  await expect(guest.getByRole('button', { name: /^Account menu/ })).toHaveCount(0)
   await expectAccessible(guest)
 
   // Opening the list sets no cookie, also not a second time. Taking a wish does.

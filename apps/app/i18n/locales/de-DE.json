@@ -4,7 +4,8 @@
   },
   "nav": {
     "lists": "Deine Listen",
-    "settings": "Einstellungen"
+    "settings": "Einstellungen",
+    "userMenu": "Kontomenü"
   },
   "auth": {
     "login": {
@@ -322,11 +323,11 @@
     "login": "Anmelden",
     "signup": "Konto erstellen",
     "logout": "Abmelden",
-    "provider": "Anmelden mit",
+    "provider": "Mit {provider} anmelden",
     "complete": "Anmeldung bestätigen",
     "confirmTotp": "Einrichtung bestätigen",
     "change_password": "Passwort ändern",
-    "link_oidc": "Verbinden mit",
+    "link_oidc": "Verbinden",
     "unlink_oidc": "Verbindung trennen",
     "setup_totp": "Authenticator einrichten",
     "disable_totp": "Zwei-Faktor-Anmeldung ausschalten",
@@ -401,6 +402,7 @@
       "oidc_stale": "Deine Anmeldung ist abgelaufen. Starte erneut.",
       "oidc_failed": "Die Antwort des Anbieters konnte nicht geprüft werden.",
       "oidc_refused": "Die Anmeldung über den Anbieter wurde abgelehnt."
-    }
+    },
+    "connectProvider": "Mit {provider} verbinden"
   }
 }

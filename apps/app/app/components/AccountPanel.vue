@@ -45,11 +45,16 @@ const commands = computed(() =>
     if (props.mode === 'data') return action === 'deletion'
     if (props.mode === 'tokens') return action === 'create_api_key' || action === 'revoke'
     if (signIn) return action === props.mode || action === 'provider'
+    if (action === 'link_oidc') return false
     if (action === 'change_password') return state.snapshot?.methods?.password_set
     if (action === 'setup_totp') return !state.snapshot?.methods?.totp_enabled
     return !!state.snapshot?.account
   }),
 )
+function connect(id: string) {
+  const command = state.choices.find((c) => c.action === 'link_oidc' && c.target === id)
+  if (command) state.choose(command)
+}
 const value = computed(() => state.result.secret ?? state.result.codes?.join('\n'))
 watch(
   () => props.active,
@@ -100,6 +105,20 @@ function rememberTrigger(event: MouseEvent) {
           :labels="labels"
           :pending="state.pending"
           @choose="state.choose"
+        />
+        <CustomSignInButtons
+          v-if="mode === 'settings' && state.snapshot.offered.providers.length"
+          class="mt-3 max-w-sm"
+          :providers="
+            state.snapshot.offered.providers.map(({ id, display_name, kind }) => ({
+              id,
+              name: display_name,
+              kind,
+            }))
+          "
+          :label="labels.connectProvider"
+          :disabled="state.pending"
+          @choose="connect"
         />
       </div>
       <NuxtLink

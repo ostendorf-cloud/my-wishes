@@ -5,6 +5,7 @@ import { expectFooterVersion } from './footer-version.ts'
 import {
   addWish,
   apiOrigin,
+  signOutOwner,
   button,
   chooseView,
   details,
@@ -54,8 +55,16 @@ test('the login page offers the provider only when the operator set one up', asy
 
   await request.post(`${apiOrigin}/__mock/oidc?mode=on`)
   await page.goto('/de-DE/login')
-  const link = page.getByRole('button', { name: /Anmelden mit.*Example ID/ })
+  const link = page.getByRole('button', { name: 'Mit Example ID anmelden', exact: true })
   await expect(link).toBeVisible()
+  await expect
+    .poll(() =>
+      link
+        .locator('img:visible')
+        .first()
+        .evaluate((el: HTMLImageElement) => el.naturalWidth),
+    )
+    .toBeGreaterThan(0)
   await expectAccessible(page)
   await expectNoSidewaysScroll(page)
 })
@@ -306,7 +315,7 @@ test.describe('refused sign-ins', () => {
 
   test('a wrong password and a taken address show the message of the error', async ({ page }) => {
     await signUp(page)
-    await page.getByRole('button', { name: 'Sign out' }).click()
+    await signOutOwner(page)
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 
     await login(page, 'wrong password here')
@@ -727,8 +736,8 @@ test.describe('with sign-up closed', () => {
 })
 
 const headers = [
-  { locale: 'en-US', links: ['Your lists', 'Settings'], signOut: 'Sign out' },
-  { locale: 'de-DE', links: ['Deine Listen', 'Einstellungen'], signOut: 'Abmelden' },
+  { locale: 'en-US', links: ['Your lists', 'Settings'], signOut: 'Account menu ada@example.com' },
+  { locale: 'de-DE', links: ['Deine Listen', 'Einstellungen'], signOut: 'Kontomenü ada@example.com' },
 ]
 for (const { locale, links, signOut } of headers) {
   test(`the header has two rows on a phone in ${locale}`, async ({ page }) => {

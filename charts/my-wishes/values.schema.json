@@ -166,6 +166,7 @@
         "clientId": {
           "type": "string"
         },
+        "icon": { "type": "string", "enum": ["", "keycloak"] },
         "name": {
           "type": "string"
         },

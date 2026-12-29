@@ -72,7 +72,7 @@ func withProvider(next http.Handler, opts Options, box *SecretBox, allow func(co
 }
 
 func (p *providerHandler) label() map[string]string {
-	return map[string]string{"id": providerID, "display_name": p.opts.Name}
+	return map[string]string{"id": providerID, "display_name": p.opts.Name, "kind": p.opts.Kind}
 }
 
 func providerJSON(w http.ResponseWriter, status int, v any) {

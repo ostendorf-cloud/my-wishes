@@ -102,6 +102,7 @@ The API reads its settings from environment variables. A value that is invalid s
 | `MY_WISHES_OIDC_CLIENT_ID` | none | Client ID the provider gave to the API. |
 | `MY_WISHES_OIDC_CLIENT_SECRET` | none | Client secret. `MY_WISHES_OIDC_CLIENT_SECRET_FILE` reads it from a file. |
 | `MY_WISHES_OIDC_REDIRECT_URL` | none | The callback the provider returns the browser to: `https://<host>/api/auth/oidc/callback`. |
+| `MY_WISHES_OIDC_ICON` | empty | Set `keycloak` for the Keycloak logo. Google and Microsoft use the issuer host. Other issuers show a key. |
 | `MY_WISHES_OIDC_NAME` | host of the issuer | Name on the button "Sign in with …". |
 | `MY_WISHES_OIDC_REQUIRED_VALUE` | none | The group, or other value, that the claim must hold at each sign-in through the provider, for example `Wishes`. Empty means no limit. A value without a provider stops the start. |
 | `MY_WISHES_OIDC_REQUIRED_CLAIM` | `groups` | Name of the claim in the ID token that holds the required value. A claim without a value or without a provider stops the start. |
@@ -134,6 +135,7 @@ An operator can set one OpenID Connect provider. Owners then sign in through it,
 
 - Register the redirect URL at the provider: `https://<host>/api/auth/oidc/callback`, and for `task dev` `http://localhost:3000/api/auth/oidc/callback`. `helm install` prints it too.
 - An owner is identified by the issuer and the subject of the provider, not by the email address.
+- Set `MY_WISHES_OIDC_NAME` for the button and `MY_WISHES_OIDC_ICON=keycloak` for Keycloak.
 - A new identity needs a verified address. If an account already uses it, sign in to that account and choose Connect in Settings. My Wishes never links by email. A linked account still requires its second factor.
 - Keycloak returns the browser to the app through the registered callback. Keep the same tab open. Connecting or disconnecting a provider requires fresh proof. Keycloak must return `auth_time` when asked to authenticate again.
 - With `MY_WISHES_OIDC_REQUIRED_VALUE` set, every sign-in needs the value in the claim of the **ID token**: a text equal to it, or a list that has it, with the same upper and lower case. Otherwise nothing is signed in, linked or created. The scopes stay `openid email`, so the provider must send the claim without another scope.
