@@ -34,7 +34,12 @@ class Recorder:
         self.fail = fail or {}
 
     def __call__(
-        self, command: Sequence[str], env: Mapping[str, str] | None, stdin: str | None
+        self,
+        command: Sequence[str],
+        env: Mapping[str, str] | None,
+        stdin: str | None,
+        *,
+        cwd: Path | None = None,
     ) -> str:
         command = list(command)
         line = " ".join(command)
@@ -384,8 +389,17 @@ class PublishTest(unittest.TestCase):
         files = [*release.ARCHIVES, checksums]
         commands = Recorder({"gh release view": "true"})
 
-        def run(command, env, stdin, *, cwd=None):
+        def run(
+            command: Sequence[str],
+            env: Mapping[str, str] | None,
+            stdin: str | None,
+            *,
+            cwd: Path | None = None,
+        ) -> str:
             if command[0] == "goreleaser":
+                if env is None or cwd is None:
+                    self.fail("missing build environment or worktree")
+                self.assertEqual(str(cwd), commands.commands[-1][4])
                 self.assertEqual(env["GORELEASER_CURRENT_TAG"], "v1.0.0")
                 dist = cwd / "dist"
                 dist.mkdir(parents=True)
@@ -422,7 +436,12 @@ class FailingPushes(Recorder):
         self.refusals = count
 
     def __call__(
-        self, command: Sequence[str], env: Mapping[str, str] | None, stdin: str | None
+        self,
+        command: Sequence[str],
+        env: Mapping[str, str] | None,
+        stdin: str | None,
+        *,
+        cwd: Path | None = None,
     ) -> str:
         if list(command)[:2] == ["helm", "push"] and self.refusals > 0:
             self.refusals -= 1

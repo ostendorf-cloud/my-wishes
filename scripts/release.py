@@ -37,6 +37,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Protocol
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -74,7 +75,16 @@ NO_SIGNATURE = re.compile(r"no signatures found|no matching signatures", re.I)
 CHART_PUSH_ATTEMPTS = 3
 CHART_PUSH_WAIT_SECONDS = 15
 
-Runner = Callable[[Sequence[str], Mapping[str, str] | None, str | None], str]
+
+class Runner(Protocol):
+    def __call__(
+        self,
+        command: Sequence[str],
+        env: Mapping[str, str] | None,
+        stdin: str | None,
+        *,
+        cwd: Path | None = None,
+    ) -> str: ...
 
 
 class Missing(Exception):
@@ -159,14 +169,14 @@ def build_command(
 def digest_from_metadata(text: str) -> str:
     """Reads the digest of the pushed image from the metadata file of buildx."""
     digest = json.loads(text).get("containerimage.digest", "")
-    if not DIGEST_PATTERN.fullmatch(digest):
+    if not isinstance(digest, str) or not DIGEST_PATTERN.fullmatch(digest):
         raise ValueError("the build metadata has no image digest")
     return digest
 
 
 def digest_from_output(output: str) -> str:
     """Reads the digest from the output of `helm push` or `helm pull`."""
-    found = DIGEST_PATTERN.findall(output)
+    found = [match.group() for match in DIGEST_PATTERN.finditer(output)]
     if not found:
         raise ValueError("the command printed no digest")
     return found[-1]
@@ -225,7 +235,7 @@ def published_digest(run: Runner, owner: str, name: str, version: str) -> str | 
         )
     except Missing:
         return None
-    found = DIGEST_PATTERN.findall(output)
+    found = [match.group() for match in DIGEST_PATTERN.finditer(output)]
     if len(found) != 1:
         raise ValueError(f"the lookup of {reference}:{version} did not print exactly one digest")
     return found[0]
