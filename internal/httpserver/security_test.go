@@ -32,7 +32,7 @@ func TestOwnerSecurityAlternatives(t *testing.T) {
 				if req.bearer {
 					n++
 					switch path {
-					case "/me", "/lists", "/lists/{list_id}", "/lists/{list_id}/share", "/lists/{list_id}/wishes", "/lists/{list_id}/comments", "/wishes/{wish_id}", "/wishes/{wish_id}/picture", "/wishes/{wish_id}/picture-link", "/comments/{comment_id}", "/comments/{comment_id}/answers", "/wish-previews", "/images/{image_id}":
+					case "/me", "/lists", "/lists/{list_id}", "/lists/{list_id}/share", "/lists/{list_id}/export-pdf", "/lists/{list_id}/wishes", "/lists/{list_id}/comments", "/wishes/{wish_id}", "/wishes/{wish_id}/picture", "/wishes/{wish_id}/picture-link", "/comments/{comment_id}", "/comments/{comment_id}/answers", "/wish-previews", "/images/{image_id}":
 					default:
 						t.Errorf("unexpected bearer on %s", path)
 					}
@@ -43,7 +43,7 @@ func TestOwnerSecurityAlternatives(t *testing.T) {
 				}
 			}
 		}
-		if n != 21 {
+		if n != 22 {
 			t.Fatalf("got %d bearer routes", n)
 		}
 	}

@@ -4,6 +4,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -168,8 +169,38 @@ func (s *Server) toolError(ctx context.Context, tool string, err error) error {
 	return errors.New(b.String())
 }
 
+type pdfInput struct {
+	ListID string  `json:"list_id" jsonschema:"The ID of the list."`
+	Locale *string `json:"locale,omitempty" jsonschema:"Use en-US for Letter (default) or de-DE for A4."`
+}
+
+func (s *Server) exportPDF(ctx context.Context, _ *sdk.CallToolRequest, in pdfInput) (*sdk.CallToolResult, any, error) {
+	const name = "export_list_pdf"
+	if _, ok := tokenFrom(ctx); !ok {
+		return nil, nil, errors.New("no API token")
+	}
+	id, err := parseID("list_id", in.ListID)
+	if err != nil {
+		return nil, nil, s.toolError(ctx, name, err)
+	}
+	locale := "en-US"
+	if in.Locale != nil {
+		locale = *in.Locale
+	}
+	data, err := s.opts.Owner.ListPDF(ctx, id, locale)
+	if err != nil {
+		return nil, nil, s.toolError(ctx, name, err)
+	}
+	if base64.StdEncoding.EncodedLen(len(data)) > 8<<20 {
+		return nil, nil, s.toolError(ctx, name, &problem.Error{Code: gen.PayloadTooLarge, Title: "The PDF is too large for MCP"})
+	}
+	resource := &sdk.EmbeddedResource{Resource: &sdk.ResourceContents{URI: "my-wishes://lists/" + id.String() + "/wish-list.pdf", MIMEType: "application/pdf", Blob: data}}
+	return &sdk.CallToolResult{Content: []sdk.Content{resource}}, nil, nil
+}
+
 func (s *Server) registerTools() {
 	svc := s.opts.Owner
+	sdk.AddTool(s.sdk, &sdk.Tool{Name: "export_list_pdf", Description: "Download active wishes in saved order as a PDF without the guest link.", Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true}}, s.exportPDF)
 	add(s, "list_lists", "List the wish lists of the owner, the newest first.", false,
 		func(ctx context.Context, _ noInput) (ListsOutput, error) {
 			res, err := svc.ListLists(ctx, gen.ListListsRequestObject{})

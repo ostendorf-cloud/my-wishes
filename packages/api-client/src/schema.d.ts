@@ -711,6 +711,32 @@ export interface paths {
         patch: operations["updateList"];
         trace?: never;
     };
+    "/lists/{list_id}/export-pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: components["parameters"]["ListId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Download a wish list as a PDF
+         * @description Prints active wishes in saved order. English uses Letter and German uses A4.
+         *     Anyone with the optional guest QR can open the shared list. Requesting it
+         *     while sharing is off returns validation_failed. Export never enables sharing.
+         *     A document over the rendering limits (including 8 MiB of PDF data)
+         *     returns payload_too_large.
+         */
+        post: operations["exportListPdf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lists/{list_id}/share": {
         parameters: {
             query?: never;
@@ -3415,6 +3441,55 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    exportListPdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list_id: components["parameters"]["ListId"];
+            };
+            cookie?: never;
+        };
+        /** @description Use an empty object for English without a guest link. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "locale": "en-US",
+                 *       "include_share_qr": false
+                 *     }
+                 */
+                "application/json": {
+                    /**
+                     * @default en-US
+                     * @enum {string}
+                     */
+                    locale?: "en-US" | "de-DE";
+                    /** @default false */
+                    include_share_qr?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The printable list. */
+            200: {
+                headers: {
+                    "Content-Disposition": string;
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
         };
     };
     shareList: {
