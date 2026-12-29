@@ -861,6 +861,10 @@ func TestPrivateProfile(t *testing.T) {
 	if got := user.getWith(path, cached); got.Status != 304 || len(got.Body) != 0 {
 		t.Fatal("failed upload changed cached picture")
 	}
+	large := picturetest.PNGWith(picturetest.PNG(2, 2), picturetest.PNGChunk("paDd", make([]byte, 2<<20)))
+	if got := user.putRaw(avatarPath, "image/png", large); got.Status != 200 {
+		t.Fatalf("large profile picture: %d %s", got.Status, got.Body)
+	}
 	next := profilePicture(t, user)
 	profileRefusal(t, user.getWith(path, cached), 404, "missing")
 	if got := user.delete(avatarPath); got.Status != 200 {

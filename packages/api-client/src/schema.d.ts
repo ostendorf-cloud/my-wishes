@@ -1864,6 +1864,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description A disallowed origin returns `origin_not_allowed`. Missing or invalid CSRF proof returns `forbidden`. */
+        ProfileForbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] | components["schemas"]["SharedAccountProblem"];
+            };
+        };
         /**
          * @description 400 invalid input, 401 invalid credentials or session, 403 forbidden,
          *     404 unknown route, 405 wrong method, 409 duplicate, enrollment or last sign-in method conflict, 413 too large,
@@ -2475,7 +2484,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
-            403: components["responses"]["Error"];
+            403: components["responses"]["ProfileForbidden"];
             404: components["responses"]["Error"];
             413: components["responses"]["Error"];
             415: components["responses"]["Error"];
@@ -2520,7 +2529,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
-            403: components["responses"]["Error"];
+            403: components["responses"]["ProfileForbidden"];
             404: components["responses"]["Error"];
             413: components["responses"]["Error"];
             415: components["responses"]["Error"];
@@ -2557,7 +2566,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
-            403: components["responses"]["Error"];
+            403: components["responses"]["ProfileForbidden"];
             404: components["responses"]["Error"];
             500: components["responses"]["Error"];
         };

@@ -675,7 +675,7 @@ paths:
         '401':
           $ref: '#/components/responses/Error'
         '403':
-          $ref: '#/components/responses/Error'
+          $ref: '#/components/responses/ProfileForbidden'
         '404':
           $ref: '#/components/responses/Error'
         '413':
@@ -723,7 +723,7 @@ paths:
         '401':
           $ref: '#/components/responses/Error'
         '403':
-          $ref: '#/components/responses/Error'
+          $ref: '#/components/responses/ProfileForbidden'
         '404':
           $ref: '#/components/responses/Error'
         '413':
@@ -758,7 +758,7 @@ paths:
         '401':
           $ref: '#/components/responses/Error'
         '403':
-          $ref: '#/components/responses/Error'
+          $ref: '#/components/responses/ProfileForbidden'
         '404':
           $ref: '#/components/responses/Error'
         '500':
@@ -2300,6 +2300,14 @@ components:
       schema: { type: string, maxLength: 200 }
 
   responses:
+    ProfileForbidden:
+      description: A disallowed origin returns `origin_not_allowed`. Missing or invalid CSRF proof returns `forbidden`.
+      content:
+        application/problem+json:
+          schema:
+            anyOf:
+              - $ref: "#/components/schemas/Problem"
+              - $ref: "#/components/schemas/SharedAccountProblem"
     Error:
       description: >
         400 invalid input, 401 invalid credentials or session, 403 forbidden,

@@ -276,7 +276,7 @@ func TestProfileAuthorization(t *testing.T) {
 		foreign, missing := user.copy(), user.copy()
 		foreign.origin = "https://elsewhere.example"
 		missing.noCSRF = true
-		profileRefusal(t, write(foreign), 403, "forbidden")
+		profileRefusal(t, write(foreign), 403, "origin_not_allowed")
 		profileRefusal(t, write(missing), 403, "forbidden")
 		profileRefusal(t, write(wrong), 403, "forbidden")
 	}
