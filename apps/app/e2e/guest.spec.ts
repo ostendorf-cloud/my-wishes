@@ -551,8 +551,13 @@ test('tiles, lines and details of a guest are accessible and fit a phone', async
   await expectViewsFitPhone(guest, 'Espresso machine')
 })
 
-for (const view of ['List', 'Tiles'] as const) {
-  test(`failed pledge keeps the draft in ${view}`, async ({ page, browser }) => {
+for (const [view, outage] of [
+  ['List', 'disconnect'],
+  ['Tiles', 'disconnect'],
+  ['List', 'HTTP 503'],
+  ['Tiles', 'HTTP 503'],
+] as const) {
+  test(`failed pledge keeps the draft in ${view} during ${outage}`, async ({ page, browser }) => {
     await signUp(page)
     const link = await listWithWish(page)
     const guest = await browser.newPage()
@@ -573,14 +578,23 @@ for (const view of ['List', 'Tiles'] as const) {
       const request = route.request()
       const pledge = request.method() === 'PUT' && request.url().endsWith('/pledge')
       if (pledge) attempts++
-      if (offline) return route.abort('internetdisconnected')
+      if (offline) {
+        if (outage === 'disconnect') return route.abort('internetdisconnected')
+        return route.fulfill({
+          status: 503,
+          contentType: 'text/html',
+          body: '<h1>Service Unavailable</h1>',
+        })
+      }
       if (!pledge) return route.continue()
       await retry.promise
       await route.continue()
     })
     const save = button(guest, 'Save pledge')
     await save.click()
-    await expect(guest.getByText(/server could not be reached/).first()).toBeVisible()
+    const message =
+      outage === 'disconnect' ? /server could not be reached/ : /Something went wrong on the server/
+    await expect(guest.getByRole('alert').filter({ hasText: message })).toBeVisible()
     await expect(amount).toHaveValue('49.90')
     await expect(name).toHaveValue('Sam')
     offline = false

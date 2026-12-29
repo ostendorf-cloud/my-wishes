@@ -227,7 +227,7 @@ export function useGuestMutations(token: () => string) {
     },
     onSettled: (_, error) => {
       // A failed refresh would replace the open draft with the page error during an outage.
-      if (!error || error instanceof ApiError) return refresh()
+      if (!error || (error instanceof ApiError && error.status < 500)) return refresh()
     },
   })
   const removeComment = useMutation({
