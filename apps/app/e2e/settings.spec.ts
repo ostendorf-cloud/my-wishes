@@ -74,6 +74,8 @@ test('security uses the newly enrolled factor and Back closes the dialog', async
 test('appearance preserves the profile path and fragment', async ({ page }) => {
   await signUp(page)
   await page.goto('/en-US/settings?tab=general#appearance')
+  // Wait for the editor above the menu to take its space.
+  await expect(page.getByLabel('Display name')).toBeVisible()
   const card = page.locator('#appearance')
   await card.getByRole('button', { name: /Theme/ }).click()
   await page.getByRole('menuitemradio', { name: 'Dark' }).click()
