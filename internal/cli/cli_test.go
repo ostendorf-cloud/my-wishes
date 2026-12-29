@@ -119,6 +119,9 @@ func TestCommands(t *testing.T) {
 	setup(t)
 	var walk func(*cobra.Command)
 	walk = func(c *cobra.Command) {
+		if c.HasSubCommands() {
+			runCLI(t, 2, "", append(strings.Fields(c.CommandPath())[1:], "unknown-subcommand")...)
+		}
 		if c.Runnable() {
 			runCLI(t, 2, "", append(strings.Fields(c.CommandPath())[1:], "--unknown")...)
 		}

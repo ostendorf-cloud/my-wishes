@@ -41,6 +41,7 @@ func Run(args []string, in io.Reader, out, diagnostics io.Writer, version, revis
 	root.SetIn(in)
 	root.SetOut(out)
 	root.InitDefaultCompletionCmd()
+	configureGroups(root)
 	for _, group := range root.Commands() {
 		if group.Name() == "completion" {
 			for _, shell := range group.Commands() {
@@ -59,6 +60,18 @@ func Run(args []string, in io.Reader, out, diagnostics io.Writer, version, revis
 	}
 	_, _ = fmt.Fprintln(diagnostics, err)
 	return 1
+}
+
+// Cobra prints help and succeeds on unknown subcommands of a group without a handler.
+func configureGroups(c *cobra.Command) {
+	if !c.HasSubCommands() {
+		return
+	}
+	c.Args = exact(0)
+	c.RunE = func(group *cobra.Command, _ []string) error { return group.Help() }
+	for _, child := range c.Commands() {
+		configureGroups(child)
+	}
 }
 
 func command(version, revision string) *cobra.Command {
