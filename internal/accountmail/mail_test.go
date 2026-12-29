@@ -26,8 +26,17 @@ func TestDelivery(t *testing.T) {
 	defer cert.Close()
 	roots := x509.NewCertPool()
 	roots.AddCert(cert.Certificate())
-	for _, mode := range []string{"tls", "starttls"} {
-		t.Run(mode, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode       string
+		noTLS, untrusted bool
+	}{
+		{name: "tls", mode: "tls"},
+		{name: "starttls", mode: "starttls"},
+		{name: "no STARTTLS", mode: "starttls", noTLS: true},
+		{name: "untrusted certificate", mode: "starttls", untrusted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mode := tc.mode
 			listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
@@ -56,8 +65,16 @@ func TestDelivery(t *testing.T) {
 					transcript += line + "\n"
 					switch strings.Fields(line)[0] {
 					case "EHLO":
+						if tc.noTLS {
+							_ = c.PrintfLine("250 localhost")
+							continue
+						}
 						_ = c.PrintfLine("250-localhost\r\n250 STARTTLS")
 					case "STARTTLS":
+						if tc.noTLS {
+							_ = c.PrintfLine("502 unsupported")
+							continue
+						}
 						_ = c.PrintfLine("220 go")
 						c = textproto.NewConn(tls.Server(conn, cert.TLS))
 					case "DATA":
@@ -77,10 +94,20 @@ func TestDelivery(t *testing.T) {
 				}
 			}()
 			sender := Sender{roots: roots, Origin: "https://app.example.org", SMTP: config.SMTP{Host: "127.0.0.1", Port: listener.Addr().(*net.TCPAddr).Port, TLS: mode, From: mail.Address{Name: "My Wishes", Address: "sender@example.org"}}}
-			if err := sender.Send(t.Context(), accounts.Message{Purpose: accounts.DeletionConfirmation, Recipient: "reader@example.org", Token: "sample", ExpiresAt: time.Now()}); err != nil {
+			if tc.untrusted {
+				sender.roots = x509.NewCertPool()
+			}
+			err = sender.Send(t.Context(), accounts.Message{Purpose: accounts.DeletionConfirmation, Recipient: "reader@example.org", Token: "sample", ExpiresAt: time.Now()})
+			transcript := <-result
+			if tc.noTLS || tc.untrusted {
+				if !errors.Is(err, errDelivery) || !strings.Contains(transcript, "EHLO") || strings.Contains(transcript, "MAIL FROM") || (tc.untrusted && !strings.Contains(transcript, "STARTTLS")) {
+					t.Error("expected TLS failure before the envelope")
+				}
+				return
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
-			transcript := <-result
 			for _, want := range []string{"MAIL FROM:<sender@example.org>", "From: \"My Wishes\" <sender@example.org>", "RCPT TO:<reader@example.org>", "https://app.example.org/de-DE/account-deletion#sample", "Expires"} {
 				if !strings.Contains(transcript, want) {
 					t.Error("missing envelope or message field", want)
