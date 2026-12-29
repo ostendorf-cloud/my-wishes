@@ -12,9 +12,11 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 )
@@ -84,7 +86,10 @@ func command(version, revision string) *cobra.Command {
 	f.StringVar(&o.server, "server", "", "Server URL")
 	f.StringVar(&o.file, "token-file", "", "Private key file")
 	f.StringVarP(&o.output, "output", "o", "text", "text or json")
-	root.PersistentPreRunE = func(*cobra.Command, []string) error {
+	root.PersistentPreRunE = func(c *cobra.Command, _ []string) error {
+		if c.Flags().Changed("server") && !allowed(o.server) {
+			return errUsage
+		}
 		if o.output != "text" && o.output != "json" {
 			return errUsage
 		}
@@ -122,6 +127,19 @@ func (o *options) print(c *cobra.Command, value any) error {
 	return w.Flush()
 }
 
+func terminalText(text string) string {
+	var b strings.Builder
+	for _, r := range text {
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+		} else {
+			quoted := strconv.QuoteRune(r)
+			b.WriteString(quoted[1 : len(quoted)-1])
+		}
+	}
+	return b.String()
+}
+
 func render(w io.Writer, raw json.RawMessage, indent string) error {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
@@ -155,7 +173,10 @@ func render(w io.Writer, raw json.RawMessage, indent string) error {
 		default:
 			text := string(v)
 			if v[0] == '"' {
-				text = strings.TrimSuffix(strings.TrimPrefix(text, `"`), `"`)
+				if err := json.Unmarshal(v, &text); err != nil {
+					return err
+				}
+				text = terminalText(text)
 			}
 			_, _ = fmt.Fprintf(w, "%s%s\t%s\n", indent, k, text)
 		}
@@ -210,7 +231,12 @@ func (a client) request(c *cobra.Command, method, path string, body, result any)
 	if result == nil {
 		return nil
 	}
-	if bytes.Contains(raw, []byte(a.key)) || json.Unmarshal(raw, result) != nil {
+	if json.Unmarshal(raw, result) != nil {
+		return errors.New("invalid server response")
+	}
+	// Normalize JSON escapes before checking values used for output or import.
+	decoded, err := json.Marshal(result)
+	if err != nil || bytes.Contains(decoded, []byte(a.key)) {
 		return errors.New("invalid server response")
 	}
 	return nil

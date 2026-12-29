@@ -180,3 +180,43 @@ func TestContextReplacement(t *testing.T) {
 	runCLI(t, 1, "", "whoami", "--server", a)
 	runCLI(t, 0, "", "whoami", "--server", b)
 }
+
+func TestResponseStrings(t *testing.T) {
+	key := setup(t)
+	t.Setenv("MY_WISHES_TOKEN", key)
+	for _, reflected := range []string{key, `\u0077` + key[1:]} {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = fmt.Fprintf(w, `{"title":"prefix %s suffix"}`, reflected)
+		}))
+		t.Setenv("MY_WISHES_SERVER", s.URL)
+		for _, format := range []string{"text", "json"} {
+			var out, diag bytes.Buffer
+			status := Run([]string{"wishes", "show", id, "-o", format}, nil, &out, &diag, "test", "rev")
+			if status != 1 || out.Len() != 0 || diag.String() != "invalid server response\n" {
+				t.Error("unsafe response handling in " + format)
+			}
+		}
+		s.Close()
+	}
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"title":"A \"book\"\n\u001b[31m","url":"https://shop.example/?a=1&b=2"}`)
+	}))
+	defer s.Close()
+	t.Setenv("MY_WISHES_SERVER", s.URL)
+	out := runCLI(t, 0, "", "wishes", "show", id)
+	if !strings.Contains(out, `A "book"\n\x1b[31m`) || !strings.Contains(out, "https://shop.example/?a=1&b=2") {
+		t.Error("text lost punctuation or failed to escape control characters")
+	}
+}
+
+func TestServerFlag(t *testing.T) {
+	key := setup(t)
+	t.Setenv("MY_WISHES_TOKEN", key)
+	t.Setenv("MY_WISHES_NO_CONFIG", "1")
+	s := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("unexpected request") }))
+	t.Setenv("MY_WISHES_SERVER", s.URL)
+	runCLI(t, 2, "", "whoami", "--server", "http://example.com")
+	runCLI(t, 2, "", "whoami", "--server=")
+	s.Close()
+	runCLI(t, 1, "", "whoami", "--server", s.URL)
+}
