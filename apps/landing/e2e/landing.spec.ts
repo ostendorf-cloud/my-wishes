@@ -455,39 +455,53 @@ test('works with the keyboard: the first stop skips to the content', async ({ pa
   await expectMainAfterHydration(page)
 })
 
-test('the skip link survives a delayed page chunk', async ({ page }) => {
-  const held: Route[] = []
-  let released = false
-  let hashes
-  await page.route('**/_nuxt/*.js', async (route) => {
-    const entry = await page
-      .locator('script[type="module"][src]')
-      .evaluate((script: HTMLScriptElement) => script.src)
-    if (released || route.request().url() === entry) await route.continue()
-    else held.push(route)
-  })
-  try {
-    await page.goto('/en-US/', { waitUntil: 'commit' })
-    await page.waitForFunction(() => history.state?.current === '/en-US/')
-    await expect.poll(() => held.length).toBeGreaterThan(0)
-    hashes = await page.evaluateHandle(() => {
-      const replacements: string[] = []
-      const replace = history.replaceState.bind(history)
-      history.replaceState = (...args) => {
-        replace(...args)
-        replacements.push(location.hash)
-      }
-      return replacements
+for (const [query, normalizedQuery = query] of [
+  [''],
+  ['?ref=sample'],
+  ['?ref=two%20words', '?ref=two+words'],
+] as const) {
+  test(`the skip link survives a delayed page chunk${query ? ' with ' + query : ''}`, async ({ page }) => {
+    const path = '/en-US/' + query
+    const target = path + '#main'
+    const held: Route[] = []
+    let released = false
+    let replacements
+    await page.route('**/_nuxt/*.js', async (route) => {
+      const entry = await page
+        .locator('script[type="module"][src]')
+        .evaluate((script: HTMLScriptElement) => script.src)
+      if (released || route.request().url() === entry) await route.continue()
+      else held.push(route)
     })
-    await skipToContent(page)
-  } finally {
-    released = true
-    await Promise.all(held.map((route) => route.continue()))
-  }
-  await expectMainAfterHydration(page)
-  expect((await hashes.jsonValue()).filter((hash) => hash !== '#main')).toEqual([])
-  await page.keyboard.press('Tab')
-  await expect(page.getByRole('main').getByRole('link').first()).toBeFocused()
-  await page.getByRole('link', { name: 'My Wishes, home' }).click()
-  await expect(page).toHaveURL('/en-US/')
-})
+    try {
+      await page.goto(path, { waitUntil: 'commit' })
+      await page.waitForFunction((path) => history.state?.current === path, path)
+      await expect.poll(() => held.length).toBeGreaterThan(0)
+      replacements = await page.evaluateHandle(() => {
+        const replacements: string[] = []
+        const replace = history.replaceState.bind(history)
+        history.replaceState = (...args) => {
+          replace(...args)
+          replacements.push(location.pathname + location.search + location.hash)
+        }
+        return replacements
+      })
+      await skipToContent(page)
+      await expect(page).toHaveURL(target)
+    } finally {
+      released = true
+      await Promise.all(held.map((route) => route.continue()))
+    }
+    await expectMainAfterHydration(page)
+    // Vue Router can normalize the encoding when it restores the initial query.
+    const expected = new Set([target, '/en-US/' + normalizedQuery + '#main'])
+    await expect(page).toHaveURL((url) => expected.has(url.pathname + url.search + url.hash))
+    const startupReplacements = await replacements.jsonValue()
+    expect(startupReplacements.length).toBeGreaterThan(0)
+    expect(startupReplacements.filter((url) => !expected.has(url))).toEqual([])
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('main').getByRole('link').first()).toBeFocused()
+    await page.getByRole('link', { name: 'My Wishes, home' }).click()
+    await expect(page).toHaveURL('/en-US/')
+  })
+}
