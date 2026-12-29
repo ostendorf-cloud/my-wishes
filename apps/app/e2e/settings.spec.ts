@@ -148,7 +148,14 @@ test('profile updates the menu, survives reload and clears private details', asy
   await page.reload()
   await expect(field).toHaveValue('Test Owner')
   await expect(image).toHaveAttribute('src', first!)
-  await page.getByLabel('Replace picture').setInputFiles(tinyPng)
+  // The avatar renders JPEG data, so a replacement needs different pixels.
+  await page.getByLabel('Replace picture').setInputFiles({
+    ...tinyPng,
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+      'base64',
+    ),
+  })
   await button(page, 'Save picture').click()
   await expect(image).not.toHaveAttribute('src', first!)
   await button(page, 'Remove picture').click()
