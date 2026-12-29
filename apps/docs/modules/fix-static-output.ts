@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { defineNuxtModule } from '@nuxt/kit'
+import { fixSectionRedirects } from '../build/section-redirects'
 import { fixSitemaps, removePreviews } from '../build/sitemap-alternates'
 import { siteLocales } from '../site'
 
@@ -30,6 +31,9 @@ export default defineNuxtModule({
       // The static files of the layer are copied when the build ends, after the prerender.
       nitro.hooks.hook('compiled', async () => {
         await removePreviews(nitro.options.output.publicDir)
+        // Duxt 0.29.0 omits the base from both section targets. Nitro has already compressed
+        // the export here, so update any compressed copies alongside the redirect HTML.
+        await fixSectionRedirects(nitro.options.output.publicDir, nuxt.options.app.baseURL)
       })
     })
   },
