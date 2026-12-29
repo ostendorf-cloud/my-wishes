@@ -802,3 +802,69 @@ func TestSharedDeletionUnverified(t *testing.T) {
 		t.Fatal("expected immediate deletion")
 	}
 }
+
+const (
+	profilePath = "/v1/accounts/current/profile"
+	avatarPath  = profilePath + "/picture"
+)
+
+func profilePicture(t *testing.T, c *client) string {
+	t.Helper()
+	res := c.putRaw(avatarPath, "image/png", picturetest.PNG(2, 2))
+	if res.Status != 200 {
+		t.Fatalf("picture upload: %d", res.Status)
+	}
+	var p struct {
+		ID      string `json:"account_id"`
+		Version string `json:"picture_version"`
+	}
+	res.decode(t, &p)
+	return "/v1/accounts/" + p.ID + "/pictures/" + p.Version
+}
+
+func TestPrivateProfile(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	user, other := e.client(), e.client()
+	user.signup(totpEmail)
+	other.signup("other@example.com")
+	checkName := func(res response, want *string) {
+		t.Helper()
+		var p struct {
+			Name  *string `json:"display_name"`
+			Email string  `json:"email"`
+		}
+		res.decode(t, &p)
+		if res.Status != 200 || p.Email != totpEmail || !reflect.DeepEqual(p.Name, want) {
+			t.Fatalf("profile: %d %s", res.Status, res.Body)
+		}
+	}
+	checkName(user.get(profilePath), nil)
+	name := "Ada Lovelace"
+	checkName(user.put(profilePath, map[string]string{"display_name": "  " + name + " "}), &name)
+	for _, input := range []map[string]string{{"display_name": " "}, {"display_name": "a\nb"}, {"email": "other@example.com"}} {
+		profileRefusal(t, user.put(profilePath, input), 400, "invalid")
+	}
+	checkName(user.get(profilePath), &name)
+	checkName(user.put(profilePath, map[string]any{"display_name": nil}), nil)
+	path := profilePicture(t, user)
+	res := user.get(path)
+	tag := res.Header.Get("ETag")
+	if res.Status != 200 || res.Header.Get("Content-Type") != "image/jpeg" || res.Header.Get("Cache-Control") != "private, no-cache" || tag == "" {
+		t.Fatalf("picture: %d", res.Status)
+	}
+	cached := http.Header{"If-None-Match": {tag}}
+	profileRefusal(t, other.getWith(path, cached), 404, "missing")
+	profileRefusal(t, e.client().getWith(path, cached), 401, "unauthorized")
+	profileRefusal(t, user.putRaw(avatarPath, "image/jpeg", []byte("broken")), 400, "invalid")
+	profileRefusal(t, user.putRaw(avatarPath, "image/jpeg", make([]byte, 5<<20+1)), 413, "large")
+	if got := user.getWith(path, cached); got.Status != 304 || len(got.Body) != 0 {
+		t.Fatal("failed upload changed cached picture")
+	}
+	next := profilePicture(t, user)
+	profileRefusal(t, user.getWith(path, cached), 404, "missing")
+	if got := user.delete(avatarPath); got.Status != 200 {
+		t.Fatalf("remove: %d", got.Status)
+	}
+	profileRefusal(t, user.get(next), 404, "missing")
+}

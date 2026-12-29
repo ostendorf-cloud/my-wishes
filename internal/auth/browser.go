@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/ostendorf-cloud/accounts-go"
 
@@ -65,6 +66,12 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 	svc, err = svc.WithDeletion(deletion)
 	if err != nil {
 		return nil, fmt.Errorf("enable account deletion: %w", err)
+	}
+	svc, err = svc.WithProfiles(func(_ context.Context, viewer accounts.Account, id uuid.UUID) bool {
+		return viewer.ID == id
+	})
+	if err != nil {
+		return nil, fmt.Errorf("enable account profiles: %w", err)
 	}
 	h, err := svc.Handler(origin, opts.Cookies.SessionName(), opts.Cookies.CSRFName())
 	if err != nil {
