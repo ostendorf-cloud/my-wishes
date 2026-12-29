@@ -186,7 +186,7 @@ The metrics endpoint exposes these application counters alongside HTTP and Go me
 | `my_wishes_mcp_refusals_total` | MCP calls refused for a valid token |
 | `my_wishes_mcp_auth_failures_total` | MCP requests with a missing, unknown or revoked token |
 
-Only the preview counter has a label. Each result appears after its first observation.
+Only the preview counter has a label. The server exports all preview results at zero on startup.
 
 ## ☸️ Install with Helm
 
