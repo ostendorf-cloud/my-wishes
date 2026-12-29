@@ -13,7 +13,7 @@ const props = withDefaults(
 )
 const labels = useAccountLabels(props.mode === 'profile')
 
-const { $accounts, $api } = useNuxtApp()
+const { $accounts } = useNuxtApp()
 const session = useSessionStore()
 const initialOwner = session.owner?.id
 const route = useRoute()
@@ -91,14 +91,9 @@ if (props.mode === 'tokens' && binding) {
       stale = true
     })
     // On Forward, keep the dialog closed until the server confirms the owner.
-    const owner = wasActive
-      ? initialOwner
-      : await $api.GET('/me').then(
-          ({ data }) => data?.id,
-          () => undefined,
-        )
+    const sameOwner = wasActive ? !!initialOwner : await binding.verifyOwner()
     if (stale) return
-    if (!owner || owner !== initialOwner || !binding.current()) {
+    if (!sameOwner || !binding.current()) {
       state.dismiss()
       location.reload()
       return
