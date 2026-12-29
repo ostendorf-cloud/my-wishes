@@ -6,6 +6,8 @@ import (
 	"bytes"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -74,5 +76,29 @@ func TestAccountPatternsMatchContract(t *testing.T) {
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("account routes = %v, want %v", got, want)
+	}
+}
+
+func TestContributingAccountRoutes(t *testing.T) {
+	t.Parallel()
+	guide, err := os.ReadFile("../../CONTRIBUTING.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	operation := regexp.MustCompile(`([A-Z]+) (/[^ ,|]+)`)
+	rows := regexp.MustCompile(`(?m)^\| [A-Z]+ /[^|]+\| ([^|]+)\|$`).FindAllSubmatch(guide, -1)
+	if len(rows) == 0 {
+		t.Fatal("no account migration table in CONTRIBUTING.md")
+	}
+	for _, row := range rows {
+		matches := operation.FindAllStringSubmatch(string(row[1]), -1)
+		if len(matches) != strings.Count(string(row[1]), "/v1/") || len(matches) == 0 {
+			t.Errorf("expected full methods and paths in %s", row[0])
+		}
+		for _, match := range matches {
+			if !slices.Contains(accountPatterns, match[1]+" "+APIBasePath+match[2]) {
+				t.Errorf("unregistered account route in CONTRIBUTING.md: %s", match[0])
+			}
+		}
 	}
 }

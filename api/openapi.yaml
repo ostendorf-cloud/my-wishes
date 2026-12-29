@@ -24,11 +24,12 @@ info:
 
     ## Owners
 
-    The owner routes use accounts-go 0.3.0 under /v1. The session cookie is HttpOnly.
+    The account routes under /v1 use accounts-go. The session cookie is HttpOnly.
     Copy the readable __Host-wishlist_csrf cookie to X-CSRF-Token for authenticated writes.
     Local HTTP development drops the __Host- prefix. Send the exact app Origin.
     A 202 at login requires /v1/sessions/complete. Password changes end all sessions.
-    Accepted deletion revokes access immediately. Cleanup retries until it succeeds.
+    A deletion with status confirmation_pending leaves the account active.
+    Status accepted revokes access immediately. Cleanup retries until it succeeds.
     Use the Keycloak redirect flow only. The app keeps the attempt ID in the initiating tab.
     A matching email never links an identity. Link from an authenticated account.
 
@@ -884,7 +885,7 @@ paths:
         - owner
       operationId: ChangePassword
       summary: Replace the password
-      description: Set or change the password and revoke every session. Success has no body.
+      description: Change an existing password and revoke every session. API keys stay valid. Only the operator can set a first password with reset-password. Success has no body.
       security:
         - Session: []
           CSRF: []

@@ -36,7 +36,7 @@ You never see what the guests took. The API does not send it to you, the databas
 - Paste the link of a product page into the wish form to fill the wish. The server fetches the page, reads the title, the shop, the price and the picture, and stores the picture. You check the fields and save. Guests see the picture.
 - In Settings, import the setup address into an authenticator app and save your recovery codes. My Wishes then asks for a code after password and provider sign-in.
 - A password change ends all sessions. API tokens stay valid.
-- Deleting your account ends access immediately. The server retries removal of pictures and account data in the background.
+- With mail delivery and a verified address, choose Send link under Settings → Data. Your account stays active until you confirm deletion within 30 minutes. You can withdraw the request while it is pending. Without either prerequisite, Delete account closes the account immediately. Once the account closes, all sessions and API tokens stop working. The server retries cleanup in the background.
 
 The app is a rebuild of an earlier app on a Go API and a Nuxt app.
 
@@ -53,6 +53,7 @@ The [releases page](https://github.com/ostendorf-cloud/my-wishes/releases) lists
 
 ```sh
 mise install
+# For Docker, run export COMPOSE="docker compose" first.
 task up
 ```
 
@@ -62,7 +63,7 @@ Open <http://localhost:3000>, sign up (Compose opens sign-up), make a list and a
 
 To change the code, run `task dev` instead. It starts PostgreSQL and the object store (SeaweedFS) through Compose, the API with reload, the app with reload and the landing page with reload, and they open at the same addresses. `task dev:landing` starts only the landing page.
 
-Compose binds these ports to 127.0.0.1: PostgreSQL 5432, the object store 8333, the API 8080, the metrics 9090, the app 3000 and the landing page 3001.
+By default Compose binds these ports to 127.0.0.1: PostgreSQL 5432, the object store 8333, the API 8080, the metrics 9090, the app 3000, the landing page 3001 and the documentation at <http://localhost:3100>.
 
 ## 🔌 API tokens and MCP
 
@@ -72,7 +73,7 @@ A read token lists lists and reads a list with its wishes. A read and write toke
 
 ## ⚙️ Configuration
 
-The API reads its settings from environment variables. A value that is invalid stops the start and the log names every problem at once.
+The API reads its settings from environment variables. Invalid settings stop startup. Check the server log for configuration errors.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -80,8 +81,8 @@ The API reads its settings from environment variables. A value that is invalid s
 | `MY_WISHES_TOTP_KEY` | required | The key that encrypts the second factor secrets in the database: the base64 of exactly 32 bytes, made with `openssl rand -base64 32`. `MY_WISHES_TOTP_KEY_FILE` reads it from a file. There is one key and no key rotation: when the key is lost or changed, every enabled second factor stops working and its owner can no longer sign in. The operator lets such an owner back in with `reset-password --remove-second-factor`. |
 | `MY_WISHES_LISTEN_ADDR` | `:8080` | Address of the API. |
 | `MY_WISHES_METRICS_ADDR` | `:9090` | Address of `/healthz`, `/readyz` and `/metrics`. It must differ from the API address. |
-| `MY_WISHES_ALLOWED_ORIGINS` | none | Origins of the app, for example `https://app.my-wishes.de`. A change from another origin is refused. |
-| `MY_WISHES_ALLOWED_HOSTS` | none | Host names the API answers to. |
+| `MY_WISHES_ALLOWED_ORIGINS` | required to serve | Origins of the app, for example `https://wishes.example.com`. A change from another origin is refused. |
+| `MY_WISHES_ALLOWED_HOSTS` | required to serve | Host names the API answers to, for example `wishes.example.com`. |
 | `MY_WISHES_INSECURE_COOKIES` | `false` | Plain http on localhost only: drops `Secure` and the `__Host-` prefix of the cookies. The server refuses it for any other origin. |
 | `MY_WISHES_SESSION_TTL` | `720h` | How long a session lives. |
 | `MY_WISHES_SIGNUP_ENABLED` | `false` | Anyone may create an account with an email address and a password, see [Who gets an account](#-who-gets-an-account). |
@@ -169,15 +170,32 @@ The landing page has its own imprint under `/imprint` and its own privacy page u
 
 The pictures of the hero come from the real app. `task landing:screenshots` builds the app, starts its mock API and takes the pictures in both languages and themes at 1280 and 2560 pixels into `apps/landing/public/screenshots`. `task landing:og-images` cuts the pictures for link previews from them. Both files are committed, so run the tasks again when the look of the app changes.
 
-The API fetches shop pages and picture links, so it needs outbound access on the ports 80 and 443. Without it, filling a wish from a link answers `preview_failed`, a picture link answers `picture_link_failed` and everything else works.
+The API fetches shop pages and picture links, so it needs outbound access on the ports 80 and 443. Without it, filling a wish from a link answers `preview_failed`, a picture link answers `picture_link_failed` and the API cannot reach an HTTPS sign-in provider on port 443.
 
-The server exposes six counters on the metrics port: `my_wishes_accounts_created_total`, `my_wishes_lists_created_total`, `my_wishes_wishes_created_total`, `my_wishes_share_tokens_set_total`, `my_wishes_wishes_reserved_total` and `my_wishes_wish_previews_total`, next to the HTTP and Go metrics. Only the last has a label, `result`, with the values `ok`, `unreadable`, `invalid`, `failed` and `limited`.
+The metrics endpoint exposes these application counters alongside HTTP and Go metrics.
+
+| Counter | What it counts |
+| --- | --- |
+| `my_wishes_accounts_created_total` | Accounts created through signup |
+| `my_wishes_lists_created_total` | Lists created |
+| `my_wishes_wishes_created_total` | Wishes created |
+| `my_wishes_share_tokens_set_total` | Guest links created or replaced |
+| `my_wishes_wishes_reserved_total` | Wishes reserved or bought |
+| `my_wishes_wish_previews_total` | Shop previews by `result` (`ok`, `unreadable`, `invalid`, `failed` or `limited`) |
+| `my_wishes_api_tokens_created_total` | API tokens created |
+| `my_wishes_mcp_refusals_total` | MCP calls refused for a valid token |
+| `my_wishes_mcp_auth_failures_total` | MCP requests with a missing, unknown or revoked token |
+
+Only the preview counter has a label. The server exports all preview results at zero on startup.
 
 ## ☸️ Install with Helm
 
 The chart `charts/my-wishes` installs the API, the app and a migration Job that runs before every install and upgrade. It can also run the documentation site (`docs.enabled`) and the landing page (`landing.enabled`). It does not install PostgreSQL: the connection string comes from a Secret that you create, and so does the key of the second factor secrets (`MY_WISHES_TOTP_KEY`).
 
+The example uses the published chart 0.5.0. Check the [upgrade instructions](CONTRIBUTING.md#upgrade-from-my-wishes-040-to-shared-accounts) before upgrading an existing installation. For a new installation you need Helm, kubectl, an Ingress controller, HTTPS for your host and a reachable PostgreSQL database. Replace the example host and database URL. For PostgreSQL outside the cluster, include a values file with `networkPolicyDatabaseTo` set to the database IP range using `ipBlock`. Keep the second factor key across upgrades.
+
 ```sh
+CHART_VERSION=0.5.0
 kubectl create namespace my-wishes
 kubectl --namespace my-wishes create secret generic my-wishes-database \
   --from-literal=database-url='postgres://user:password@postgres.example.com:5432/my_wishes?sslmode=require'
@@ -186,12 +204,14 @@ kubectl --namespace my-wishes create secret generic my-wishes-totp \
 
 helm install my-wishes oci://ghcr.io/ostendorf-cloud/charts/my-wishes \
   --namespace my-wishes \
-  --version <version> \
+  --version "$CHART_VERSION" \
   --set host=wishes.example.com \
   --set database.existingSecret=my-wishes-database \
   --set totp.existingSecret=my-wishes-totp \
   --set ingress.enabled=true
 ```
+
+Run `helm test my-wishes --namespace my-wishes` after the pods are ready. Open `https://wishes.example.com` on your chosen host and check for the sign-in page. See [Who gets an account](#-who-gets-an-account) before creating the first account.
 
 Pictures of wishes need an S3 compatible object store with an existing bucket. The chart does not install one either. Without `objectStore.endpoint` pictures are off and every picture request answers 503. To turn them on, create a Secret with the two keys and add the three values:
 

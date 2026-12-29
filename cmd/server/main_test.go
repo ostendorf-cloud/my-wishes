@@ -72,7 +72,7 @@ func TestResetPasswordUsage(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			if got := run(append([]string{"reset-password"}, args...), &stdout, &stderr); got != 2 {
+			if got := run(append([]string{"reset-password"}, args...), &stdout, &stderr); got != resetUsage {
 				t.Errorf("exit code = %d, want 2", got)
 			}
 			if stdout.Len() != 0 {
@@ -88,7 +88,7 @@ func TestResetPasswordUsage(t *testing.T) {
 func TestResetPasswordNeedsASetting(t *testing.T) {
 	t.Setenv("MY_WISHES_DATABASE_URL", "")
 	var stdout, stderr bytes.Buffer
-	if got := run([]string{"reset-password", "ada@example.com"}, &stdout, &stderr); got != 1 {
+	if got := run([]string{"reset-password", "ada@example.com"}, &stdout, &stderr); got != resetFailure {
 		t.Errorf("exit code = %d, want 1", got)
 	}
 	if stdout.Len() != 0 || strings.Count(stderr.String(), "\n") != 1 {
@@ -124,7 +124,7 @@ func TestResetPassword(t *testing.T) {
 			q := newOwner(t, tt.hasPassword, tt.secondFactor)
 			var stdout, stderr bytes.Buffer
 			args := append(append([]string{"reset-password"}, tt.flags...), "ADA@example.com")
-			if got := run(args, &stdout, &stderr); got != 0 {
+			if got := run(args, &stdout, &stderr); got != resetSuccess {
 				t.Fatalf("exit code = %d, want 0: %s", got, stderr.String())
 			}
 
@@ -165,7 +165,7 @@ func TestResetPasswordFailures(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stderr bytes.Buffer
-			if got := run([]string{"reset-password", tt.email}, tt.stdout, &stderr); got != 1 {
+			if got := run([]string{"reset-password", tt.email}, tt.stdout, &stderr); got != resetFailure {
 				t.Errorf("exit code = %d, want 1", got)
 			}
 			if b, ok := tt.stdout.(*bytes.Buffer); ok && b.Len() != 0 {

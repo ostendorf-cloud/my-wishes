@@ -14,17 +14,19 @@ The commit hook needs `python3` on the path.
 You need a container engine with Compose. PostgreSQL runs through it.
 
 ```sh
-task up      # build the images and run the API, the app, the landing page and PostgreSQL
+task up      # build the images and run the API, app, docs, landing page, PostgreSQL and SeaweedFS
 task down    # stop
 ```
 
-Open the app at <http://localhost:3000> and the landing page at <http://localhost:3001>. The API listens on `http://localhost:8080` and the metrics on `http://localhost:9090`. Use `localhost` for the app and the API, so the browser treats them as one site. Set `COMPOSE="docker compose"` when you use Docker.
+Open the app at <http://localhost:3000>, the landing page at <http://localhost:3001> and the docs at <http://localhost:3100>. The API listens on `http://localhost:8080` and the metrics on `http://localhost:9090`. Use `localhost` for the app and the API, so the browser treats them as one site. Set `COMPOSE="docker compose"` when you use Docker.
 
 To change code with reload, run:
 
 ```sh
-task dev     # PostgreSQL through Compose, the API with reload, the app and the landing page with reload
+task dev     # PostgreSQL and SeaweedFS through Compose, the API with reload, the app and the landing page with reload
 ```
+
+Run `task dev:docs` separately for the docs with reload at <http://localhost:3100>.
 
 The settings of the API are in the table in the [README](README.md).
 
@@ -40,10 +42,12 @@ The generated API reference lists the request bodies. These routes replace the p
 | POST /auth/login | POST /v1/sessions, then POST /v1/sessions/complete on a challenge |
 | POST /auth/logout | DELETE /v1/sessions/current |
 | GET /auth/oidc/login | POST /v1/sessions/oidc/start, then POST /v1/oidc/results after the callback |
-| POST /me/totp/setup or /me/totp/confirm | POST /v1/accounts/current/totp-enrollments or its /confirm path |
+| POST /me/totp/setup or /me/totp/confirm | POST /v1/accounts/current/totp-enrollments or POST /v1/accounts/current/totp-enrollments/confirm |
 | POST /me/totp/disable | POST /v1/accounts/current/totp/disable |
-| POST /me/password or /me/delete | POST /v1/accounts/current/password or /v1/accounts/current/deletion |
-| /tokens and /tokens/{token_id} | /v1/accounts/current/api-keys and /v1/accounts/current/api-keys/{id} |
+| POST /me/password or /me/delete | POST /v1/accounts/current/password or POST /v1/accounts/current/deletion |
+| GET /tokens | GET /v1/accounts/current/api-keys |
+| POST /tokens | POST /v1/accounts/current/api-keys |
+| DELETE /tokens/{token_id} | DELETE /v1/accounts/current/api-keys/{id} |
 
 GET /me, the signup and provider settings reads and GET /mcp/refusals remain available. Deletion returns 202. The worker retries picture removal before deleting the owner and erasing credentials.
 
