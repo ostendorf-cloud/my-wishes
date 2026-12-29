@@ -25,8 +25,8 @@ const back =
   ) ?? localePath('/')
 const config = signIn
   ? { ...$accounts, returnTo: back }
-  : props.mode === 'tokens'
-    ? { ...$accounts, returnTo: localePath('/tokens') }
+  : props.mode === 'tokens' || props.mode === 'data'
+    ? { ...$accounts, returnTo: localePath(props.mode === 'tokens' ? '/tokens' : '/settings-data') }
     : $accounts
 const actions = {
   confirmationMail: props.mode === 'confirm' || props.mode === 'data',
