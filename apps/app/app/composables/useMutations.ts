@@ -40,19 +40,31 @@ export function useListMutations() {
     },
     onSettled: refresh,
   })
+  // The share response has a placeholder count. Keep the rest of the detail intact.
+  function setShareToken(id: string, share_token: string | null) {
+    const key = ['lists', id]
+    const detail = cache.getQueryData<Schemas['ListDetail']>(key)
+    if (detail) cache.setQueryData(key, { ...detail, list: { ...detail.list, share_token } })
+  }
   const share = useMutation({
     mutation: async (id: string) => {
       const { data } = await $api.POST('/lists/{list_id}/share', { params: { path: { list_id: id } } })
       if (!data) throw new Error('empty answer')
+      setShareToken(id, data.share_token)
       return data
     },
-    onSettled: refresh,
+    onSettled: () => {
+      void refresh()
+    },
   })
   const unshare = useMutation({
     mutation: async (id: string) => {
       await $api.DELETE('/lists/{list_id}/share', { params: { path: { list_id: id } } })
+      setShareToken(id, null)
     },
-    onSettled: refresh,
+    onSettled: () => {
+      void refresh()
+    },
   })
   return { create, update, remove, share, unshare }
 }

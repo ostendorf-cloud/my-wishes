@@ -1037,3 +1037,48 @@ test('explicit clears leave unrelated wish fields alone', async ({ page }) => {
     { title: 'Grinder' },
   ])
 })
+
+test('rotated link is ready to copy before refresh', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await signUp(page)
+  const old = await listWithWish(page)
+  const field = page.getByLabel('Guest link', { exact: true })
+  const gate = Promise.withResolvers<undefined>()
+  const post = Promise.withResolvers<undefined>()
+  await page.route('**/api/lists/*/share', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    const response = await route.fetch()
+    await post.promise
+    await route.fulfill({ response, json: { ...(await response.json()), wish_count: 0 } })
+  })
+  await page.route('**/api/lists/*', async (route) => {
+    if (route.request().method() === 'GET') await gate.promise
+    await route.continue()
+  })
+  const rotation = page.waitForResponse((r) => r.url().endsWith('/share') && r.request().method() === 'POST')
+  const refresh = page.waitForResponse(
+    (r) => /\/api\/lists\/[^/]+$/.test(r.url()) && r.request().method() === 'GET',
+  )
+  await button(page, 'Create a new link').click()
+  await expect(button(page, 'Copy link')).toBeDisabled()
+  post.resolve(undefined)
+  const current = new URL('/s/' + (await (await rotation).json()).share_token, old).href
+  expect(current).not.toBe(old)
+  try {
+    await expect(page.getByText(/New guest link created/).first()).toBeVisible()
+    await button(page, 'Copy link').click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(current)
+    await expect(field).toHaveValue(current)
+    await expect(page.getByRole('heading', { name: 'Espresso machine' })).toHaveCount(1)
+  } finally {
+    gate.resolve(undefined)
+  }
+  expect((await (await refresh).json()).list.wish_count).toBe(1)
+  await expect(field).toHaveValue(current)
+  await button(page, 'Revoke link').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke link' }).click()
+  await expect(button(page, 'Create guest link')).toBeVisible()
+  await expect(button(page, 'Copy link')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Your lists', exact: true }).first().click()
+  await expect(page.getByText('1 wish', { exact: true })).toBeVisible()
+})
