@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it, vi } from 'vitest'
-import { ApiError, createApiClient, readCsrfToken, toApiError } from '@my-wishes/api-client'
+import { ApiError, createApiClient, listPdf, readCsrfToken, toApiError } from '@my-wishes/api-client'
 
 describe('readCsrfToken', () => {
   it.each([
@@ -47,6 +47,18 @@ describe('createApiClient', () => {
   }
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+  it('downloads PDF bytes and preserves problem codes on failure', async () => {
+    const { api, seen } = client(
+      () => new Response('%PDF-', { headers: { 'Content-Type': 'application/pdf' } }),
+    )
+    expect(await (await listPdf(api, 'one', 'de-DE', true)).text()).toBe('%PDF-')
+    expect(await seen[0]?.json()).toEqual({ locale: 'de-DE', include_share_qr: true })
+    const failure = client(() => json({ status: 400, title: 'Unavailable', code: 'validation_failed' }, 400))
+    await expect(listPdf(failure.api, 'one', 'en-US', false)).rejects.toMatchObject({
+      code: 'validation_failed',
+    })
+  })
 
   it('calls below /api of the configured host, with the cookies', async () => {
     const { api, seen } = client(() => json({ id: '1', email: 'a@b.c' }))

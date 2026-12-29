@@ -1155,3 +1155,52 @@ test('long title fits owner pages on a phone', async ({ page }) => {
   await link.click()
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
 })
+
+test.describe('PDF download', () => {
+  test.use({ allowStatuses: [400] })
+  test('PDF export asks for guest access again on retry and on the next download', async ({ page }) => {
+    await signUp(page)
+    await listWithWish(page)
+    await page.setViewportSize({ width: 360, height: 800 })
+    await expectNoSidewaysScroll(page)
+    const option = page.getByRole('checkbox', { name: /Include the guest link/ })
+    await expect(option).not.toBeChecked()
+    await option.press('Space')
+    await expect(option).toBeChecked()
+    await button(page, 'Create a new link').click()
+    await expect(option).not.toBeChecked()
+    await option.check()
+    const requests: unknown[] = []
+    await page.route('**/lists/*/export-pdf', async (route) => {
+      requests.push(route.request().postDataJSON())
+      if (requests.length === 1)
+        return route.fulfill({
+          status: 400,
+          contentType: 'application/problem+json',
+          json: { status: 400, code: 'validation_failed', title: 'Unavailable' },
+        })
+      await route.continue()
+    })
+    await button(page, 'Export as PDF').click()
+    await expect.poll(() => requests.length).toBe(1)
+    await expect(option).not.toBeChecked()
+    for (const include of [false, true, false]) {
+      if (include) await option.check()
+      const download = page.waitForEvent('download')
+      await button(page, 'Export as PDF').click()
+      expect((await download).suggestedFilename()).toBe('wish-list.pdf')
+      expect(requests.at(-1)).toEqual({ locale: 'en-US', include_share_qr: include })
+      await expect(option).not.toBeChecked()
+    }
+    expect(requests[0]).toEqual({ locale: 'en-US', include_share_qr: true })
+    await expectAccessible(page)
+    await button(page, 'Revoke link').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke link' }).click()
+    await expect(option).toHaveCount(0)
+    await page.goto(page.url().replace('/en-US/', '/de-DE/'))
+    const download = page.waitForEvent('download')
+    await button(page, 'Als PDF exportieren').click()
+    await download
+    expect(requests.at(-1)).toEqual({ locale: 'de-DE', include_share_qr: false })
+  })
+})

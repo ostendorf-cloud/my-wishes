@@ -118,3 +118,18 @@ export function createApiClient(apiUrl: string, options: ClientOptions = {}) {
 }
 
 export type ApiClient = ReturnType<typeof createApiClient>
+
+export async function listPdf(
+  api: ApiClient,
+  id: string,
+  locale: 'en-US' | 'de-DE',
+  includeShareQr: boolean,
+) {
+  const { data } = await api.POST('/lists/{list_id}/export-pdf', {
+    params: { path: { list_id: id } },
+    body: { locale, include_share_qr: includeShareQr },
+    parseAs: 'blob',
+  })
+  if (!data || data.type !== 'application/pdf' || !data.size) throw new Error('Invalid PDF response')
+  return data
+}

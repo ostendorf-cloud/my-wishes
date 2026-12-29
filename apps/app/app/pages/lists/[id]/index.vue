@@ -21,6 +21,38 @@ const commentsByWish = computed(() => {
 })
 
 const lists = useListMutations()
+const includeLink = ref(false)
+const exporting = lists.exportPdf.isLoading
+watch(
+  [id, () => data.value?.list.share_token],
+  () => {
+    includeLink.value = false
+  },
+  { flush: 'sync' },
+)
+
+async function downloadPdf() {
+  const list = data.value?.list
+  if (!list || exporting.value) return
+  const include = Boolean(list.share_token && includeLink.value)
+  includeLink.value = false
+  try {
+    const blob = await lists.exportPdf.mutateAsync({ id: list.id, locale: locale.value, include })
+    if (list.id !== id.value || (include && list.share_token !== data.value?.list.share_token)) return
+    const url = URL.createObjectURL(blob)
+    try {
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'wish-list.pdf'
+      link.click()
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }
+  } catch (error) {
+    notify.failure(error)
+  }
+}
+
 const wishes = useWishMutations()
 const commentMutations = useCommentMutations()
 const view = useWishView()
@@ -129,6 +161,18 @@ async function removeComment(commentId: string) {
       </div>
 
       <SharePanel :list="data.list" />
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <div v-if="data.list.share_token" class="flex flex-1 items-start gap-2">
+          <UiCheckbox id="pdf-link" v-model="includeLink" :disabled="exporting" />
+          <UiLabel for="pdf-link" class="flex-col items-start gap-1 leading-snug">
+            {{ t('list.pdfLink') }}
+            <span class="text-muted-foreground">{{ t('list.pdfWarning') }}</span>
+          </UiLabel>
+        </div>
+        <UiButton variant="outline" class="min-h-11" :disabled="exporting" @click="downloadPdf">
+          {{ exporting ? t('list.pdfPending') : t('list.pdfExport') }}
+        </UiButton>
+      </div>
 
       <UiAlert v-if="comments?.truncated" role="status">
         <MessageSquareWarning aria-hidden="true" />
