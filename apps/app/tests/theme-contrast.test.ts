@@ -100,6 +100,15 @@ describe.each([
   })
 })
 
+describe('the dark theme', () => {
+  // The outline button of the library fills itself with 30 % of `input` in the dark theme.
+  it.each(['background', 'card'])('destructive on an outline button on %s has 4.5:1', (under) => {
+    const theme = tokens('.dark')
+    const fill = blend(theme.input!, theme[under]!, 0.3)
+    expect(contrast(theme.destructive!, fill)).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
 describe('the two themes', () => {
   it('define the same tokens', () => {
     expect(Object.keys(tokens('.dark')).sort()).toEqual(
