@@ -50,14 +50,7 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 		return nil, err
 	}
 	clock := accountClock(opts.Now)
-	allow := func(ctx context.Context, _ string) bool {
-		r := reqctx.Request(ctx)
-		if r == nil {
-			return false
-		}
-		ok, _ := opts.Limiter.Allow("accounts:" + ClientKey(r, opts.ClientIPHeader))
-		return ok
-	}
+	allow := accountAllowance(opts)
 	svc, err := NewAccounts(opts, clock, allow)
 	if err != nil {
 		return nil, err
@@ -108,6 +101,23 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 		OwnerSessions: OwnerSessions{Cookies: opts.Cookies, Pool: opts.DB, Clock: clock},
 		MCPKeys:       MCPKeys{Accounts: svc, Options: opts},
 	}, nil
+}
+
+func accountAllowance(opts Options) func(context.Context, string) bool {
+	confirmations := NewLimiter(3, 15*time.Minute, opts.Now)
+	return func(ctx context.Context, key string) bool {
+		r := reqctx.Request(ctx)
+		if r == nil {
+			return false
+		}
+		ok, _ := opts.Limiter.Allow("accounts:" + ClientKey(r, opts.ClientIPHeader))
+		// Only this operation supplies the signed-in account's normalized email
+		// after authorization and before accounts-go queues the confirmation.
+		if ok && r.Method == http.MethodPost && r.URL.Path == "/v1/accounts/current/email-confirmation" {
+			ok, _ = confirmations.Allow(key)
+		}
+		return ok
+	}
 }
 
 // CloseMail waits for accepted mail after both HTTP and cleanup have stopped.

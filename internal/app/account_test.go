@@ -645,6 +645,49 @@ func (m capturedMail) next(t *testing.T, purpose accounts.MailPurpose) accounts.
 	return accounts.Message{}
 }
 
+func TestEmailConfirmationLimit(t *testing.T) {
+	t.Parallel()
+	inbox := make(capturedMail, 10)
+	e := buildMailEnv(t, false, nil, nil, inbox, func(c *config.Config) {
+		c.SMTP.Host = "smtp.example.org"
+		c.ClientIPHeader = "X-Real-IP"
+	})
+	const verify = "/v1/accounts/current/email-confirmation"
+	const email = "first@example.org"
+	first, other := e.client(), e.client()
+	first.signup(email)
+	other.signup("second@example.org")
+	hostile := first.copy()
+	hostile.origin = "https://elsewhere.example"
+	if res := hostile.post(verify, nil); res.Status != 403 {
+		t.Fatalf("foreign origin: %d", res.Status)
+	}
+	request := func(ip string) response {
+		t.Helper()
+		return first.send(http.MethodPost, verify, nil, "", http.Header{"X-Real-Ip": {ip}})
+	}
+	for _, ip := range []string{"192.0.2.1", "198.51.100.1", "203.0.113.1"} {
+		if res := request(ip); res.Status != 202 {
+			t.Fatalf("confirmation: %d", res.Status)
+		}
+		inbox.next(t, accounts.Confirmation)
+	}
+	wantCode(t, request("192.0.2.2"), 429, "limited")
+	if res := e.client().post("/v1/sessions", loginBody("email", email)); res.Status != 200 {
+		t.Fatalf("login: %d", res.Status)
+	}
+	if res := other.post(verify, nil); res.Status != 202 {
+		t.Fatalf("other account: %d", res.Status)
+	}
+	if inbox.next(t, accounts.Confirmation).Recipient != "second@example.org" {
+		t.Fatal("wrong confirmation recipient")
+	}
+	e.app.CloseMail(time.Now().Add(5 * time.Second))
+	if len(inbox) != 0 {
+		t.Fatal("unexpected extra mail")
+	}
+}
+
 func TestSharedDeletionByMail(t *testing.T) {
 	t.Parallel()
 	inbox := make(capturedMail, 10)
