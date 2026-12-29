@@ -550,3 +550,46 @@ test('tiles, lines and details of a guest are accessible and fit a phone', async
   await expect(guest.getByText('Your pledge')).toBeVisible()
   await expectViewsFitPhone(guest, 'Espresso machine')
 })
+
+for (const view of ['List', 'Tiles'] as const) {
+  test(`failed pledge keeps the draft in ${view}`, async ({ page, browser }) => {
+    await signUp(page)
+    const link = await listWithWish(page)
+    const guest = await browser.newPage()
+    await guest.goto(link)
+    if (view === 'Tiles') {
+      await chooseView(guest, view)
+      await openDetails(guest, 'Espresso machine')
+    }
+    await button(guest, 'Chip in: Espresso machine').click()
+    const amount = guest.getByLabel('Your amount')
+    const name = guest.getByLabel('Your name')
+    await amount.fill('49.90')
+    await name.fill('Sam')
+    let attempts = 0
+    const retry = Promise.withResolvers<undefined>()
+    await guest.route('**/pledge', async (route) => {
+      if (route.request().method() !== 'PUT') return route.continue()
+      attempts++
+      if (attempts === 1) return route.abort()
+      await retry.promise
+      await route.continue()
+    })
+    const save = button(guest, 'Save pledge')
+    await save.click()
+    await expect(guest.getByText(/server could not be reached/).first()).toBeVisible()
+    await expect(amount).toHaveValue('49.90')
+    await expect(name).toHaveValue('Sam')
+    await amount.press('Enter')
+    await expect(save).toBeDisabled()
+    await guest.keyboard.press('Enter')
+    retry.resolve(undefined)
+    await expect(save).toHaveCount(0)
+    const item = view === 'Tiles' ? details(guest) : guest
+    await expect(item.getByText('€49.90 of €149.90 pledged')).toBeVisible()
+    await expect(item.getByText('Your pledge')).toHaveCount(1)
+    await expect(item.getByRole('button', { name: /Take this wish/ })).toHaveCount(0)
+    expect(attempts).toBe(2)
+    await guest.close()
+  })
+}

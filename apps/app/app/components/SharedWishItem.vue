@@ -10,13 +10,14 @@ const props = defineProps<{
   open: boolean
   busy: boolean
   commentFailure: Failure | null
+  pledgeFailure: Failure | null
+  sendPledge: (amountCents: number, name: string) => Promise<boolean>
   sendComment: (body: string, name: string) => Promise<boolean>
 }>()
 const emit = defineEmits<{
   reserve: [quantity: number, name: string]
   release: []
   removeComment: [commentId: string]
-  pledge: [amountCents: number, name: string]
   withdraw: []
 }>()
 const { t, locale } = useI18n()
@@ -76,9 +77,14 @@ function startPledging() {
   amount.value = pledge.value.own === null ? '' : centsToInput(pledge.value.own)
   pledgeName.value = ownPledge.value?.name ?? ''
   amountError.value = undefined
+  failed.value = false
   pledging.value = true
 }
-function submitPledge() {
+const submitting = ref(false)
+const failed = ref(false)
+async function submitPledge() {
+  if (submitting.value || props.busy) return
+  amountError.value = undefined
   const cents = inputToCents(amount.value)
   if (cents === null || cents === undefined) {
     amountError.value = cents === null ? 'errors.field.required' : 'errors.field.invalid_format'
@@ -88,8 +94,13 @@ function submitPledge() {
     amountError.value = 'errors.field.out_of_range'
     return
   }
-  emit('pledge', cents, pledgeName.value.trim())
-  pledging.value = false
+  submitting.value = true
+  try {
+    failed.value = !(await props.sendPledge(cents, pledgeName.value.trim()))
+    if (!failed.value) pledging.value = false
+  } finally {
+    submitting.value = false
+  }
 }
 const label = (action: string) => t('wish.forWish', { action, title: props.wish.title })
 </script>
@@ -153,6 +164,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
       <form v-if="pledging" class="flex flex-col gap-4" novalidate @submit.prevent="submitPledge">
         <TextField
           v-model="amount"
+          :disabled="submitting"
           :label="t('guest.pledgeAmount')"
           :hint="t('guest.pledgeAmountHint', { max: money(pledge.max) })"
           :error="amountError"
@@ -160,11 +172,15 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
         />
         <TextField
           v-model="pledgeName"
+          :disabled="submitting"
           :label="t('guest.name')"
           :hint="t('guest.pledgeNameHint')"
           :maxlength="60"
           autocomplete="nickname"
         />
+        <p v-if="failed && pledgeFailure" role="alert" class="text-sm text-destructive">
+          {{ t(pledgeFailure.messageKey) }}
+        </p>
         <div class="flex flex-wrap gap-2">
           <UiButton type="submit" size="sm" class="min-h-11 md:min-h-8" :disabled="busy">
             {{ t('guest.pledgeSave') }}
@@ -174,6 +190,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
             variant="outline"
             size="sm"
             class="min-h-11 md:min-h-8"
+            :disabled="submitting"
             @click="pledging = false"
           >
             {{ t('common.cancel') }}
