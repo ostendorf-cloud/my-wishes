@@ -40,12 +40,12 @@ const hasArchived = computed(() => (data.value ?? []).some((list) => list.archiv
       @retry="refetch()"
     >
       <ul class="grid gap-3 sm:grid-cols-2">
-        <li v-for="list in lists" :key="list.id">
+        <li v-for="list in lists" :key="list.id" class="min-w-0">
           <UiCard
             class="relative h-full transition-colors focus-within:ring-[3px] focus-within:ring-ring/50 hover:bg-accent"
           >
             <UiCardHeader>
-              <UiCardTitle class="text-lg">
+              <UiCardTitle class="min-w-0 text-lg wrap-anywhere">
                 <NuxtLink
                   :to="localePath(`/lists/${list.id}`)"
                   class="after:absolute after:inset-0 focus-visible:outline-none"

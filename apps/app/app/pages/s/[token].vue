@@ -95,8 +95,8 @@ async function takeBack(wishId: string) {
   </section>
   <PageState v-else :status="status" :error="error" @retry="refetch()">
     <section v-if="data" class="flex flex-col gap-6">
-      <div class="flex flex-col gap-2">
-        <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ data.title }}</h1>
+      <div class="flex min-w-0 flex-col gap-2">
+        <h1 tabindex="-1" class="text-2xl font-semibold wrap-anywhere outline-none">{{ data.title }}</h1>
         <p v-if="data.occasion || data.event_date" class="text-muted-foreground">
           {{
             [data.occasion, data.event_date ? formatDate(data.event_date, locale) : '']
