@@ -70,6 +70,11 @@ func (s *Service) export(ctx context.Context, id uuid.UUID, locale string, inclu
 		list.Wishes = append(list.Wishes, item)
 	}
 	data, err := listpdf.Render(ctx, list, locale, share)
+	if errors.Is(err, listpdf.ErrGlyph) {
+		p := problem.Invalid(problem.Field("pdf_text", gen.InvalidFormat))
+		p.Detail = "The PDF font cannot display all characters in this list."
+		return nil, p
+	}
 	if errors.Is(err, listpdf.ErrLimit) {
 		return nil, &problem.Error{Code: gen.PayloadTooLarge, Title: "The list is too large to print"}
 	}

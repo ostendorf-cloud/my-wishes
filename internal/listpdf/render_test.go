@@ -109,3 +109,21 @@ func TestExportLimits(t *testing.T) {
 		t.Fatal("accepted oversized output")
 	}
 }
+
+func TestMissingGlyph(t *testing.T) {
+	t.Parallel()
+	for _, locale := range []string{"en-US", "de-DE"} {
+		for name, w := range map[string]Wish{
+			"title":   {Title: "茶杯"},
+			"note":    {Title: "Tea", Note: "Küche and 茶"},
+			"address": {Title: "Tea", URL: "https://example.com/" + strings.Repeat("x", 180) + "杯"},
+		} {
+			t.Run(locale+"/"+name, func(t *testing.T) {
+				data, err := Render(t.Context(), List{Title: "Gifts", Wishes: []Wish{w}}, locale, "")
+				if !errors.Is(err, ErrGlyph) || data != nil {
+					t.Fatalf("got %d bytes, error %v", len(data), err)
+				}
+			})
+		}
+	}
+}

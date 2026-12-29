@@ -1653,6 +1653,8 @@ paths:
         Prints active wishes in saved order. English uses Letter and German uses A4.
         Anyone with the optional guest QR can open the shared list. Requesting it
         while sharing is off returns validation_failed. Export never enables sharing.
+        If the font cannot display all printed characters, the export returns
+        validation_failed for pdf_text.
         A document over the rendering limits (including 8 MiB of PDF data)
         returns payload_too_large.
       security:

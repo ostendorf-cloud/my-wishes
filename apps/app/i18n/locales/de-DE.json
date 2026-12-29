@@ -121,6 +121,7 @@
     "pdfExport": "Als PDF exportieren",
     "pdfPending": "PDF wird erstellt…",
     "pdfLink": "Gästelink als QR-Code einfügen",
+    "pdfTextError": "Die PDF-Schrift kann einige Zeichen deiner Liste nicht darstellen. Teile die Liste über einen Link.",
     "pdfWarning": "Wer die PDF-Datei hat, kann den Code scannen und die Liste öffnen.",
     "shareHeading": "Gästelink",
     "shareText": "Wer diesen Link hat, kann die Liste ansehen und Wünsche übernehmen. Ein Konto ist dafür nicht nötig.",

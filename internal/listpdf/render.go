@@ -30,6 +30,9 @@ type Wish struct {
 	Picture                          func(context.Context) []byte
 }
 
+// ErrGlyph prevents silent substitution of spaces for missing characters.
+var ErrGlyph = errors.New("the PDF font cannot display all characters")
+
 // ErrLimit means that a complete document cannot fit the print or memory budget.
 var ErrLimit = errors.New("list exceeds PDF limits")
 
@@ -332,7 +335,13 @@ func (d *document) wrap(l *layout, r row, width float64) error {
 		for _, c := range text {
 			w, ok := widths[c]
 			if !ok {
-				var err error
+				present, err := d.IsCurrFontContainGlyph(c)
+				if err != nil {
+					return err
+				}
+				if !present {
+					return ErrGlyph
+				}
 				w, err = d.MeasureTextWidth(string(c))
 				if err != nil {
 					return err

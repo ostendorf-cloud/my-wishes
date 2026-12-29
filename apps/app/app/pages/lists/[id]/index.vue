@@ -49,7 +49,8 @@ async function downloadPdf() {
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     }
   } catch (error) {
-    notify.failure(error)
+    if (describeFailure(error).fields.pdf_text) notify.error(t('list.pdfTextError'))
+    else notify.failure(error)
   }
 }
 
