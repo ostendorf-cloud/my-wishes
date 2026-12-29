@@ -49,6 +49,23 @@ func TestFreshCutover(t *testing.T) {
 	}
 }
 
+func TestCutoverRejectsUnexpectedSessionColumn(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	url := dbtest.New(t)
+	logger := slog.New(slog.DiscardHandler)
+	if err := db.Cutover(ctx, url, logger, nil); err != nil {
+		t.Fatal(err)
+	}
+	pool := sessionPool(t, url)
+	if _, err := pool.Exec(ctx, "ALTER TABLE sessions RENAME COLUMN last_used_at TO unexpected"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Cutover(ctx, url, logger, nil); err == nil || !strings.Contains(err.Error(), "unexpected accounts session table") {
+		t.Fatalf("unexpected session column: %v", err)
+	}
+}
+
 func TestPopulatedCutover(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
