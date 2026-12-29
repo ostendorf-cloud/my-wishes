@@ -13,7 +13,7 @@ const props = withDefaults(
 )
 const labels = useAccountLabels(props.mode === 'profile')
 
-const { $accounts } = useNuxtApp()
+const { $accounts, $api } = useNuxtApp()
 const session = useSessionStore()
 const initialOwner = session.owner?.id
 const route = useRoute()
@@ -38,8 +38,9 @@ const actions = {
   apiKeys: props.mode === 'tokens' || props.mode === 'return',
   deletion: props.mode === 'security' || props.mode === 'return',
 }
+const binding = props.mode === 'profile' || props.mode === 'tokens' ? useAccountSession(config) : undefined
 const state = useAccounts(
-  props.mode === 'profile' ? useProfileConfig(config) : config,
+  binding?.config ?? config,
   () => labels.value,
   () => actions,
   props.link,
@@ -70,15 +71,41 @@ function connect(id: string) {
   const command = state.choices.find((c) => c.action === 'link_oidc' && c.target === id)
   if (command) state.choose(command)
 }
-const value = computed(() => state.result.secret ?? state.result.codes?.join('\n'))
-defineExpose({ hasValue: computed(() => !!value.value) })
+const result = computed(() => state.result.secret ?? state.result.codes?.join('\n'))
+const verified = ref(false)
+const value = computed(() => (props.mode !== 'tokens' || verified.value ? result.value : undefined))
+defineExpose({ hasValue: computed(() => !!result.value) })
 watch(
   () => props.active,
   (active) => {
-    if (!active && !value.value) state.dismiss()
-    if (active && !state.selected && !value.value && !state.pending) void state.reload()
+    if (!active && !result.value) state.dismiss()
+    if (active && !state.selected && !result.value && !state.pending) void state.reload()
   },
 )
+if (props.mode === 'tokens' && binding) {
+  watch([() => props.active, result], async ([active, secret], [wasActive], onCleanup) => {
+    verified.value = false
+    if (!active || !secret) return
+    let stale = false
+    onCleanup(() => {
+      stale = true
+    })
+    // On Forward, keep the dialog closed until the server confirms the owner.
+    const owner = wasActive
+      ? initialOwner
+      : await $api.GET('/me').then(
+          ({ data }) => data?.id,
+          () => undefined,
+        )
+    if (stale) return
+    if (!owner || owner !== initialOwner || !binding.current()) {
+      state.dismiss()
+      location.reload()
+      return
+    }
+    verified.value = true
+  })
+}
 watch(
   () => state.snapshot,
   async (snapshot) => {

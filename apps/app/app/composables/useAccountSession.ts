@@ -2,7 +2,7 @@
 import type { AccountConfig } from '#ui/accounts'
 import { readCsrfToken } from '@my-wishes/api-client'
 
-export function useProfileConfig(config: AccountConfig): AccountConfig {
+export function useAccountSession(config: AccountConfig) {
   const session = useSessionStore()
   const owner = session.owner?.id
   const proof = readCsrfToken(document.cookie)
@@ -16,10 +16,10 @@ export function useProfileConfig(config: AccountConfig): AccountConfig {
   onMounted(() => window.addEventListener('focus', refresh))
   onUnmounted(() => window.removeEventListener('focus', refresh))
 
-  return {
+  const guarded: AccountConfig = {
     ...config,
     async fetch(request) {
-      // The shared client reads the cookie at submission. Bind writes to the editor's original session.
+      // The shared client reads the cookie at submission. Bind writes to the panel's original session.
       if (
         request.method !== 'GET' &&
         (!current() || !proof || request.headers.get('X-CSRF-Token') !== proof)
@@ -30,4 +30,5 @@ export function useProfileConfig(config: AccountConfig): AccountConfig {
       return config.fetch ? config.fetch(request) : fetch(request)
     },
   }
+  return { config: guarded, current }
 }

@@ -115,6 +115,48 @@ test('a token stays available across browser history', async ({ page }) => {
   await expect(button(page, 'Copy token')).toBeVisible()
 })
 
+test('Forward forgets a token after a session switch in another tab', async ({ page, context }) => {
+  await signUp(page)
+  await page.goto('/en-US/account/security')
+  await page.getByRole('link', { name: 'API keys', exact: true }).click()
+  await button(page, 'Create API token').click()
+  await page.getByLabel('Token name').fill('Reader')
+  await page.getByLabel('Scope').fill('read')
+  await submit(page, 'Create API token')
+  await expect(button(page, 'Copy token')).toBeVisible()
+  await page.goBack()
+  await expect(page).toHaveURL(/account\/security$/)
+  await expect(page.getByRole('dialog')).toBeHidden()
+
+  const other = await context.newPage()
+  await other.goto('/en-US/')
+  await signOutOwner(other)
+  await expect(other).toHaveURL(/login/)
+  await signUp(other, 'second@example.com')
+
+  const checking = page.waitForRequest('**/api/me')
+  let resume!: () => void
+  const paused = new Promise<void>((resolve) => {
+    resume = resolve
+  })
+  await page.route(
+    '**/api/me',
+    async (route) => {
+      await paused
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  await page.goForward()
+  await checking
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  resume()
+  await expect(page).toHaveURL(/account\/api-keys$/)
+  await expect(button(page, 'Account menu second@example.com')).toBeVisible()
+  await expect(button(page, 'Create API token')).toBeEnabled()
+  await expect(button(page, 'Copy token')).toHaveCount(0)
+})
+
 test('sign-in keeps the original token destination', async ({ page }) => {
   await page.goto('/en-US/tokens')
   await expect(page).toHaveURL(/login\?return_to=/)
