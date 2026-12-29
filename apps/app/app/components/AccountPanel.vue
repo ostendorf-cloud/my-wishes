@@ -2,10 +2,14 @@
 <script setup lang="ts">
 import { useAccounts, type ProviderReturn } from '#ui/accounts'
 
-const props = defineProps<{
-  mode: 'login' | 'signup' | 'settings' | 'tokens' | 'return'
-  handoff?: ProviderReturn
-}>()
+const props = withDefaults(
+  defineProps<{
+    active?: boolean
+    mode: 'login' | 'signup' | 'data' | 'settings' | 'tokens' | 'return'
+    handoff?: ProviderReturn
+  }>(),
+  { active: true, handoff: undefined },
+)
 const labels = useAccountLabels()
 const { $accounts } = useNuxtApp()
 const session = useSessionStore()
@@ -18,11 +22,15 @@ const back =
     route.query.return_to,
     locales.value.map((l) => l.code),
   ) ?? localePath('/')
-const config = signIn ? { ...$accounts, returnTo: back } : $accounts
+const config = signIn
+  ? { ...$accounts, returnTo: back }
+  : props.mode === 'tokens'
+    ? { ...$accounts, returnTo: localePath('/tokens') }
+    : $accounts
 const actions = {
   confirmationMail: false,
   apiKeys: props.mode === 'tokens' || props.mode === 'return',
-  deletion: props.mode === 'settings' || props.mode === 'return',
+  deletion: props.mode === 'data' || props.mode === 'return',
 }
 const state = useAccounts(
   config,
@@ -34,6 +42,7 @@ const state = useAccounts(
 const commands = computed(() =>
   state.choices.filter(({ action }) => {
     if (props.mode === 'return' || action === 'logout') return false
+    if (props.mode === 'data') return action === 'deletion'
     if (props.mode === 'tokens') return action === 'create_api_key' || action === 'revoke'
     if (signIn) return action === props.mode || action === 'provider'
     if (action === 'change_password') return state.snapshot?.methods?.password_set
@@ -42,6 +51,13 @@ const commands = computed(() =>
   }),
 )
 const value = computed(() => state.result.secret ?? state.result.codes?.join('\n'))
+watch(
+  () => props.active,
+  (active) => {
+    if (!active && !value.value) state.dismiss()
+    if (active && !state.selected && !value.value && !state.pending) void state.reload()
+  },
+)
 watch(
   () => state.snapshot,
   async (snapshot) => {
@@ -104,7 +120,7 @@ function rememberTrigger(event: MouseEvent) {
         >{{ labels.dismiss }}</UiButton
       >
     </template>
-    <UiDialog :open="!!(state.selected || value)" @update:open="!$event && state.dismiss()">
+    <UiDialog :open="active && !!(state.selected || value)" @update:open="!$event && state.dismiss()">
       <CustomDialogContent
         class="max-h-[90dvh] overflow-y-auto"
         :close-label="labels.dismiss"

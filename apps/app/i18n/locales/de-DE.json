@@ -4,8 +4,7 @@
   },
   "nav": {
     "lists": "Deine Listen",
-    "settings": "Einstellungen",
-    "tokens": "API-Token"
+    "settings": "Einstellungen"
   },
   "auth": {
     "login": {

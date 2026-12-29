@@ -66,7 +66,7 @@ Compose binds these ports to 127.0.0.1: PostgreSQL 5432, the object store 8333, 
 
 ## 🔌 API tokens and MCP
 
-An AI assistant or a script can read your lists and wishes through the Model Context Protocol. Open "API tokens" in the app, choose "Create API token" and enter a name. Enter `read` or `write` for the scope. Confirm your identity when asked. The app shows the token once, with the endpoint. Connect the client to `https://<your host>/api/mcp` and send the token as `Authorization: Bearer <token>`.
+An AI assistant or a script can read your lists and wishes through the Model Context Protocol. Open "API tokens" in Settings, choose "Create API token" and enter a name. Enter `read` or `write` for the scope. Confirm your identity when asked. The app shows the token once, with the endpoint. Connect the client to `https://<your host>/api/mcp` and send the token as `Authorization: Bearer <token>`.
 
 A read token lists lists and reads a list with its wishes. A read and write token also creates and changes lists and wishes and deletes wishes. No token deletes a list, shares it or shows what guests took. Calls the server refuses for a valid token show under "Refused calls" for 90 days. [`skills/my-wishes-mcp`](skills/my-wishes-mcp/SKILL.md) tells an agent how to connect, and [the decision record](decisions/0001-mcp-endpoint-behind-api-tokens.md) gives the reasons.
 

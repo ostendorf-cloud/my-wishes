@@ -17,7 +17,7 @@ import {
 const action = 'Delete account'
 test('a password confirms deletion and all sessions end', async ({ page }) => {
   await signUp(page)
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/settings?tab=data')
   let sent = 0
   page.on('request', (req) => {
     if (req.url().endsWith('/current/deletion')) sent++
@@ -43,6 +43,7 @@ test('a password confirms deletion and all sessions end', async ({ page }) => {
 test('deletion with an enrolled factor and a recovery code', async ({ page }) => {
   await signUp(page)
   await enableFactor(page)
+  await page.goto('/en-US/settings?tab=data')
   await button(page, action).click()
   await button(page, 'Recovery code').click()
   await page.getByLabel('Current password').fill('correct horse battery')
@@ -54,7 +55,7 @@ test('a provider owner confirms deletion with a fresh provider sign-in', async (
   await request.post(apiOrigin + '/__mock/oidc')
   await providerLogin(page)
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/settings?tab=data')
   await button(page, action).click()
   await submit(page, action)
   await expect(page).toHaveURL(/account\/return$/)
@@ -86,7 +87,7 @@ test('closed signup hides registration but keeps sign-in available', async ({ pa
 test('a guest taking a wish does not change the deletion warning', async ({ page, browser }) => {
   await signUp(page)
   const link = await listWithWish(page)
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/settings?tab=data')
   await button(page, action).click()
   const dialog = page.getByRole('dialog')
   const text = await dialog.innerText()
@@ -111,7 +112,7 @@ for (const [locale, label] of [
   test('deletion dialog fits a phone in ' + locale, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 })
     await signUp(page)
-    await page.goto('/' + locale + '/settings')
+    await page.goto('/' + locale + '/settings?tab=data')
     await button(page, label).focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('dialog')).toBeVisible()
@@ -133,6 +134,7 @@ test('HTTPS binds the owner cookies to the app host and signs out with CSRF', as
     expect(cookies.some((c) => c.name === '__Host-wishlist_session' && c.secure && c.httpOnly)).toBe(true)
     expect(cookies.some((c) => c.name === '__Host-wishlist_csrf' && c.secure && !c.httpOnly)).toBe(true)
     await enableFactor(page)
+    await page.goto('/en-US/settings?tab=data')
     await button(page, 'Sign out').click()
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
     await login(page)

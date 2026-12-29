@@ -73,6 +73,7 @@ test.describe('change password', () => {
     await providerLogin(page)
     await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
     await page.goto('/en-US/settings')
+    await page.goto('/en-US/settings?tab=data')
     await expect(button(page, 'Delete account')).toBeVisible()
     await expect(button(page, action)).toHaveCount(0)
   })
@@ -81,7 +82,7 @@ test.describe('change password', () => {
     await page.goto('/en-US/settings')
     await expect(page.getByText(/Your API tokens stay valid/)).toBeVisible()
     await page.getByRole('link', { name: 'Go to API tokens' }).click()
-    await expect(page).toHaveURL(/tokens$/)
+    await expect(page).toHaveURL(/settings\?tab=tokens$/)
   })
   for (const [locale, label] of [
     ['de-DE', 'Passwort ändern'],

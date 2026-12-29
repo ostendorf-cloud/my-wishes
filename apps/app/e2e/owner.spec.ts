@@ -351,7 +351,7 @@ test('the owner views are accessible and fit a phone', async ({ page }) => {
 test('an owner creates a token, sees it once and revokes it', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await signUp(page)
-  await page.getByRole('link', { name: 'API tokens' }).click()
+  await page.goto('/en-US/settings?tab=tokens')
   await expect(page.getByRole('heading', { name: 'API tokens' })).toBeVisible()
   await expect(page.getByText('You have no active API tokens.')).toBeVisible()
   await expect(page.getByText('No refused calls')).toBeVisible()
@@ -397,7 +397,7 @@ test('a token needs a name', async ({ page }) => {
 test('the refused calls of a token are listed', async ({ page, request }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await signUp(page)
-  await page.getByRole('link', { name: 'API tokens' }).click()
+  await page.goto('/en-US/settings?tab=tokens')
   await expect(page.getByText('No refused calls')).toBeVisible()
 
   await request.post(`${apiOrigin}/__mock/refusals`, {
@@ -727,8 +727,8 @@ test.describe('with sign-up closed', () => {
 })
 
 const headers = [
-  { locale: 'en-US', links: ['Your lists', 'Settings', 'API tokens'], signOut: 'Sign out' },
-  { locale: 'de-DE', links: ['Deine Listen', 'Einstellungen', 'API-Token'], signOut: 'Abmelden' },
+  { locale: 'en-US', links: ['Your lists', 'Settings'], signOut: 'Sign out' },
+  { locale: 'de-DE', links: ['Deine Listen', 'Einstellungen'], signOut: 'Abmelden' },
 ]
 for (const { locale, links, signOut } of headers) {
   test(`the header has two rows on a phone in ${locale}`, async ({ page }) => {
