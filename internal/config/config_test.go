@@ -595,3 +595,47 @@ func TestOIDCSecretIsRedacted(t *testing.T) {
 		t.Errorf("the secret leaked: %s", got)
 	}
 }
+
+func TestSMTP(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{"MY_WISHES_DATABASE_URL": dsn}
+	load := func() config.SMTP {
+		t.Helper()
+		cfg, err := config.Load(lookup(env))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg.SMTP
+	}
+	if load().Host != "" {
+		t.Fatal("mail enabled by default")
+	}
+	env["MY_WISHES_SMTP_HOST"] = "smtp.example.org"
+	env["MY_WISHES_SMTP_FROM"] = "sender@example.org"
+	if s := load(); s.From.Name != "My Wishes" || s.TLS != "starttls" || s.Port != 587 {
+		t.Fatal("unexpected SMTP defaults")
+	}
+	for key, value := range map[string]string{"USER": "user", "PASSWORD": "pw", "PORT": "65536", "TLS": "off", "HOST": "bad host", "FROM": "a@example.org\r\nBcc: other@example.org"} {
+		name := "MY_WISHES_SMTP_" + key
+		old := env[name]
+		env[name] = value
+		if _, err := config.Load(lookup(env)); err == nil {
+			t.Errorf("accepted invalid %s", key)
+		}
+		env[name] = old
+	}
+	env["MY_WISHES_SMTP_FROM"] = "Example <sender@example.org>"
+	env["MY_WISHES_SMTP_USER"] = "user"
+	path := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(path, []byte("test-password\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env["MY_WISHES_SMTP_PASSWORD_FILE"] = path
+	if s := load(); s.From.Name != "Example" || s.Password.Reveal() != "test-password" || strings.Contains(fmt.Sprint(s), "test-password") {
+		t.Fatal("sender or secret handling")
+	}
+	env["MY_WISHES_SMTP_PASSWORD"] = "duplicate"
+	if _, err := config.Load(lookup(env)); err == nil {
+		t.Fatal("accepted both password sources")
+	}
+}

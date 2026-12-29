@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/ostendorf-cloud/accounts-go"
 
+	"github.com/ostendorf-cloud/my-wishes/internal/accountmail"
 	"github.com/ostendorf-cloud/my-wishes/internal/db"
 	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen/shared"
@@ -24,6 +25,7 @@ func (c accountClock) Now() time.Time { return c() }
 
 // BrowserAccounts shares an account service across browser, REST and MCP requests.
 type BrowserAccounts struct {
+	workers *accountmail.Workers
 	http.Handler
 	OwnerSessions
 	MCPKeys
@@ -60,6 +62,13 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 	if err != nil {
 		return nil, err
 	}
+	workers := new(accountmail.Workers)
+	if opts.Mail != nil {
+		svc, err = svc.WithMail(accounts.MailConfig{Mail: opts.Mail, Submit: workers.Submit})
+		if err != nil {
+			return nil, fmt.Errorf("enable mailbox verification: %w", err)
+		}
+	}
 	svc, err = svc.WithDeletion(deletion)
 	if err != nil {
 		return nil, fmt.Errorf("enable account deletion: %w", err)
@@ -78,6 +87,7 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 		}
 	}
 	return &BrowserAccounts{
+		workers: workers,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodGet {
 				switch r.URL.Path {
@@ -102,6 +112,7 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 
 // RunCleanup removes expired sessions and handles deferred deletions immediately and on each subsequent tick.
 func (b *BrowserAccounts) RunCleanup(ctx context.Context, interval time.Duration) {
+	defer b.workers.Close()
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	q := sqlcgen.New(b.Pool)

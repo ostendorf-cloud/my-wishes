@@ -44,6 +44,11 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
+    {{- if .Values.smtp.host }}
+    - ports:
+        - port: {{ .Values.smtp.port }}
+          protocol: TCP
+    {{- end }}
     # PostgreSQL.
     - ports:
         - port: 5432

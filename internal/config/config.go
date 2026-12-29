@@ -88,6 +88,7 @@ type Config struct {
 	TOTPKey Secret
 	// OIDC is the OpenID Connect provider. It is off when the issuer is empty.
 	OIDC OIDC
+	SMTP SMTP
 	// SignupEnabled lets anyone create an account with an email address and a password.
 	SignupEnabled bool
 }
@@ -193,6 +194,7 @@ func Load(lookup Lookup) (Config, error) {
 
 	cfg.ObjectStore = r.objectStore()
 	cfg.OIDC = r.oidc()
+	cfg.SMTP = r.smtp()
 	cfg.SignupEnabled = r.boolean("SIGNUP_ENABLED")
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(r.value("LOG_LEVEL", "info"))); err != nil {

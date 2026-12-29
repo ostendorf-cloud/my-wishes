@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: account email
+templates:
+  - templates/deployment-api.yaml
+  - templates/networkpolicy-api.yaml
+values:
+  - ../ci/minimal-values.yaml
+tests:
+  - it: leaves mail off by default
+    template: templates/deployment-api.yaml
+    asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="MY_WISHES_SMTP_HOST")]' }
+  - it: leaves the submission port closed by default
+    template: templates/networkpolicy-api.yaml
+    asserts:
+      - notContains:
+          path: spec.egress
+          content: { ports: [{ port: 587, protocol: TCP }] }
+  - it: reads both credentials from the configured Secret
+    template: templates/deployment-api.yaml
+    set: &enabled
+      smtp.host: smtp.example.org
+      smtp.from: wishes@example.org
+      smtp.port: 465
+      smtp.tls: tls
+      smtp.existingSecret: smtp-auth
+    asserts:
+      - equal:
+          path: 'spec.template.spec.containers[0].env[?(@.name=="MY_WISHES_SMTP_USER")].valueFrom.secretKeyRef'
+          value: { name: smtp-auth, key: user }
+      - equal:
+          path: 'spec.template.spec.containers[0].env[?(@.name=="MY_WISHES_SMTP_PASSWORD")].valueFrom.secretKeyRef'
+          value: { name: smtp-auth, key: password }
+  - it: opens the configured port
+    template: templates/networkpolicy-api.yaml
+    set: *enabled
+    asserts:
+      - contains:
+          path: spec.egress
+          content: { ports: [{ port: 465, protocol: TCP }] }

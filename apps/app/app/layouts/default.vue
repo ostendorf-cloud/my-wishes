@@ -12,18 +12,17 @@ useFocusMainHeading()
 
 // The modal menu hides the shell from screen readers. Keep keyboard focus out of it too.
 const shell = ref<HTMLElement>()
+let observer: MutationObserver | undefined
 onMounted(() => {
-  const observer = new MutationObserver((records) => {
+  observer = new MutationObserver((records) => {
     for (const { target } of records) {
       if (target instanceof HTMLElement && target.parentElement === shell.value)
         target.inert = target.getAttribute('aria-hidden') === 'true'
     }
   })
   if (shell.value) observer.observe(shell.value, { subtree: true, attributeFilter: ['aria-hidden'] })
-  onScopeDisposeObserver = () => observer.disconnect()
 })
-let onScopeDisposeObserver: (() => void) | undefined
-onUnmounted(() => onScopeDisposeObserver?.())
+onUnmounted(() => observer?.disconnect())
 
 async function signOut() {
   try {

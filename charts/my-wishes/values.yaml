@@ -73,6 +73,18 @@ legal:
     # -- Contact for questions about data protection, shown in the privacy policy. Optional: an empty value removes the line.
     dataProtection: ""
 
+smtp:
+  # -- SMTP hostname for email verification and account deletion. Empty disables mail. Change mail settings with all API pods stopped.
+  host: ""
+  # -- TCP port for SMTP.
+  port: 587
+  # -- Require STARTTLS (`starttls`) or use TLS from the start (`tls`).
+  tls: starttls
+  # -- Sender mailbox. Required with a host. A bare address uses the name My Wishes.
+  from: ""
+  # -- Existing Secret with keys `user` and `password`. Empty disables authentication.
+  existingSecret: ""
+
 oidc:
   # -- Set `MY_WISHES_OIDC_ICON` to `keycloak` to show the Keycloak logo. Google and Microsoft use the issuer host.
   icon: ""

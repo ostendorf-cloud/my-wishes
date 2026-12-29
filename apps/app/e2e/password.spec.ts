@@ -73,9 +73,9 @@ test.describe('change password', () => {
     await providerLogin(page)
     await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
     await page.goto('/en-US/settings')
+    await expect(button(page, action)).toHaveCount(0)
     await page.goto('/en-US/settings?tab=data')
     await expect(button(page, 'Delete account')).toBeVisible()
-    await expect(button(page, action)).toHaveCount(0)
   })
   test('links to tokens that stay valid', async ({ page }) => {
     await signUp(page)

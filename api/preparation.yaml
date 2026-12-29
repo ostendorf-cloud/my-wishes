@@ -5,6 +5,14 @@ info:
   title: Go application handlers and upgrade fixtures
   version: 1.0.0
 actions:
+  - target: $.paths['/v1/account-deletions/preview']
+    remove: true
+  - target: $.paths['/v1/account-deletions/confirm']
+    remove: true
+  - target: $.paths['/v1/accounts/current/email-confirmation']
+    remove: true
+  - target: $.paths['/v1/email-confirmations/confirm']
+    remove: true
   - target: $.paths['/v1/sign-in-methods']
     remove: true
   - target: $.paths['/v1/accounts/current/sign-in-methods']

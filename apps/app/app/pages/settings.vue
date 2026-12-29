@@ -55,9 +55,6 @@ useHead({ title: () => t('settings.title') })
       ><CustomSettingsCard :title="t('tokens.refusedHeading')" :description="t('tokens.refusedText')"
         ><SettingsRefusedCalls :active="active" /></CustomSettingsCard
     ></template>
-    <template #delete="{ active }"
-      ><CustomSettingsDelete :labels="labels" :consequences="t('accounts.warning')"
-        ><AccountPanel mode="data" :active="active" /></CustomSettingsDelete
-    ></template>
+    <template #delete="{ active }"><AccountPanel mode="data" :active="active" /></template>
   </CustomSettingsPage>
 </template>

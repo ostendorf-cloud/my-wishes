@@ -1,21 +1,22 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { useAccounts, type ProviderReturn } from '#ui/accounts'
+import { useAccounts, type MailLink, type ProviderReturn } from '#ui/accounts'
 
 const props = withDefaults(
   defineProps<{
     active?: boolean
-    mode: 'login' | 'signup' | 'data' | 'settings' | 'tokens' | 'return'
+    link?: MailLink
+    mode: 'confirm' | 'login' | 'signup' | 'data' | 'settings' | 'tokens' | 'return'
     handoff?: ProviderReturn
   }>(),
-  { active: true, handoff: undefined },
+  { active: true, link: undefined, handoff: undefined },
 )
 const labels = useAccountLabels()
 const { $accounts } = useNuxtApp()
 const session = useSessionStore()
 const route = useRoute()
 const localePath = useLocalePath()
-const { locales } = useI18n()
+const { locales, locale, t } = useI18n()
 const signIn = props.mode === 'login' || props.mode === 'signup'
 const back =
   safeReturnPath(
@@ -28,7 +29,7 @@ const config = signIn
     ? { ...$accounts, returnTo: localePath('/tokens') }
     : $accounts
 const actions = {
-  confirmationMail: false,
+  confirmationMail: props.mode === 'confirm' || props.mode === 'data',
   apiKeys: props.mode === 'tokens' || props.mode === 'return',
   deletion: props.mode === 'data' || props.mode === 'return',
 }
@@ -36,13 +37,21 @@ const state = useAccounts(
   config,
   () => labels.value,
   () => actions,
-  undefined,
+  props.link,
   props.handoff,
+  () => locale.value,
+)
+const canVerify = computed(
+  () =>
+    session.owner?.email_confirmation_available &&
+    state.snapshot?.deletion?.email_confirmation_required === false &&
+    !state.snapshot.deletion.pending,
 )
 const commands = computed(() =>
   state.choices.filter(({ action }) => {
     if (props.mode === 'return' || action === 'logout') return false
-    if (props.mode === 'data') return action === 'deletion'
+    if (props.mode === 'confirm') return action === 'confirmEmail'
+    if (props.mode === 'data') return action === 'sendMail' && canVerify.value
     if (props.mode === 'tokens') return action === 'create_api_key' || action === 'revoke'
     if (signIn) return action === props.mode || action === 'provider'
     if (action === 'link_oidc') return false
@@ -66,14 +75,24 @@ watch(
 watch(
   () => state.snapshot,
   async (snapshot) => {
-    if (!snapshot) return
+    if (!snapshot || props.mode === 'confirm') return
+    if (signIn && snapshot.account) {
+      session.clear()
+      await navigateTo(back)
+      return
+    }
+    if (props.mode === 'return' && snapshot.account) {
+      await session.load()
+      return
+    }
     if (snapshot.account && snapshot.methods) {
       session.set({
         ...snapshot.account,
+        email_confirmation_available:
+          session.owner?.id === snapshot.account.id ? session.owner.email_confirmation_available : undefined,
         has_password: snapshot.methods.password_set,
         totp_enabled: snapshot.methods.totp_enabled,
       })
-      if (signIn) await navigateTo(back)
     } else {
       session.clear()
       if (!signIn && props.mode !== 'return') await navigateTo(localePath('/login'))
@@ -99,6 +118,20 @@ function rememberTrigger(event: MouseEvent) {
         {{ labels.remaining }} {{ state.snapshot.methods.recovery_codes_remaining }}
       </p>
       <p v-if="mode === 'tokens' && !state.snapshot.keys.length">{{ labels.emptyKeys }}</p>
+      <CustomAccountDeletion
+        v-if="mode === 'data' || (mode === 'return' && state.selected?.action === 'deletion')"
+        :labels="labels"
+        :locale="locale"
+        :state="state"
+        :consequences="labels.warning"
+      />
+      <p v-if="mode === 'data' && canVerify">{{ t('accounts.verifyHelp') }}</p>
+      <UiButton
+        v-if="mode === 'data' && !state.snapshot.deletion"
+        :disabled="state.pending"
+        @click="state.reload"
+        >{{ labels.retry }}</UiButton
+      >
       <div @click.capture="rememberTrigger">
         <CustomAccountActions
           :commands="commands"
@@ -139,7 +172,11 @@ function rememberTrigger(event: MouseEvent) {
         >{{ labels.dismiss }}</UiButton
       >
     </template>
-    <UiDialog :open="active && !!(state.selected || value)" @update:open="!$event && state.dismiss()">
+    <UiDialog
+      v-if="state.selected?.action !== 'deletion'"
+      :open="active && !!(state.selected || value)"
+      @update:open="!$event && state.dismiss()"
+    >
       <CustomDialogContent
         class="max-h-[90dvh] overflow-y-auto"
         :close-label="labels.dismiss"

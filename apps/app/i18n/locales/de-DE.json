@@ -357,7 +357,7 @@
     "account": "Konto",
     "security": "Anmeldung und Sicherheit",
     "apiKeys": "API-Token",
-    "warning": "Du verlierst sofort den Zugriff. Alle Listen, Wünsche und Bilder werden endgültig gelöscht.",
+    "warning": "Alle deine Listen, Wünsche, Bilder und Kommentare sowie Reservierungen und Zusagen auf diesen Listen werden endgültig gelöscht. Freigabelinks funktionieren danach nicht mehr. Deine Gastbeiträge auf anderen Listen bleiben. Zur Kontrolle der Löschung bleiben die Konto-ID und Zeitangaben gespeichert. Sicherungskopien können Daten enthalten, bis sie ablaufen.",
     "language": "Sprache",
     "secret": "Kopiere den Token jetzt. Er wird nur einmal angezeigt.",
     "codes": "Bewahre diese Wiederherstellungscodes sicher auf. Jeder gilt nur einmal.",
@@ -403,6 +403,9 @@
       "oidc_failed": "Die Antwort des Anbieters konnte nicht geprüft werden.",
       "oidc_refused": "Die Anmeldung über den Anbieter wurde abgelehnt."
     },
-    "connectProvider": "Mit {provider} verbinden"
+    "connectProvider": "Mit {provider} verbinden",
+    "verifyHelp": "Ohne bestätigte Adresse wird dein Konto sofort gelöscht. Bestätige zuerst deine E-Mail-Adresse, wenn du die Löschung über einen Link bestätigen möchtest. Die Bestätigung der Adresse löscht nichts.",
+    "withdrawHelp": "Für einen neuen Link ziehe die Anfrage zurück und stelle sie erneut. Beim Zurückziehen verfällt der bisherige Link.",
+    "invalidLink": "Dieser Link ist ungültig."
   }
 }

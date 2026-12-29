@@ -331,6 +331,11 @@ Kubernetes: `>=1.30.0-0`
 | serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API, the app, the docs and the landing page. It needs the CRD of the Prometheus Operator. |
 | serviceMonitorInterval | string | `"30s"` | Scrape interval. |
 | serviceMonitorLabels | object | `{}` | Extra labels of the ServiceMonitors, for example the release label the operator selects on. |
+| smtp.existingSecret | string | `""` | Existing Secret with keys `user` and `password`. Empty disables authentication. |
+| smtp.from | string | `""` | Sender mailbox. Required with a host. A bare address uses the name My Wishes. |
+| smtp.host | string | `""` | SMTP hostname for email verification and account deletion. Empty disables mail. Change mail settings with all API pods stopped. |
+| smtp.port | int | `587` | TCP port for SMTP. |
+| smtp.tls | string | `"starttls"` | Require STARTTLS (`starttls`) or use TLS from the start (`tls`). |
 | testImage.digest | string | `"sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"` | Digest of the test image. The default pins the tag. Renovate keeps all three values current. |
 | testImage.repository | string | `"curlimages/curl"` | Repository of the image of `helm test`, a small image with `curl`. The test requests the app and the API through their Services. |
 | testImage.tag | string | `"8.24.0"` | Tag of the test image. |

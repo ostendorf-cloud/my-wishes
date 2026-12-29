@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
 	"github.com/ostendorf-cloud/my-wishes/internal/app"
@@ -133,6 +134,11 @@ func preparedEnv(t *testing.T, opts ...option) *env {
 
 func buildEnv(t *testing.T, prepared bool, previewer owner.Previewer, pictures picture.Store, opts ...option) *env {
 	t.Helper()
+	return buildMailEnv(t, prepared, previewer, pictures, nil, opts...)
+}
+
+func buildMailEnv(t *testing.T, prepared bool, previewer owner.Previewer, pictures picture.Store, sender accounts.Mail, opts ...option) *env {
+	t.Helper()
 	url := dbtest.NewMigrated(t)
 	pool, err := db.Connect(t.Context(), url)
 	if err != nil {
@@ -158,6 +164,7 @@ func buildEnv(t *testing.T, prepared bool, previewer owner.Previewer, pictures p
 	clk := &clock{now: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)}
 	metrics := httpserver.NewMetrics()
 	inputs := app.Options{
+		Mail:   sender,
 		Config: cfg, Pool: pool, Logger: slog.New(slog.DiscardHandler), Metrics: metrics, Pictures: pictures, Now: clk.Now,
 		Previewer: previewer,
 	}

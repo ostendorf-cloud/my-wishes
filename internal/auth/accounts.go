@@ -24,6 +24,7 @@ type accountBackend interface {
 	accounts.APIKeyStore
 	accounts.OIDCReturnStore
 	accounts.DeletionStore
+	accounts.MailStore
 }
 
 type ownerStore struct {

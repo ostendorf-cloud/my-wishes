@@ -47,6 +47,8 @@ The generated API reference lists the request bodies. These routes replace the p
 
 GET /me, the signup and provider settings reads and GET /mcp/refusals remain available. Deletion returns 202. The worker retries picture removal before deleting the owner and erasing credentials.
 
+Before upgrading the shared accounts library, stop deletion traffic, stop all API pods, run `/server migrate` and upgrade all workers and replicas together. Keep the rollback schema `ag_rb_accounts_go_20261229002500` reserved for accounts-go. During SMTP changes, keep the API stopped until all replicas have the same configuration. A request to send a link can otherwise delete the account immediately.
+
 ## Upgrade from My Wishes 0.4.0 to shared accounts
 
 Run this procedure from the infrastructure repository for the release that switches both the API and the browser to accounts-go. The Helm hook cannot drain old pods.

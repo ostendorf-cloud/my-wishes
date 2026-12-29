@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ostendorf-cloud/accounts-go"
 
+	"github.com/ostendorf-cloud/my-wishes/internal/accountmail"
 	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
 	"github.com/ostendorf-cloud/my-wishes/internal/auth"
 	"github.com/ostendorf-cloud/my-wishes/internal/config"
@@ -45,6 +46,7 @@ var _ gen.StrictServerInterface = Handlers{}
 
 // Options are the inputs of New.
 type Options struct {
+	Mail      accounts.Mail
 	Config    config.Config
 	Pool      *pgxpool.Pool
 	Logger    *slog.Logger
@@ -104,13 +106,21 @@ func New(ctx context.Context, opts Options) (*App, error) {
 	if previewer == nil {
 		previewer = preview.New(preview.Options{})
 	}
-	ownerService := owner.New(owner.Options{
-		DB: opts.Pool, Metrics: domain, Pictures: opts.Pictures, Previewer: previewer,
-		Logger: opts.Logger, Now: opts.Now,
-	})
 	if len(cfg.AllowedOrigins) == 0 {
 		return nil, fmt.Errorf("missing browser origin")
 	}
+	if cfg.SMTP.Host != "" {
+		authOptions.Mail = opts.Mail
+		if authOptions.Mail == nil {
+			authOptions.Mail = accountmail.Sender{SMTP: cfg.SMTP, Origin: cfg.AllowedOrigins[0]}
+		}
+	}
+	ownerService := owner.New(owner.Options{
+		EmailConfirmationAvailable: authOptions.Mail != nil,
+		DB:                         opts.Pool, Metrics: domain, Pictures: opts.Pictures, Previewer: previewer,
+		Logger: opts.Logger, Now: opts.Now,
+	})
+
 	authService, err := auth.NewBrowserAccounts(ctx, authOptions, cfg.AllowedOrigins[0], accounts.DeletionConfig{Cleanup: ownerService.CleanupAccount})
 	if err != nil {
 		return nil, fmt.Errorf("build the sign-in: %w", err)

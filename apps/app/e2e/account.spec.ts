@@ -21,7 +21,7 @@ test('a password confirms deletion and all sessions end', async ({ page }) => {
   await page.goto('/en-US/settings?tab=data')
   let sent = 0
   page.on('request', (req) => {
-    if (req.url().endsWith('/current/deletion')) sent++
+    if (req.method() === 'POST' && req.url().endsWith('/current/deletion')) sent++
   })
   await button(page, action).click()
   const dialog = page.getByRole('dialog')
@@ -146,4 +146,62 @@ test('HTTPS binds the owner cookies to the app host and signs out with CSRF', as
     await submit(page, 'Confirm sign-in')
     await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
   })
+})
+
+test('verify first, withdraw a pending request and explicitly confirm a new link', async ({
+  page,
+  request,
+  browser,
+}) => {
+  await request.post(apiOrigin + '/__mock/smtp')
+  await signUp(page)
+  const data = '/en-US/settings?tab=data'
+  await page.goto(data)
+  await button(page, action).click()
+  await expect(page.getByRole('dialog')).toContainText('deleted at once')
+  await button(page, 'Cancel').click()
+  await button(page, 'Send confirmation').click()
+  await submit(page, 'Send confirmation')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await page.goto('/en-US/confirm-email#' + 'B'.repeat(43))
+  await expect(page).toHaveURL(/confirm-email$/)
+  await button(page, 'Confirm email').click()
+  await submit(page, 'Confirm email')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  const send = async () => {
+    await page.goto(data)
+    await button(page, action).click()
+    await page.getByLabel('Current password').fill('correct horse battery')
+    await submit(page, 'Send link')
+    await expect(button(page, 'Withdraw request')).toBeVisible()
+  }
+  await send()
+  await page.reload()
+  await button(page, 'Withdraw request').click()
+  await expect(button(page, action)).toBeVisible()
+  await send()
+  const other = await browser.newPage()
+  await signUp(other, 'second@example.com')
+  const link = '/en-US/account-deletion#' + 'A'.repeat(43)
+  for (let i = 0; i < 2; i++) {
+    await other.goto(link)
+    await expect(other).toHaveURL(/account-deletion$/)
+    await expect(other.getByText('ada@example.com')).toBeVisible()
+    await expect(other.getByText(/The link works until/)).toBeVisible()
+  }
+  await page.reload()
+  await expect(button(page, 'Withdraw request')).toBeVisible()
+  await button(other, 'Delete account for good').click()
+  await expect(other.getByText(/closed/)).toBeVisible()
+  await other.goto('/en-US/settings')
+  await expect(other.getByText('second@example.com')).toBeVisible()
+  await other.close()
+  await page.reload()
+  await expect(page).toHaveURL(/login/)
+})
+test('invalid deletion fragments never offer confirmation', async ({ page }) => {
+  await page.goto('/en-US/account-deletion#invalid')
+  await expect(page.getByText(/link no longer works/)).toBeVisible()
+  await expect(page).toHaveURL(/account-deletion$/)
+  await expect(button(page, 'Delete account for good')).toHaveCount(0)
 })

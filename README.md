@@ -102,6 +102,7 @@ The API reads its settings from environment variables. A value that is invalid s
 | `MY_WISHES_OIDC_CLIENT_ID` | none | Client ID the provider gave to the API. |
 | `MY_WISHES_OIDC_CLIENT_SECRET` | none | Client secret. `MY_WISHES_OIDC_CLIENT_SECRET_FILE` reads it from a file. |
 | `MY_WISHES_OIDC_REDIRECT_URL` | none | The callback the provider returns the browser to: `https://<host>/api/auth/oidc/callback`. |
+| `MY_WISHES_SMTP_HOST` | empty | Enable [account mail](docs/04.reference/3.account-mail.md) with a host and `MY_WISHES_SMTP_FROM`. Stop all API replicas before changing mail settings. |
 | `MY_WISHES_OIDC_ICON` | empty | Set `keycloak` for the Keycloak logo. Google and Microsoft use the issuer host. Other issuers show a key. |
 | `MY_WISHES_OIDC_NAME` | host of the issuer | Name on the button "Sign in with …". |
 | `MY_WISHES_OIDC_REQUIRED_VALUE` | none | The group, or other value, that the claim must hold at each sign-in through the provider, for example `Wishes`. Empty means no limit. A value without a provider stops the start. |

@@ -158,3 +158,14 @@ describe('bareSharePath', () => {
     expect(bareSharePath(path, locales)).toBe(want)
   })
 })
+
+it.each(['/account-deletion', '/confirm-email'])(
+  'keeps %s public and out of sign-in redirects',
+  async (suffix) => {
+    const path = '/en-US' + suffix
+    const guard = deps(new Error('offline'))
+    expect(await guardSession({ path, fullPath: path + '#link' }, null, guard)).toBeNull()
+    expect(guard.calls).toBe(0)
+    expect(safeReturnPath(path, locales)).toBeNull()
+  },
+)
