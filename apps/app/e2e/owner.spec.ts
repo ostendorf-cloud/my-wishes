@@ -1177,12 +1177,18 @@ test.describe('PDF download', () => {
         return route.fulfill({
           status: 400,
           contentType: 'application/problem+json',
-          json: { status: 400, code: 'validation_failed', title: 'Unavailable' },
+          json: {
+            status: 400,
+            code: 'validation_failed',
+            title: 'Unavailable',
+            errors: [{ field: 'pdf_text', code: 'invalid_format' }],
+          },
         })
       await route.continue()
     })
     await button(page, 'Export as PDF').click()
     await expect.poll(() => requests.length).toBe(1)
+    await expect(page.getByText(/The PDF font cannot display/)).toBeVisible()
     await expect(option).not.toBeChecked()
     for (const include of [false, true, false]) {
       if (include) await option.check()
@@ -1204,3 +1210,33 @@ test.describe('PDF download', () => {
     expect(requests.at(-1)).toEqual({ locale: 'de-DE', include_share_qr: false })
   })
 })
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`PDF keyboard download in ${colorScheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme })
+    await signUp(page)
+    await listWithWish(page)
+    await page.reload()
+    const option = page.getByRole('checkbox', { name: /Include the guest link/ })
+    const downloadButton = button(page, 'Export as PDF')
+    const warning = page.getByText('Anyone with the PDF can scan the code and open the list.')
+    for (const width of [360, 1920, 2560]) {
+      await page.setViewportSize({ width, height: width === 360 ? 800 : 1080 })
+      await expectNoSidewaysScroll(page)
+      await downloadButton.focus()
+      await page.keyboard.press('Shift+Tab')
+      await expect(option).toBeFocused()
+      await expect(option).not.toBeChecked()
+      await page.keyboard.press('Space')
+      await expect(option).toBeChecked()
+      await page.keyboard.press('Tab')
+      await expect(downloadButton).toBeFocused()
+      await expect(warning).toBeInViewport({ ratio: 1 })
+      await expect(downloadButton).toBeInViewport({ ratio: 1 })
+      const download = page.waitForEvent('download')
+      await page.keyboard.press('Enter')
+      expect((await download).suggestedFilename()).toBe('wish-list.pdf')
+      await expect(option).not.toBeChecked()
+    }
+  })
+}
