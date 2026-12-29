@@ -56,7 +56,7 @@ func baseDir() (string, error) {
 func lockedSettings(dir string, create bool) (settings, func(), error) {
 	if err := private(dir); os.IsNotExist(err) {
 		if !create {
-			return settings{}, func() {}, nil
+			return emptySettings(), func() {}, nil
 		}
 		if err = os.MkdirAll(dir, 0o700); err != nil {
 			return settings{}, nil, err
@@ -84,8 +84,12 @@ func lockedSettings(dir string, create bool) (settings, func(), error) {
 	return cfg, release, nil
 }
 
+func emptySettings() settings {
+	return settings{Contexts: map[string]string{}}
+}
+
 func load(dir string) (settings, error) {
-	cfg := settings{Contexts: map[string]string{}}
+	cfg := emptySettings()
 	path := filepath.Join(dir, "config.yaml")
 	for _, p := range []string{dir, filepath.Join(dir, "tokens"), path} {
 		if err := private(p); err != nil && !os.IsNotExist(err) {

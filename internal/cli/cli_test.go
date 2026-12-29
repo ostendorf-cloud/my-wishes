@@ -62,8 +62,8 @@ func TestSetupProfile(t *testing.T) {
 	}
 }
 
-func TestContextIsolation(t *testing.T) {
-	key := setup(t)
+func ownerServer(t *testing.T, key string) (string, *atomic.Int32) {
+	t.Helper()
 	var requests atomic.Int32
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -72,8 +72,30 @@ func TestContextIsolation(t *testing.T) {
 		}
 		_, _ = fmt.Fprint(w, `{"email":"demo@example.test"}`)
 	}))
-	defer s.Close()
-	runCLI(t, 0, key, "context", "create", "local", "--server", s.URL)
+	t.Cleanup(s.Close)
+	return s.URL, &requests
+}
+
+func TestEmptyContextList(t *testing.T) {
+	key := setup(t)
+	list := func() string {
+		return runCLI(t, 0, "", "context", "list", "-o", "json")
+	}
+	fresh := list()
+	server, _ := ownerServer(t, key)
+	runCLI(t, 0, key, "context", "create", "local", "--server", server)
+	runCLI(t, 0, "", "context", "delete", "local")
+	empty := list()
+	var cfg settings
+	if fresh != empty || json.Unmarshal([]byte(fresh), &cfg) != nil || cfg.Contexts == nil || len(cfg.Contexts) != 0 || cfg.Current != "" {
+		t.Errorf("expected empty context objects, got %s and %s", fresh, empty)
+	}
+}
+
+func TestContextIsolation(t *testing.T) {
+	key := setup(t)
+	server, requests := ownerServer(t, key)
+	runCLI(t, 0, key, "context", "create", "local", "--server", server)
 	runCLI(t, 0, "", "whoami")
 	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("sent saved key elsewhere") }))
 	defer other.Close()
