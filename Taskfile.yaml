@@ -567,7 +567,7 @@ tasks:
       - pnpm --filter @my-wishes/landing exec nuxt prepare
 
   landing:screenshots:
-    desc: Take the pictures of the hero from the real web app and its mock API, in both languages and themes. It picks free ports.
+    desc: Take the pictures of the hero and the picture of the tiles in the documentation from the real web app and its mock API, in both languages and themes. Stop check:web-e2e before.
     deps: [build:web, install:web]
     cmds:
       - pnpm --filter @my-wishes/landing exec node scripts/screenshots.ts

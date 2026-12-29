@@ -4,20 +4,23 @@
 //
 // It starts the mock API of the browser tests of the app and the static build of the app, opens
 // the board in Chromium in both languages and both themes, and writes optimized WebP files into
-// public/screenshots. The files are committed. Run it again when the web app changes its look.
+// public/screenshots. Then the owner adds pictures to three of the wishes, and the script writes the
+// wishes as tiles into the public folder of the documentation. The files are committed. Run it again
+// when the web app changes its look.
 //
 // The static build of the app must exist: the task builds it first.
 import { type ChildProcess, spawn } from 'node:child_process'
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { chromium } from '@playwright/test'
+import { chromium, type Page } from '@playwright/test'
 import sharp from 'sharp'
 import { locales } from '../shared/settings.ts'
 import { shotHeight, shotName, shotScales, shotWidth, themes } from '../shared/shots.ts'
 
 const appDir = fileURLToPath(new URL('../../app', import.meta.url))
 const outDir = fileURLToPath(new URL('../public/screenshots', import.meta.url))
+const docsDir = fileURLToPath(new URL('../../docs/public/pictures', import.meta.url))
 // The mock API allows the origin of the static build on port 4173 only, so the ports are the ones
 // of the browser tests of the app. Stop `task check:web-e2e` before this task.
 const zoomOut = 1.25
@@ -132,23 +135,49 @@ const shown: Record<string, Shown> = {
   },
 }
 
+// The pictures of the first three wishes: plain drawings made here, so no photo and no file of others
+// is needed. The fourth wish has none and shows the placeholder.
+const drawing = (background: string, shapes: string) =>
+  Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 64 64"><rect width="64" height="64" fill="${background}"/>${shapes}</svg>`,
+  )
+const drawings = [
+  // An espresso machine with a cup.
+  drawing(
+    '#f3d9c4',
+    '<rect x="16" y="14" width="32" height="10" rx="2" fill="#8c3f3f"/><rect x="16" y="22" width="9" height="28" fill="#a95252"/><rect x="14" y="48" width="36" height="5" rx="1.5" fill="#5b2a2a"/><rect x="33" y="24" width="8" height="5" fill="#5b2a2a"/><path d="M31 37h12v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z" fill="#fff"/><path d="M43 39h2a2 2 0 0 1 0 5h-2" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M37 30v5" stroke="#5b2a2a" stroke-width="1.5"/><circle cx="42" cy="19" r="1.8" fill="#f3d9c4"/>',
+  ),
+  // A hiking boot.
+  drawing(
+    '#cfe3d4',
+    '<path d="M20 14h14v18l12 5q5 2 5 8v3H20z" fill="#9a6a3c"/><path d="M18 47h34v3a3 3 0 0 1-3 3H18z" fill="#4b3a2a"/><rect x="19" y="12" width="16" height="5" rx="2" fill="#6f4a28"/><path d="M28 22h7M28 27h7M30 32h7" stroke="#f6e7c8" stroke-width="1.8" stroke-linecap="round"/>',
+  ),
+  // A baking book with a cake on its cover.
+  drawing(
+    '#d5dcf0',
+    '<rect x="17" y="11" width="31" height="42" rx="2" fill="#4a5a94"/><rect x="17" y="11" width="5" height="42" rx="2" fill="#35427a"/><path d="M27 34h16v7H27z" fill="#f3c98b"/><path d="M27 34q0-5 8-5t8 5q-2 3-4 0-2 3-4 0-2 3-4 0-2 3-4 0z" fill="#fff"/><circle cx="35" cy="27" r="2" fill="#d6455d"/><rect x="25" y="42" width="20" height="2" rx="1" fill="#fff"/><rect x="28" y="17" width="14" height="2.5" rx="1.2" fill="#d5dcf0"/>',
+  ),
+]
+
 // A client of the mock API with its own cookies: the owner who makes the list, and the guests who
 // took and pledged before the picture. The mock API accepts a change from the origin of the app only.
 class Client {
   private jar = new Map<string, string>()
 
+  /** Sends a JSON body, or the bytes of a picture as they are. */
   async call(method: string, path: string, body?: unknown): Promise<unknown> {
+    const picture = body instanceof Uint8Array
     const headers: Record<string, string> = {
       Origin: appOrigin,
       Cookie: [...this.jar].map(([name, value]) => `${name}=${value}`).join('; '),
     }
     const csrf = this.jar.get('wishlist_csrf')
     if (csrf) headers['X-CSRF-Token'] = csrf
-    if (body !== undefined) headers['Content-Type'] = 'application/json'
+    if (body !== undefined) headers['Content-Type'] = picture ? 'image/png' : 'application/json'
     const response = await fetch(`${apiOrigin}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: picture ? new Uint8Array(body) : body === undefined ? undefined : JSON.stringify(body),
     })
     for (const line of response.headers.getSetCookie()) {
       const [pair = ''] = line.split(';')
@@ -161,8 +190,15 @@ class Client {
   }
 }
 
-/** Makes the list of the picture and returns the token of its guest link. */
-async function seed(locale: string): Promise<string> {
+interface Seeded {
+  /** The token of the guest link. */
+  token: string
+  owner: Client
+  wishIds: string[]
+}
+
+/** Makes the list of the picture. */
+async function seed(locale: string): Promise<Seeded> {
   const data = shown[locale]!
   // Every picture starts from empty data, so the accounts and the guests do not pile up.
   await fetch(`${apiOrigin}/__mock/reset`, { method: 'POST' })
@@ -198,7 +234,30 @@ async function seed(locale: string): Promise<string> {
   await guestB.call('PUT', `${wish(0)}/pledge`, { amount_cents: 4000, name: second })
   await guestC.call('PUT', `${wish(1)}/reservation`, { quantity: 1, name: third })
   await guestA.call('PUT', `${wish(2)}/reservation`, { quantity: 1, name: first })
-  return token
+  return { token, owner, wishIds: wishes.map((made) => made.id) }
+}
+
+/** Shows the same page as tiles with pictures and returns a picture of the wishes. */
+async function tiles(page: Page, { owner, wishIds }: Seeded): Promise<Buffer> {
+  for (const [index, svg] of drawings.entries()) {
+    await owner.call('PUT', `/api/wishes/${wishIds[index]!}/picture`, await sharp(svg).png().toBuffer())
+  }
+  await page.evaluate(() => window.localStorage.setItem('wish-view', 'tiles'))
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.waitForFunction((count) => {
+    const shown = [...document.querySelectorAll<HTMLImageElement>('main li img')]
+    return shown.length === count && shown.every((img) => img.complete && img.naturalWidth > 0)
+  }, drawings.length)
+  await page.evaluate(() => document.fonts.ready)
+  // The heading, the switch and the tiles, with some room around them.
+  const wishes = page.getByRole('heading', { level: 2 }).first().locator('xpath=../..')
+  const box = (await wishes.boundingBox())!
+  const room = 16
+  return page.screenshot({
+    type: 'png',
+    fullPage: true,
+    clip: { x: box.x - room, y: box.y - room, width: box.width + 2 * room, height: box.height + 2 * room },
+  })
 }
 
 const children: ChildProcess[] = []
@@ -230,6 +289,7 @@ try {
   await waitFor(`${appOrigin}/config.json`)
 
   await mkdir(outDir, { recursive: true })
+  await mkdir(docsDir, { recursive: true })
   // A name that no longer belongs to the set goes away.
   const wanted = new Set(
     locales.flatMap((locale) =>
@@ -253,14 +313,24 @@ try {
           locale,
           reducedMotion: 'reduce',
         })
-        const token = await seed(locale)
+        const seeded = await seed(locale)
         const page = await context.newPage()
-        await page.goto(`${appOrigin}/${shown[locale]!.appLocale}/s/${token}`, { waitUntil: 'networkidle' })
+        await page.goto(`${appOrigin}/${shown[locale]!.appLocale}/s/${seeded.token}`, {
+          waitUntil: 'networkidle',
+        })
         // The page shows the title of the list and the wishes. Wait for the last wish, then the fonts.
         await page.getByRole('heading', { name: shown[locale]!.wishes.at(-1)!.title }).waitFor()
         await page.evaluate(() => document.fonts.ready)
         const picture = await page.screenshot({ type: 'png' })
+        const tilesPicture = await tiles(page, seeded)
         await context.close()
+
+        const tilesName = `wish-tiles-${locale}-${theme}.webp`
+        const tilesWebp = await sharp(tilesPicture)
+          .webp({ quality: 82, effort: 6, smartSubsample: true })
+          .toBuffer()
+        await writeFile(join(docsDir, tilesName), tilesWebp)
+        console.log(`${tilesName}: ${(tilesWebp.length / 1024).toFixed(0)} KiB`)
 
         for (const scale of shotScales) {
           const width = shotWidth * scale

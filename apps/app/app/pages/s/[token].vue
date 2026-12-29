@@ -12,6 +12,9 @@ const token = computed(() => String(route.params.token))
 const { data, status, error, refetch } = useSharedList(() => token.value)
 useHead({ title: () => data.value?.title ?? t('guest.notFoundTitle') })
 
+const view = useWishView()
+const { guestSummary } = useWishSummary()
+
 const gone = computed(() => error.value instanceof ApiError && error.value.code === 'not_found')
 const { reserve, release, pledge, withdraw, comment, removeComment } = useGuestMutations(() => token.value)
 const busy = computed(
@@ -103,14 +106,20 @@ async function takeBack(wishId: string) {
         </UiAlert>
       </div>
       <div class="flex flex-col gap-3">
-        <h2 class="text-xl font-semibold">{{ t('guest.wishesHeading') }}</h2>
-        <div v-if="data.wishes.length === 0" class="rounded-lg border border-dashed p-6">
-          <h3 class="text-lg font-semibold">{{ t('guest.emptyTitle') }}</h3>
-          <p class="text-muted-foreground">{{ t('guest.emptyText') }}</p>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-xl font-semibold">{{ t('guest.wishesHeading') }}</h2>
+          <WishViewSwitch v-if="data.wishes.length > 0" v-model="view" />
         </div>
-        <ul v-else class="flex flex-col gap-3">
-          <li v-for="wish in data.wishes" :key="wish.id">
+        <WishViews :view="view" :wishes="data.wishes" :summary="(wish) => guestSummary(wish, token)">
+          <template #empty>
+            <div class="rounded-lg border border-dashed p-6">
+              <h3 class="text-lg font-semibold">{{ t('guest.emptyTitle') }}</h3>
+              <p class="text-muted-foreground">{{ t('guest.emptyText') }}</p>
+            </div>
+          </template>
+          <template #item="{ wish, itemClass }">
             <SharedWishItem
+              :class="itemClass"
               :wish="wish"
               :token="token"
               :open="data.reserve_open"
@@ -123,8 +132,8 @@ async function takeBack(wishId: string) {
               @pledge="(amountCents, name) => chipIn(wish.id, amountCents, name)"
               @withdraw="takeBack(wish.id)"
             />
-          </li>
-        </ul>
+          </template>
+        </WishViews>
       </div>
     </section>
   </PageState>

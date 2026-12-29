@@ -26,7 +26,8 @@
     "loading": "Loading",
     "archive": "Archive",
     "unarchive": "Unarchive",
-    "retry": "Try again"
+    "retry": "Try again",
+    "close": "Close"
   },
   "states": {
     "error": {
@@ -150,7 +151,14 @@
     "deleteText": "The wish is removed for good.",
     "deleted": "Wish deleted",
     "forWish": "{action}: {title}",
-    "pictureAlt": "Picture of the wish {title}"
+    "pictureAlt": "Picture of the wish {title}",
+    "view": {
+      "label": "View",
+      "list": "List",
+      "tiles": "Tiles",
+      "compact": "Compact"
+    },
+    "details": "Wish details"
   },
   "wishForm": {
     "newTitle": "New wish",
@@ -245,6 +253,7 @@
     "open": "{n} still open",
     "taken": "All taken",
     "mine": "You took {n} of this wish",
+    "mineShort": "You took this",
     "closed": "This list is closed: wishes cannot be taken any more.",
     "reserve": "Take this wish",
     "release": "Give it back",

@@ -179,10 +179,12 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
 export const browserStorage: Record<'de-DE' | 'en-US', readonly string[]> = {
   'de-DE': [
     `Die App und die Dokumentation von ${productName} setzen außerdem die Cookies, die im Abschnitt „Cookies“ stehen.`,
+    'Wenn Sie in der App eine Ansicht für die Wünsche wählen, speichert Ihr Browser diese Wahl im lokalen Speicher unter „wish-view“. Sie gilt für alle Listen und wird nicht an unseren Server gesendet. Der Eintrag bleibt gespeichert, bis Sie ihn in den Einstellungen Ihres Browsers löschen.',
     'Die Dokumentation speichert die Sprache nicht, sie steht in der Adresse der Seite. Dafür legt sie eigene Einträge im lokalen Speicher an. Schon beim ersten Aufruf speichert Ihr Browser unter „nuxt-color-mode“ die Farbdarstellung, unter „duxt:recent-pages“ die Adressen und Titel der Seiten, die Sie zuletzt gelesen haben, und unter „duxt:announcements“ die Hinweise, die Sie geschlossen haben. Wenn Sie die Suche öffnen, speichert Ihr Browser den Suchindex unter Schlüsseln, die mit „content_“ beginnen. Die Suche läuft in Ihrem Browser, und Ihre Suchbegriffe werden nicht an unseren Server gesendet. Die Einträge bleiben gespeichert, bis Sie sie in den Einstellungen Ihres Browsers löschen.',
   ],
   'en-US': [
     `The app and the documentation of ${productName} also set the cookies named in the section "Cookies".`,
+    'If you choose a view for the wishes in the app, your browser stores this choice in the local storage under "wish-view". It applies to all lists and is not sent to our server. The entry stays stored until you delete it in the settings of your browser.',
     'The documentation does not store the language, it is in the address of the page. It creates entries of its own in the local storage. From the first visit on, your browser stores the color scheme under "nuxt-color-mode", the addresses and titles of the pages you read last under "duxt:recent-pages", and the notices you have closed under "duxt:announcements". If you open the search, your browser stores the search index under keys that start with "content_". The search runs in your browser, and your search terms are not sent to our server. The entries stay stored until you delete them in the settings of your browser.',
   ],
 }

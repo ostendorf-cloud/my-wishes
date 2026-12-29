@@ -23,6 +23,8 @@ const commentsByWish = computed(() => {
 const lists = useListMutations()
 const wishes = useWishMutations()
 const commentMutations = useCommentMutations()
+const view = useWishView()
+const { ownerSummary } = useWishSummary()
 const showArchived = ref(false)
 const deleteOpen = ref(false)
 
@@ -142,17 +144,23 @@ async function removeComment(commentId: string) {
             >
           </UiButton>
         </div>
-        <div v-if="hasArchived" class="flex items-center gap-2">
-          <UiCheckbox id="show-archived-wishes" v-model="showArchived" />
-          <UiLabel for="show-archived-wishes">{{ t('list.showArchived') }}</UiLabel>
+        <div v-if="hasArchived || visible.length > 0" class="flex flex-wrap items-center gap-3">
+          <div v-if="hasArchived" class="flex items-center gap-2">
+            <UiCheckbox id="show-archived-wishes" v-model="showArchived" />
+            <UiLabel for="show-archived-wishes">{{ t('list.showArchived') }}</UiLabel>
+          </div>
+          <WishViewSwitch v-if="visible.length > 0" v-model="view" class="ml-auto" />
         </div>
-        <div v-if="visible.length === 0" class="rounded-lg border border-dashed p-6">
-          <h3 class="text-lg font-semibold">{{ t('list.emptyTitle') }}</h3>
-          <p class="text-muted-foreground">{{ t('list.emptyText') }}</p>
-        </div>
-        <ul v-else class="flex flex-col gap-3">
-          <li v-for="wish in visible" :key="wish.id">
+        <WishViews :view="view" :wishes="visible" :summary="ownerSummary">
+          <template #empty>
+            <div class="rounded-lg border border-dashed p-6">
+              <h3 class="text-lg font-semibold">{{ t('list.emptyTitle') }}</h3>
+              <p class="text-muted-foreground">{{ t('list.emptyText') }}</p>
+            </div>
+          </template>
+          <template #item="{ wish, itemClass }">
             <WishItem
+              :class="itemClass"
               :wish="wish"
               :busy="
                 wishes.update.isLoading.value ||
@@ -167,8 +175,8 @@ async function removeComment(commentId: string) {
               @unarchive="setWishArchived(wish.id, false)"
               @remove="removeWish(wish.id)"
             />
-          </li>
-        </ul>
+          </template>
+        </WishViews>
       </div>
 
       <ConfirmDialog

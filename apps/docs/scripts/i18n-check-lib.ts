@@ -53,16 +53,26 @@ export function checkFrontMatter(file: string, text: string): Problem[] {
   return fields.filter((field) => !pairs[field]).map((field) => `${file}: front matter lacks ${field}`)
 }
 
-/** The internal links of a page without their fragments, in order of appearance. */
+const pictures = /!\[[^\]]*\]\([^)]*\)/g
+
+/** The internal links of a page without their fragments, sorted. A picture is no link: each language has its own. */
 export function internalLinks(text: string): string[] {
-  const links = [...text.matchAll(/\]\((\/[^)\s]*)\)/g)].map((m) => m[1]!.replace(/#.*$/, ''))
+  const links = [...text.replace(pictures, '').matchAll(/\]\((\/[^)\s]*)\)/g)].map((m) =>
+    m[1]!.replace(/#.*$/, ''),
+  )
   return links.sort()
 }
 
-/** What a translation has to keep: the headings, the code blocks and the links. */
-export function structure(text: string): { headings: number; fences: number; links: string[] } {
+/** What a translation has to keep: the headings, the code blocks, the pictures and the links. */
+export function structure(text: string): {
+  headings: number
+  fences: number
+  pictures: number
+  links: string[]
+} {
   let fences = 0
   let headings = 0
+  let pictureCount = 0
   let inFence = false
   for (const line of text.split('\n')) {
     if (/^\s*```/.test(line)) {
@@ -71,8 +81,9 @@ export function structure(text: string): { headings: number; fences: number; lin
     } else if (!inFence && /^#{2,6}\s/.test(line)) {
       headings++
     }
+    if (!inFence) pictureCount += line.match(pictures)?.length ?? 0
   }
-  return { headings, fences, links: internalLinks(text) }
+  return { headings, fences, pictures: pictureCount, links: internalLinks(text) }
 }
 
 /** Compares the file lists of the source language and of the translation. */
@@ -95,6 +106,8 @@ export function compareStructure(file: string, source: string, translation: stri
     problems.push(`${file}: ${a.headings} headings in the source, ${b.headings} in the translation`)
   if (a.fences !== b.fences)
     problems.push(`${file}: ${a.fences} code blocks in the source, ${b.fences} in the translation`)
+  if (a.pictures !== b.pictures)
+    problems.push(`${file}: ${a.pictures} pictures in the source, ${b.pictures} in the translation`)
   if (a.links.join('\n') !== b.links.join('\n'))
     problems.push(`${file}: the internal links differ from the source`)
   return problems

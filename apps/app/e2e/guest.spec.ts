@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {
+  addWish,
   apiOrigin,
+  button,
+  chooseView,
   commentAsGuest,
+  details,
   expect,
   expectAccessible,
   expectNoSidewaysScroll,
   expectPicture,
+  expectViewsFitPhone,
   listWithWish,
+  openDetails,
   signUp,
   test,
   tinyPng,
@@ -440,4 +446,107 @@ test('a guest sees the picture of a wish, and it does not change when the wish i
   await expect(guest.getByText('All taken')).toBeVisible()
   await expectPicture(guest, 'Espresso machine')
   await context.close()
+})
+
+for (const view of ['Tiles', 'Compact'] as const) {
+  test(`a guest takes a wish, chips in and comments from the details in ${view}`, async ({
+    browser,
+    page,
+  }) => {
+    await signUp(page)
+    const link = await listWithWish(page)
+    const context = await browser.newContext()
+    const guest = await context.newPage()
+    await guest.goto(link)
+    await chooseView(guest, view)
+    const wish = guest.getByRole('listitem').filter({ has: button(guest, 'Espresso machine') })
+    const close = async () => {
+      await guest.keyboard.press('Escape')
+      await expect(details(guest)).toHaveCount(0)
+    }
+
+    await openDetails(guest, 'Espresso machine')
+    await details(guest).getByRole('button', { name: 'Take this wish: Espresso machine' }).click()
+    await details(guest).getByRole('button', { name: 'Take this wish', exact: true }).click()
+    await expect(details(guest).getByText('You took 1 of this wish')).toBeVisible()
+    await close()
+    await expect(wish.getByText('You took this')).toBeVisible()
+
+    await openDetails(guest, 'Espresso machine')
+    await details(guest).getByRole('button', { name: 'Give it back: Espresso machine' }).click()
+    await expect(details(guest).getByText('1 still open')).toBeVisible()
+    await close()
+    await expect(wish.getByText('You took this')).toHaveCount(0)
+
+    await openDetails(guest, 'Espresso machine')
+    await details(guest).getByRole('button', { name: 'Chip in: Espresso machine' }).click()
+    await details(guest).getByLabel('Your amount').fill('20')
+    await details(guest).getByRole('button', { name: 'Save pledge' }).click()
+    await expect(details(guest).getByText('€20.00 of €149.90 pledged')).toBeVisible()
+    await details(guest).getByRole('button', { name: 'Write a comment: Espresso machine' }).click()
+    await details(guest).getByLabel('Comment', { exact: true }).fill('Does it come in red?')
+    await details(guest).getByRole('button', { name: 'Send comment' }).click()
+    await expect(details(guest).getByText('Does it come in red?')).toBeVisible()
+    await close()
+    await expect(wish.getByText('Your pledge')).toBeVisible()
+    await context.close()
+  })
+}
+
+test('the owner sees nothing of the guests in Tiles, in Compact and in the details', async ({
+  browser,
+  page,
+}) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+  await addWish(page, 'Scarf')
+
+  const guest = await (await browser.newContext()).newPage()
+  await guest.goto(link)
+  await guest.getByRole('button', { name: 'Take this wish: Scarf' }).click()
+  await guest.getByLabel('Your name').fill('Zebediah')
+  await guest.getByRole('button', { name: 'Take this wish', exact: true }).click()
+  await expect(guest.getByText('You took 1 of this wish')).toBeVisible()
+  await guest.getByRole('button', { name: 'Chip in: Espresso machine' }).click()
+  await guest.getByLabel('Your amount').fill('149,90')
+  await guest.getByLabel('Your name').fill('Grandma')
+  await guest.getByRole('button', { name: 'Save pledge' }).click()
+  await expect(guest.getByText('Funded', { exact: true })).toBeVisible()
+
+  const words = ['zebediah', 'grandma', 'took 1', 'still open', 'taken', 'reserved', 'reservation']
+  const expectBlind = async () => {
+    const html = (await page.locator('body').innerHTML()).toLowerCase()
+    const text = (await page.locator('body').innerText()).toLowerCase()
+    for (const word of [...words, 'pledge', 'funded']) {
+      expect(text, word).not.toContain(word)
+      expect(html, word).not.toContain(word)
+    }
+  }
+  await page.reload()
+  for (const view of ['Tiles', 'Compact'] as const) {
+    await chooseView(page, view)
+    await expectBlind()
+    for (const wish of ['Scarf', 'Espresso machine']) {
+      await openDetails(page, wish)
+      await expectBlind()
+      await page.keyboard.press('Escape')
+      await expect(details(page)).toHaveCount(0)
+    }
+  }
+})
+
+test('tiles, lines and details of a guest are accessible and fit a phone', async ({ browser, page }) => {
+  await signUp(page)
+  const link = await listWithWish(page, 'Espresso machine', 1, tinyPng)
+  await addWish(page, 'A wish with a title that is much too long for one line of a narrow phone')
+  const guest = await (await browser.newContext()).newPage()
+  await guest.goto(link)
+  await guest.getByRole('button', { name: 'Chip in: Espresso machine' }).click()
+  await guest.getByLabel('Your amount').fill('20')
+  await guest.getByRole('button', { name: 'Save pledge' }).click()
+  await expect(guest.getByText('Your pledge')).toBeVisible()
+  // Without the toast, which fades out while axe measures the contrast.
+  await guest.reload()
+  await expect(guest.getByText('Your pledge')).toBeVisible()
+  await expectViewsFitPhone(guest, 'Espresso machine')
 })
