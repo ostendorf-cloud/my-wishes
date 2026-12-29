@@ -41,6 +41,13 @@ func Run(args []string, in io.Reader, out, diagnostics io.Writer, version, revis
 	root.SetIn(in)
 	root.SetOut(out)
 	root.InitDefaultCompletionCmd()
+	for _, group := range root.Commands() {
+		if group.Name() == "completion" {
+			for _, shell := range group.Commands() {
+				shell.Args = exact(0)
+			}
+		}
+	}
 	root.SetErr(diagnostics)
 	cmd, err := root.ExecuteC()
 	if err == nil {
@@ -57,6 +64,7 @@ func Run(args []string, in io.Reader, out, diagnostics io.Writer, version, revis
 func command(version, revision string) *cobra.Command {
 	o := new(options)
 	root := &cobra.Command{Use: "my-wishes", Short: "Manage your wish lists", Version: version + " (" + revision + ")", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
+	root.CompletionOptions.DisableNoDescFlag = true
 	root.SetFlagErrorFunc(func(*cobra.Command, error) error { return errUsage })
 	f := root.PersistentFlags()
 	f.StringVar(&o.name, "context", "", "Saved context")
@@ -94,8 +102,16 @@ func (o *options) print(c *cobra.Command, value any) error {
 	if err != nil {
 		return err
 	}
+	w := tabwriter.NewWriter(c.OutOrStdout(), 0, 4, 2, ' ', 0)
+	if err = render(w, raw, ""); err != nil {
+		return err
+	}
+	return w.Flush()
+}
+
+func render(w io.Writer, raw json.RawMessage, indent string) error {
 	var fields map[string]json.RawMessage
-	if err = json.Unmarshal(raw, &fields); err != nil {
+	if err := json.Unmarshal(raw, &fields); err != nil {
 		return err
 	}
 	names := make([]string, 0, len(fields))
@@ -103,22 +119,35 @@ func (o *options) print(c *cobra.Command, value any) error {
 		names = append(names, k)
 	}
 	slices.Sort(names)
-	w := tabwriter.NewWriter(c.OutOrStdout(), 0, 4, 2, ' ', 0)
 	for _, k := range names {
 		v := fields[k]
-		if len(v) > 0 && v[0] == '[' {
+		switch v[0] {
+		case '[':
 			var rows []json.RawMessage
-			if err = json.Unmarshal(v, &rows); err != nil {
+			if err := json.Unmarshal(v, &rows); err != nil {
 				return err
 			}
-			for _, row := range rows {
-				_, _ = fmt.Fprintf(w, "%s\t%s\n", k, row)
+			_, _ = fmt.Fprintf(w, "%s%s\t%d\n", indent, k, len(rows))
+			for i, row := range rows {
+				_, _ = fmt.Fprintf(w, "%s  [%d]\n", indent, i+1)
+				if err := render(w, row, indent+"    "); err != nil {
+					return err
+				}
 			}
-		} else {
-			_, _ = fmt.Fprintf(w, "%s\t%s\n", k, v)
+		case '{':
+			_, _ = fmt.Fprintf(w, "%s%s\n", indent, k)
+			if err := render(w, v, indent+"  "); err != nil {
+				return err
+			}
+		default:
+			text := string(v)
+			if v[0] == '"' {
+				text = strings.TrimSuffix(strings.TrimPrefix(text, `"`), `"`)
+			}
+			_, _ = fmt.Fprintf(w, "%s%s\t%s\n", indent, k, text)
 		}
 	}
-	return w.Flush()
+	return nil
 }
 
 func (a client) request(c *cobra.Command, method, path string, body, result any) error {
