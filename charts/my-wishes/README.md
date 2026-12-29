@@ -9,15 +9,16 @@ The API server and web app of My Wishes on one host. PostgreSQL is not part of t
 - The API (`my-wishes-api`) with its Service, a Service for its metrics port and a ServiceAccount.
 - The web app (`my-wishes-app`, served by static-server) with the same three resources.
 - On request (`docs.enabled`): the documentation site (`my-wishes-docs`, served by static-server) with the same three resources. It is off by default.
+- With `landing.enabled`, the landing page (`my-wishes-landing`) has the same three resources. Set `landing.host` to a separate host.
 - A migration Job that runs `migrate` before every install and upgrade, as a Helm hook.
-- NetworkPolicies for the API, the app, the docs and the migration, on by default.
+- NetworkPolicies for the API, the app, the docs, the landing page and the migration, on by default.
 - On request: an Ingress or a Gateway API HTTPRoute, PodDisruptionBudgets and ServiceMonitors.
 
 The chart does not install PostgreSQL, a Gateway or an ingress controller.
 
 ## Install
 
-The chart is published as an OCI artifact, signed with keyless `cosign`. Create the Secret with the connection string first, then install:
+The chart is published as an OCI artifact, signed with keyless `cosign`. Set `CHART_VERSION` to the release version without the leading `v`. Replace the host and database URL. For an external database, supply a values file with its address range in `networkPolicyDatabaseTo`. Create both Secrets before installing the chart.
 
 ```sh
 kubectl create namespace my-wishes
@@ -28,7 +29,7 @@ kubectl --namespace my-wishes create secret generic my-wishes-totp \
 
 helm install my-wishes oci://ghcr.io/ostendorf-cloud/charts/my-wishes \
   --namespace my-wishes \
-  --version <version> \
+  --version "$CHART_VERSION" \
   --set host=wishes.example.com \
   --set database.existingSecret=my-wishes-database \
   --set totp.existingSecret=my-wishes-totp \
@@ -40,7 +41,7 @@ helm install my-wishes oci://ghcr.io/ostendorf-cloud/charts/my-wishes \
 Verify the signature of the chart before you install it:
 
 ```sh
-cosign verify ghcr.io/ostendorf-cloud/charts/my-wishes:<version> \
+cosign verify ghcr.io/ostendorf-cloud/charts/my-wishes:"$CHART_VERSION" \
   --certificate-identity https://github.com/ostendorf-cloud/my-wishes/.github/workflows/release.yaml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -92,7 +93,7 @@ To make the first account of an installation without a provider:
 
    ```sh
    helm upgrade my-wishes oci://ghcr.io/ostendorf-cloud/charts/my-wishes \
-     --namespace my-wishes --version <version> --reuse-values --set api.signupEnabled=true
+     --namespace my-wishes --version "$CHART_VERSION" --reuse-values --set api.signupEnabled=true
    ```
 
 2. Create the account in the app.
@@ -115,9 +116,9 @@ With `docs.enabled` the chart runs the image `my-wishes-docs`, the user document
 - `docs.apiUrl` is the origin the "try it" page of the API reference may call. It is empty by default, so the content security policy of the docs allows no API origin. The CORS rules of the API allow only the origin of the app, so a call from the docs host fails in the browser even with the value set.
 
 ```sh
-helm upgrade --install my-wishes oci://ghcr.io/ostendorf-cloud/charts/my-wishes \
+helm upgrade my-wishes oci://ghcr.io/ostendorf-cloud/charts/my-wishes \
   --namespace my-wishes \
-  --version <version> \
+  --version "$CHART_VERSION" \
   --reuse-values \
   --set docs.enabled=true \
   --set docs.host=docs.example.com
@@ -135,11 +136,11 @@ The privacy page shows how long Hetzner keeps database backups (`legal.privacyHe
 
 ## Network policies
 
-With `networkPolicyEnabled` (default `true`) the API, the app and the docs accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link and to download a picture link. The API refuses internal addresses itself. Set the list empty to turn both off.
+With `networkPolicyEnabled` (default `true`) the API, the app, the docs and the landing page accept connections on their HTTP port from the pod of `helm test` and from `networkPolicyHttpFrom` (every source when empty). Their metrics ports accept only `networkPolicyMetricsFrom`. The API and the migration may connect to the name server and to port 5432 of `networkPolicyDatabaseTo`, by default every pod of the cluster. Name the namespace of your PostgreSQL, or an `ipBlock` for a database outside the cluster. With `objectStore.endpoint` set, the API may also connect to the port of the endpoint on `networkPolicyObjectStoreTo`, by default every pod of the cluster. Name the namespace of the store, or an `ipBlock` for a store outside the cluster. The API may also connect to ports 80 and 443 of `networkPolicyPreviewTo`, by default every address, to read the shop page of a wish link and to download a picture link. The API refuses internal addresses itself. An empty list removes the preview rule. Other egress rules can still allow traffic on those ports. When OIDC is enabled, the API can reach `networkPolicyOidcTo` on TCP port 443. With `smtp.host` set, it can reach any destination on `smtp.port`.
 
 ## Test
 
-`helm test <release>` starts a pod that requests the app `/healthz`, the docs `/healthz` when they are on, and `/api/me` of the API through their Services. The API answers `401` without a session, which shows that the request reached it.
+`helm test <release>` starts a pod that requests `/healthz` through the app Service and through each enabled docs and landing Service. It also requests `/me` under `apiPath` (by default `/api/me`) through the API Service. The API answers `401` without a session, which shows that the request reached it.
 
 ## Source Code
 
@@ -312,7 +313,7 @@ Kubernetes: `>=1.30.0-0`
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics ports, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the ports, so no source may reach them. |
 | networkPolicyObjectStoreTo | list | `[{"namespaceSelector":{}}]` | Peers the API may reach on the port of `objectStore.endpoint`, in the form of `NetworkPolicy` `to` entries, for example the namespace of the store or an `ipBlock` for a store outside the cluster. The default is every pod of the cluster. Used only when the endpoint is set. |
 | networkPolicyOidcTo | list | `[]` | Peers the API may reach on port 443 for the provider of `oidc`, in the form of `NetworkPolicy` `to` entries, for example an `ipBlock`. Used only with `oidc` set. The default is every destination, because the address of a provider is rarely stable. |
-| networkPolicyPreviewTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0"}},{"ipBlock":{"cidr":"::/0"}}]` | Peers the API may reach on ports 80 and 443 to read a shop page for the preview of a wish and to download a picture link, in the form of `NetworkPolicy` `to` entries. The default is every address. The API refuses internal addresses itself. Narrow the list, or set it empty to turn the fetch off: every preview then answers `preview_failed` and every picture link `picture_link_failed`. |
+| networkPolicyPreviewTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0"}},{"ipBlock":{"cidr":"::/0"}}]` | Peers the API may reach on ports 80 and 443 to read a shop page for the preview of a wish and to download a picture link, in the form of `NetworkPolicy` `to` entries. The default is every address. The API refuses internal addresses itself. An empty list removes this rule. Other rules can still allow these ports. |
 | objectStore.accessKeyKey | string | `"access-key"` | Key of the access key in that Secret. |
 | objectStore.bucket | string | `""` | Bucket of the pictures (`MY_WISHES_OBJECT_STORE_BUCKET`). Required with an endpoint. It must exist. |
 | objectStore.endpoint | string | `""` | Address of the S3 compatible object store of the wish pictures (`MY_WISHES_OBJECT_STORE_ENDPOINT`), an `http` or `https` URL such as `http://seaweedfs:8333`. Empty turns pictures off: every picture request answers 503. The chart does not install a store. |

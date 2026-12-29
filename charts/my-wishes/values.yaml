@@ -420,7 +420,7 @@ networkPolicyDatabaseTo:
 # -- Peers the API may reach on the port of `objectStore.endpoint`, in the form of `NetworkPolicy` `to` entries, for example the namespace of the store or an `ipBlock` for a store outside the cluster. The default is every pod of the cluster. Used only when the endpoint is set.
 networkPolicyObjectStoreTo:
   - namespaceSelector: {}
-# -- Peers the API may reach on ports 80 and 443 to read a shop page for the preview of a wish and to download a picture link, in the form of `NetworkPolicy` `to` entries. The default is every address. The API refuses internal addresses itself. Narrow the list, or set it empty to turn the fetch off: every preview then answers `preview_failed` and every picture link `picture_link_failed`.
+# -- Peers the API may reach on ports 80 and 443 to read a shop page for the preview of a wish and to download a picture link, in the form of `NetworkPolicy` `to` entries. The default is every address. The API refuses internal addresses itself. An empty list removes this rule. Other rules can still allow these ports.
 networkPolicyPreviewTo:
   - ipBlock: { cidr: 0.0.0.0/0 }
   - ipBlock: { cidr: "::/0" }
