@@ -11,12 +11,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/ostendorf-cloud/accounts-go"
 
+	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
 	"github.com/ostendorf-cloud/my-wishes/internal/app"
 	"github.com/ostendorf-cloud/my-wishes/internal/auth"
 	"github.com/ostendorf-cloud/my-wishes/internal/config"
@@ -373,13 +376,57 @@ func TestCleanupPreservesSetupLock(t *testing.T) {
 	}
 }
 
+func (e *env) tokensCreated() uint64 {
+	e.t.Helper()
+	rec := httptest.NewRecorder()
+	e.metrics.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(e.t.Context(), http.MethodGet, "/metrics", nil))
+	if rec.Code != http.StatusOK {
+		e.t.Fatalf("metrics status = %d", rec.Code)
+	}
+	const name = "my_wishes_api_tokens_created_total"
+	var count uint64
+	found := false
+	for line := range strings.SplitSeq(rec.Body.String(), "\n") {
+		if strings.HasPrefix(line, name+"{") {
+			e.t.Fatal("unexpected labels on token creation counter")
+		}
+		value, ok := strings.CutPrefix(line, name+" ")
+		if !ok {
+			continue
+		}
+		n, err := strconv.ParseUint(value, 10, 64)
+		if err != nil || found {
+			e.t.Fatal("invalid or duplicate token creation counter")
+		}
+		count, found = n, true
+	}
+	if !found {
+		e.t.Fatal("missing token creation counter")
+	}
+	return count
+}
+
 func TestSharedAccountRouteMetrics(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	c := e.client()
 	c.signup("ada@example.com")
+	want := e.tokensCreated() + 1
 	key := c.createToken("Reader", "read")
-	c.delete("/v1/accounts/current/api-keys/" + key.Id.String())
+	if got := e.tokensCreated(); got != want {
+		t.Fatalf("after creation: got %d tokens created, want %d", got, want)
+	}
+	res := c.post("/v1/accounts/current/api-keys", map[string]string{"name": "Reader", "scope": "unsupported"})
+	wantKeyRefusal(t, res, http.StatusForbidden, gen.Forbidden)
+	if got := e.tokensCreated(); got != want {
+		t.Fatalf("after scope refusal: got %d tokens created, want %d", got, want)
+	}
+	if res := c.delete("/v1/accounts/current/api-keys/" + key.Id.String()); res.Status != http.StatusNoContent {
+		t.Fatalf("revoke key: %d", res.Status)
+	}
+	if got := e.tokensCreated(); got != want {
+		t.Fatalf("after revocation: got %d tokens created, want %d", got, want)
+	}
 	c.get("/v1/sessions/current")
 	c.post("/v1/accounts/current/deletion", map[string]string{"current_password": password})
 	rec := httptest.NewRecorder()

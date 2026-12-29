@@ -98,6 +98,7 @@ func New(ctx context.Context, opts Options) (*App, error) {
 		Limiter:         auth.NewLimiter(cfg.AuthAttempts, cfg.AuthWindow, opts.Now),
 		ClientIPHeader:  cfg.ClientIPHeader,
 		AccountsCreated: domain.AccountsCreated,
+		APIKeysCreated:  domain.APITokens,
 		TOTPKey:         cfg.TOTPKeyValue(),
 		TokenFailures:   domain.McpAuthFailures,
 		Now:             opts.Now,

@@ -31,16 +31,20 @@ func (c *client) createToken(name, scope string) gen.ApiTokenCreated {
 			Key    gen.ApiTokenCreated
 			Secret string
 		}
-		res.decode(c.env.t, &v)
+		if json.Unmarshal(res.Body, &v) != nil {
+			c.env.t.Fatal("invalid key grant")
+		}
 		v.Key.Token = v.Secret
 		return v.Key
 	}
 	res := c.post("/tokens", map[string]any{"name": name, "scope": scope})
 	if res.Status != http.StatusCreated {
-		c.env.t.Fatalf("create token = %d %s", res.Status, res.Body)
+		c.env.t.Fatalf("create token = %d", res.Status)
 	}
 	var tok gen.ApiTokenCreated
-	res.decode(c.env.t, &tok)
+	if json.Unmarshal(res.Body, &tok) != nil {
+		c.env.t.Fatal("invalid token grant")
+	}
 	return tok
 }
 
@@ -239,6 +243,17 @@ func TestOneOwnerCannotRevokeTheTokenOfAnother(t *testing.T) {
 	}
 }
 
+func wantKeyRefusal(t *testing.T, res response, status int, code gen.ErrorCode) {
+	t.Helper()
+	if res.Status != status {
+		t.Fatalf("create key: got status %d, want %d", res.Status, status)
+	}
+	var problem gen.Problem
+	if json.Unmarshal(res.Body, &problem) != nil || problem.Code != code {
+		t.Fatalf("create key: expected error code %s", code)
+	}
+}
+
 func TestAnOwnerHasAtMostTwentyActiveTokens(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -259,7 +274,11 @@ func TestAnOwnerHasAtMostTwentyActiveTokens(t *testing.T) {
 					first = tok
 				}
 			}
-			wantCode(t, owner.post(tc.path, map[string]any{"name": "one too many", "scope": "read"}), http.StatusConflict, gen.Conflict)
+			before := e.tokensCreated()
+			wantKeyRefusal(t, owner.post(tc.path, map[string]any{"name": "one too many", "scope": "read"}), http.StatusConflict, gen.Conflict)
+			if got := e.tokensCreated(); got != before {
+				t.Fatalf("after limit refusal: got %d tokens created, want %d", got, before)
+			}
 
 			// Another owner has a budget of their own, and revoking frees a place.
 			other := e.client()
