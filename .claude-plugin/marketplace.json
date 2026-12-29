@@ -1,0 +1,6 @@
+{
+  "name": "my-wishes",
+  "owner": { "name": "ostendorf-cloud" },
+  "metadata": { "description": "Skills for My Wishes" },
+  "plugins": [{ "name": "my-wishes", "source": "./" }]
+}
