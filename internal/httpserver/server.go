@@ -89,6 +89,8 @@ type Options struct {
 	API gen.StrictServerInterface
 	// Sessions authenticates the operations that need a session.
 	Sessions Authenticator
+	// RESTKey authenticates owner operations that explicitly accept a full key.
+	RESTKey func(context.Context, *http.Request) (auth.Session, error)
 	// Accounts serves the versioned shared account operations.
 	Accounts http.Handler
 	// MCP serves the MCP endpoint at MCPPath. It checks the API token itself. Nil leaves the path to
@@ -118,7 +120,7 @@ func New(opts Options) (http.Handler, error) {
 	requirements := securityOf(spec)
 
 	strict := gen.NewStrictHandlerWithOptions(opts.API, []gen.StrictMiddlewareFunc{
-		contextMiddleware(), securityMiddleware(requirements, opts.Sessions),
+		contextMiddleware(), securityMiddleware(requirements, opts),
 	}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  requestError,
 		ResponseErrorHandlerFunc: WriteProblem,
@@ -256,7 +258,7 @@ func contextMiddleware() gen.StrictMiddlewareFunc {
 // securityMiddleware answers 401 for an operation that needs a session and has none, and 403 for a
 // writing operation without the CSRF token of the session. The handler then reads the session from
 // the context.
-func securityMiddleware(reqs map[string]requirement, sessions Authenticator) gen.StrictMiddlewareFunc {
+func securityMiddleware(reqs map[string]requirement, opts Options) gen.StrictMiddlewareFunc {
 	return func(next gen.StrictHandlerFunc, operationID string) gen.StrictHandlerFunc {
 		req, known := reqs[operationID]
 		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, args any) (any, error) {
@@ -265,24 +267,21 @@ func securityMiddleware(reqs map[string]requirement, sessions Authenticator) gen
 				return nil, ErrInternal
 			}
 			if _, present := r.Header["Authorization"]; req.bearer && present {
-				keys, ok := sessions.(interface {
-					AuthenticateREST(context.Context, *http.Request) (auth.Session, error)
-				})
-				if !ok {
+				if opts.RESTKey == nil {
 					return nil, problem.ErrUnauthenticated
 				}
-				sess, err := keys.AuthenticateREST(ctx, r)
+				sess, err := opts.RESTKey(ctx, r)
 				if err != nil {
 					return nil, err
 				}
 				ctx = auth.WithSession(ctx, sess)
 			} else if req.session {
-				sess, err := sessions.Authenticate(ctx, r)
+				sess, err := opts.Sessions.Authenticate(ctx, r)
 				if err != nil {
 					return nil, err
 				}
 				if req.csrf {
-					if err := sessions.CheckCSRF(r, sess); err != nil {
+					if err := opts.Sessions.CheckCSRF(r, sess); err != nil {
 						return nil, err
 					}
 				}

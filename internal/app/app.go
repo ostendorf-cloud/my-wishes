@@ -146,6 +146,7 @@ func New(ctx context.Context, opts Options) (*App, error) {
 			}),
 		},
 		Accounts: authService, Sessions: authService,
+		RESTKey:   authService.AuthenticateREST,
 		MCP:       mcpServer.Handler(authService, httpserver.WriteProblem),
 		Lifecycle: opts.Lifecycle,
 	})
