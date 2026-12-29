@@ -42,10 +42,12 @@ The generated API reference lists the request bodies. These routes replace the p
 | POST /auth/login | POST /v1/sessions, then POST /v1/sessions/complete on a challenge |
 | POST /auth/logout | DELETE /v1/sessions/current |
 | GET /auth/oidc/login | POST /v1/sessions/oidc/start, then POST /v1/oidc/results after the callback |
-| POST /me/totp/setup or /me/totp/confirm | POST /v1/accounts/current/totp-enrollments or its /confirm path |
+| POST /me/totp/setup or /me/totp/confirm | POST /v1/accounts/current/totp-enrollments or POST /v1/accounts/current/totp-enrollments/confirm |
 | POST /me/totp/disable | POST /v1/accounts/current/totp/disable |
-| POST /me/password or /me/delete | POST /v1/accounts/current/password or /v1/accounts/current/deletion |
-| /tokens and /tokens/{token_id} | /v1/accounts/current/api-keys and /v1/accounts/current/api-keys/{id} |
+| POST /me/password or /me/delete | POST /v1/accounts/current/password or POST /v1/accounts/current/deletion |
+| GET /tokens | GET /v1/accounts/current/api-keys |
+| POST /tokens | POST /v1/accounts/current/api-keys |
+| DELETE /tokens/{token_id} | DELETE /v1/accounts/current/api-keys/{id} |
 
 GET /me, the signup and provider settings reads and GET /mcp/refusals remain available. Deletion returns 202. The worker retries picture removal before deleting the owner and erasing credentials.
 
