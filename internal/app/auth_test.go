@@ -249,3 +249,35 @@ func TestUnknownRouteAndHost(t *testing.T) {
 		t.Errorf("headers = %v", res.Header)
 	}
 }
+
+func profileRefusal(t *testing.T, res response, status int, code gen.ErrorCode) {
+	t.Helper()
+	if res.Status != status || res.code(t) != code {
+		t.Fatalf("profile refusal: %d %s, want %d %s", res.Status, res.Body, status, code)
+	}
+}
+
+func TestProfileAuthorization(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	user := e.client()
+	user.signup(totpEmail)
+	profileRefusal(t, e.client().get(profilePath), 401, "unauthorized")
+	other := e.client()
+	other.signup("other@example.com")
+	wrong := user.copy()
+	wrong.cookies["wishlist_csrf"] = other.cookies["wishlist_csrf"]
+	for _, write := range []func(*client) response{
+		func(c *client) response { return c.put(profilePath, map[string]string{"display_name": "Ada"}) },
+		func(c *client) response { return c.putRaw(avatarPath, "image/jpeg", nil) },
+		func(c *client) response { return c.delete(avatarPath) },
+	} {
+		profileRefusal(t, write(e.client()), 401, "unauthorized")
+		foreign, missing := user.copy(), user.copy()
+		foreign.origin = "https://elsewhere.example"
+		missing.noCSRF = true
+		profileRefusal(t, write(foreign), 403, "origin_not_allowed")
+		profileRefusal(t, write(missing), 403, "forbidden")
+		profileRefusal(t, write(wrong), 403, "forbidden")
+	}
+}

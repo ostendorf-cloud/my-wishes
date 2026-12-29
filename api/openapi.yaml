@@ -605,6 +605,218 @@ paths:
           $ref: "#/components/responses/Error"
         "500":
           $ref: "#/components/responses/Error"
+  /v1/accounts/current/profile:
+    get:
+      tags: [owner]
+      operationId: GetProfile
+      summary: Read your profile
+      description: Use the full email when unnamed and render initials locally when there is no picture.
+      security:
+        - Session: []
+      responses:
+        '200':
+          description: Current profile. Do not cache.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+              example:
+                account_id: 01945000-1234-7000-8000-012345678901
+                email: ada@example.org
+                display_name: Ada
+                picture_version: null
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [owner]
+      operationId: SetDisplayName
+      summary: Set or clear your name
+      description: Supply display_name. Null clears it. Reject controls and trim outer whitespace before counting 1 to 100 code points.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        description: Supply a display name or null to clear it.
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [display_name]
+              properties:
+                display_name:
+                  type: string
+                  nullable: true
+            example: {display_name: Ada}
+      responses:
+        '200':
+          description: Current profile. Do not cache.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+              example:
+                account_id: 01945000-1234-7000-8000-012345678901
+                email: ada@example.org
+                display_name: Ada
+                picture_version: null
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/ProfileForbidden'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /v1/accounts/current/profile/picture:
+    put:
+      tags: [owner]
+      operationId: PutPicture
+      summary: Replace your picture
+      description: Send raw JPEG, PNG or static WebP up to 5 MiB, 8192 per side and 16 million pixels. JPEG files may contain up to 32 scans. Store a centered 256 by 256 JPEG up to 256 KiB.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        description: Upload the new picture as raw image bytes.
+        required: true
+        content:
+          image/jpeg:
+            schema: {type: string, format: binary}
+          image/png:
+            schema: {type: string, format: binary}
+          image/webp:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          description: Current profile. Do not cache.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+              example:
+                account_id: 01945000-1234-7000-8000-012345678901
+                email: ada@example.org
+                display_name: Ada
+                picture_version: 01945000-1234-7001-8000-012345678902
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/ProfileForbidden'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [owner]
+      operationId: DeletePicture
+      summary: Remove your picture
+      description: Clear the picture and retire its URL.
+      security:
+        - Session: []
+          CSRF: []
+          Proof: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '200':
+          description: Current profile. Do not cache.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+              example:
+                account_id: 01945000-1234-7000-8000-012345678901
+                email: ada@example.org
+                display_name: Ada
+                picture_version: null
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/ProfileForbidden'
+        '404':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+  /v1/accounts/{account_id}/pictures/{picture_version}:
+    get:
+      tags: [owner]
+      operationId: GetPicture
+      summary: Read a profile picture
+      description: Only the signed-in owner can use this URL with the current version. Check permission even for cached pictures. Return 404 for denied, absent or stale pictures.
+      security:
+        - Session: []
+      parameters:
+        - name: account_id
+          in: path
+          required: true
+          description: Value returned by the profile.
+          schema: {type: string, format: uuid}
+          example: 01945000-1234-7000-8000-012345678901
+        - name: picture_version
+          in: path
+          required: true
+          description: Value returned by the profile.
+          schema: {type: string, format: uuid}
+          example: 01945000-1234-7000-8000-012345678901
+        - name: If-None-Match
+          in: header
+          description: Revalidate a cached version.
+          schema: {type: string}
+          example: '"01945000-1234-7000-8000-012345678901"'
+      responses:
+        '200':
+          description: Current JPEG with nosniff.
+          content:
+            image/jpeg:
+              schema: {type: string, format: binary}
+          headers:
+            X-Content-Type-Options: {schema: {type: string, example: nosniff}}
+            ETag: {schema: {type: string}, description: Quoted picture version}
+            Cache-Control: {schema: {type: string, example: 'private, no-cache'}}
+            Vary: {schema: {type: string, example: Cookie}}
+        '304':
+          description: Authorized cached version still current.
+          headers:
+            X-Content-Type-Options: {schema: {type: string, example: nosniff}}
+            ETag: {schema: {type: string}, description: Quoted picture version}
+            Cache-Control: {schema: {type: string, example: 'private, no-cache'}}
+            Vary: {schema: {type: string, example: Cookie}}
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
   /v1/accounts/current/api-keys:
     get:
       tags:
@@ -2088,6 +2300,14 @@ components:
       schema: { type: string, maxLength: 200 }
 
   responses:
+    ProfileForbidden:
+      description: A disallowed origin returns `origin_not_allowed`. Missing or invalid CSRF proof returns `forbidden`.
+      content:
+        application/problem+json:
+          schema:
+            anyOf:
+              - $ref: "#/components/schemas/Problem"
+              - $ref: "#/components/schemas/SharedAccountProblem"
     Error:
       description: >
         400 invalid input, 401 invalid credentials or session, 403 forbidden,
@@ -2134,6 +2354,14 @@ components:
             code: not_found
 
   schemas:
+    Profile:
+      type: object
+      required: [account_id, email, display_name, picture_version]
+      properties:
+        account_id: {type: string, format: uuid}
+        email: {type: string, readOnly: true}
+        display_name: {type: string, nullable: true, minLength: 1, maxLength: 100}
+        picture_version: {type: string, format: uuid, nullable: true}
     SharedAccountOfferedMethods:
       type: object
       required:

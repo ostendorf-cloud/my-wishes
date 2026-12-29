@@ -332,11 +332,13 @@ func originMiddleware(origins []string) Middleware {
 	}
 }
 
-// isPictureUpload reports whether the request is the upload of a wish picture, the one route with a
-// larger body.
+// isPictureUpload reports whether the request can carry a wish or profile picture.
 func isPictureUpload(r *http.Request) bool {
 	if r.Method != http.MethodPut {
 		return false
+	}
+	if r.URL.Path == APIBasePath+"/v1/accounts/current/profile/picture" {
+		return true
 	}
 	rest, ok := strings.CutPrefix(r.URL.Path, APIBasePath+"/wishes/")
 	if !ok {

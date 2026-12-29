@@ -5,6 +5,12 @@ info:
   title: Go application handlers and upgrade fixtures
   version: 1.0.0
 actions:
+  - target: $.paths['/v1/accounts/current/profile']
+    remove: true
+  - target: $.paths['/v1/accounts/current/profile/picture']
+    remove: true
+  - target: $.paths['/v1/accounts/{account_id}/pictures/{picture_version}']
+    remove: true
   - target: $.paths['/v1/account-deletions/preview']
     remove: true
   - target: $.paths['/v1/account-deletions/confirm']

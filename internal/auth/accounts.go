@@ -24,6 +24,8 @@ type accountBackend interface {
 	accounts.APIKeyStore
 	accounts.OIDCReturnStore
 	accounts.DeletionStore
+	accounts.ProfileStore
+	accounts.ProfileIdentityStore
 	accounts.MailStore
 }
 

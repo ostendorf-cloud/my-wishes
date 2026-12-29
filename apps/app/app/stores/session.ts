@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { accountClient } from '#ui/accounts'
+import { accountClient, type ProfileAccount } from '#ui/accounts'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { ApiError } from '@my-wishes/api-client'
@@ -8,17 +8,23 @@ import { ApiError } from '@my-wishes/api-client'
 // Client state of the session. Filled from GET /me.
 export const useSessionStore = defineStore('session', () => {
   const owner = ref<Owner | null>(null)
+  const identity = sessionProfile()
+  let generation = 0
   const loaded = ref(false)
   let pending: Promise<Owner | null> | null = null
 
   async function fetchOwner(): Promise<Owner | null> {
+    const current = generation
     const { $api } = useNuxtApp()
     try {
       const { data } = await $api.GET('/me')
-      owner.value = data ?? null
+      if (current !== generation) return owner.value
+      if (data) set(data)
+      else clear()
     } catch (error) {
+      if (current !== generation) return owner.value
       if (error instanceof ApiError && error.code === 'unauthenticated') {
-        owner.value = null
+        clear()
       } else {
         throw error
       }
@@ -30,20 +36,29 @@ export const useSessionStore = defineStore('session', () => {
   /** Returns the owner. Asks the API once, then answers from memory. */
   function load(): Promise<Owner | null> {
     if (loaded.value) return Promise.resolve(owner.value)
-    pending ??= fetchOwner().finally(() => {
-      pending = null
-    })
+    if (!pending) {
+      const request = fetchOwner().finally(() => {
+        if (pending === request) pending = null
+      })
+      pending = request
+    }
     return pending
   }
 
   /** Remembers the owner that a sign-in or a signup returned. */
   function set(value: Owner) {
+    generation++
+    pending = null
+    if (owner.value?.id !== value.id) identity.replace()
     owner.value = value
     loaded.value = true
   }
 
   /** Forgets the session. The next navigation asks the API again. */
   function clear() {
+    generation++
+    pending = null
+    identity.replace()
     owner.value = null
     loaded.value = false
   }
@@ -57,5 +72,21 @@ export const useSessionStore = defineStore('session', () => {
     clear()
   }
 
-  return { owner, loaded, load, set, clear, signOut }
+  function loadProfile(id: string, expired: () => void) {
+    const { $accounts } = useNuxtApp()
+    return identity.load(
+      id,
+      async () => (await accountClient($accounts).GET('/v1/accounts/current/profile')).data!,
+      () => {
+        clear()
+        expired()
+      },
+    )
+  }
+
+  function updateProfile(account: ProfileAccount) {
+    if (owner.value?.id === account.id) identity.replace(account)
+  }
+
+  return { profile: identity.profile, loadProfile, updateProfile, owner, loaded, load, set, clear, signOut }
 })

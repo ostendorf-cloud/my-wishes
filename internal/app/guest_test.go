@@ -426,3 +426,21 @@ func TestGuestSeesThePictureOfAWish(t *testing.T) {
 		t.Errorf("an unshared list = %d, want 404", res.Status)
 	}
 }
+
+func TestSharedListOmitsProfile(t *testing.T) {
+	t.Parallel()
+	f := newShared(t)
+	if res := f.owner.put(profilePath, map[string]string{"display_name": "Private name"}); res.Status != 200 {
+		t.Fatalf("edit: %d", res.Status)
+	}
+	profilePicture(t, f.owner)
+	res := f.env.client().get("/shared/" + f.token)
+	if res.Status != 200 || !bytes.Contains(res.Body, []byte("Birthday")) {
+		t.Fatal("missing public title")
+	}
+	for _, private := range []string{"Private name", "display_name", "picture_version", "ada@example.com"} {
+		if bytes.Contains(res.Body, []byte(private)) {
+			t.Errorf("shared profile field %s", private)
+		}
+	}
+}

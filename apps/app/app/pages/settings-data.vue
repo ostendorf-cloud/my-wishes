@@ -1,9 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// The provider handoff keeps only the path. Restore the Data tab after fresh proof.
 definePageMeta({
-  middleware: () =>
-    navigateTo({ path: useLocalePath()('/settings'), query: { tab: 'data' } }, { replace: true }),
+  middleware: (to) => {
+    const query = { ...to.query }
+    const path = useLocalePath()(accountDestination('data', to.hash))
+    delete query.tab
+    return navigateTo({ path, query, hash: to.hash }, { replace: true })
+  },
 })
 </script>
 <template><div /></template>

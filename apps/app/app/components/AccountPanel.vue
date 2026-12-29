@@ -6,14 +6,16 @@ const props = withDefaults(
   defineProps<{
     active?: boolean
     link?: MailLink
-    mode: 'confirm' | 'login' | 'signup' | 'data' | 'settings' | 'tokens' | 'return'
+    mode: 'confirm' | 'login' | 'signup' | 'profile' | 'security' | 'tokens' | 'return'
     handoff?: ProviderReturn
   }>(),
   { active: true, link: undefined, handoff: undefined },
 )
-const labels = useAccountLabels()
+const labels = useAccountLabels(props.mode === 'profile')
+
 const { $accounts } = useNuxtApp()
 const session = useSessionStore()
+const initialOwner = session.owner?.id
 const route = useRoute()
 const localePath = useLocalePath()
 const { locales, locale, t } = useI18n()
@@ -25,16 +27,20 @@ const back =
   ) ?? localePath('/')
 const config = signIn
   ? { ...$accounts, returnTo: back }
-  : props.mode === 'tokens' || props.mode === 'data'
-    ? { ...$accounts, returnTo: localePath(props.mode === 'tokens' ? '/tokens' : '/settings-data') }
+  : props.mode === 'tokens' || props.mode === 'security'
+    ? {
+        ...$accounts,
+        returnTo: localePath(props.mode === 'tokens' ? '/account/api-keys' : '/account/security'),
+      }
     : $accounts
 const actions = {
-  confirmationMail: props.mode === 'confirm' || props.mode === 'data',
+  confirmationMail: props.mode === 'confirm' || props.mode === 'security',
   apiKeys: props.mode === 'tokens' || props.mode === 'return',
-  deletion: props.mode === 'data' || props.mode === 'return',
+  deletion: props.mode === 'security' || props.mode === 'return',
 }
+const binding = props.mode === 'profile' || props.mode === 'tokens' ? useAccountSession(config) : undefined
 const state = useAccounts(
-  config,
+  binding?.config ?? config,
   () => labels.value,
   () => actions,
   props.link,
@@ -51,7 +57,8 @@ const commands = computed(() =>
   state.choices.filter(({ action }) => {
     if (props.mode === 'return' || action === 'logout') return false
     if (props.mode === 'confirm') return action === 'confirmEmail'
-    if (props.mode === 'data') return action === 'sendMail' && canVerify.value
+    if (props.mode === 'profile' || action === 'deletion') return false
+    if (action === 'sendMail') return canVerify.value
     if (props.mode === 'tokens') return action === 'create_api_key' || action === 'revoke'
     if (signIn) return action === props.mode || action === 'provider'
     if (action === 'link_oidc') return false
@@ -64,14 +71,36 @@ function connect(id: string) {
   const command = state.choices.find((c) => c.action === 'link_oidc' && c.target === id)
   if (command) state.choose(command)
 }
-const value = computed(() => state.result.secret ?? state.result.codes?.join('\n'))
+const result = computed(() => state.result.secret ?? state.result.codes?.join('\n'))
+const verified = ref(false)
+const value = computed(() => (props.mode !== 'tokens' || verified.value ? result.value : undefined))
+defineExpose({ hasValue: computed(() => !!result.value) })
 watch(
   () => props.active,
   (active) => {
-    if (!active && !value.value) state.dismiss()
-    if (active && !state.selected && !value.value && !state.pending) void state.reload()
+    if (!active && !result.value) state.dismiss()
+    if (active && !state.selected && !result.value && !state.pending) void state.reload()
   },
 )
+if (props.mode === 'tokens' && binding) {
+  watch([() => props.active, result], async ([active, secret], [wasActive], onCleanup) => {
+    verified.value = false
+    if (!active || !secret) return
+    let stale = false
+    onCleanup(() => {
+      stale = true
+    })
+    // On Forward, keep the dialog closed until the server confirms the owner.
+    const sameOwner = wasActive ? !!initialOwner : await binding.verifyOwner()
+    if (stale) return
+    if (!sameOwner || !binding.current()) {
+      state.dismiss()
+      location.reload()
+      return
+    }
+    verified.value = true
+  })
+}
 watch(
   () => state.snapshot,
   async (snapshot) => {
@@ -81,11 +110,17 @@ watch(
       await navigateTo(back)
       return
     }
-    if (props.mode === 'return' && snapshot.account) {
+    if (props.mode === 'return') {
+      if (!snapshot.account) return session.clear()
       await session.load()
       return
     }
-    if (snapshot.account && snapshot.methods) {
+    if (session.owner?.id !== initialOwner) return
+    if (snapshot.account && snapshot.methods && snapshot.account.id === initialOwner) {
+      if (props.mode === 'profile') {
+        session.updateProfile(snapshot.account)
+        return
+      }
       session.set({
         ...snapshot.account,
         email_confirmation_enabled:
@@ -95,7 +130,7 @@ watch(
       })
     } else {
       session.clear()
-      if (!signIn && props.mode !== 'return') await navigateTo(localePath('/login'))
+      if (!signIn) await navigateTo(localePath('/login'))
     }
   },
 )
@@ -114,20 +149,28 @@ function rememberTrigger(event: MouseEvent) {
     <p role="status">{{ state.message }}</p>
     <UiButton v-if="!state.snapshot && !state.pending" @click="state.reload">{{ labels.retry }}</UiButton>
     <template v-if="state.snapshot">
-      <p v-if="mode === 'settings' && state.snapshot.methods?.totp_enabled">
+      <p v-if="mode === 'security' && state.snapshot.methods?.totp_enabled">
         {{ labels.remaining }} {{ state.snapshot.methods.recovery_codes_remaining }}
       </p>
       <p v-if="mode === 'tokens' && !state.snapshot.keys.length">{{ labels.emptyKeys }}</p>
-      <CustomAccountDeletion
-        v-if="mode === 'data' || (mode === 'return' && state.selected?.action === 'deletion')"
-        :labels="labels"
-        :locale="locale"
+      <CustomProfileEditor
+        v-if="
+          mode === 'profile' &&
+          labels.editor &&
+          state.snapshot.account &&
+          state.snapshot.account.id === session.owner?.id
+        "
+        :account="state.snapshot.account"
         :state="state"
-        :consequences="labels.warning"
+        :labels="labels.editor"
+        :cancel="labels.cancel"
       />
-      <p v-if="mode === 'data' && canVerify">{{ t('accounts.verifyHelp') }}</p>
+      <p v-if="mode === 'security' && state.snapshot.methods && !state.snapshot.methods.password_set">
+        {{ t('accounts.providerPassword') }}
+      </p>
+      <p v-if="mode === 'security' && canVerify">{{ t('accounts.verifyHelp') }}</p>
       <UiButton
-        v-if="mode === 'data' && !state.snapshot.deletion"
+        v-if="mode === 'security' && !state.snapshot.deletion"
         :disabled="state.pending"
         @click="state.reload"
         >{{ labels.retry }}</UiButton
@@ -140,7 +183,7 @@ function rememberTrigger(event: MouseEvent) {
           @choose="state.choose"
         />
         <CustomSignInButtons
-          v-if="mode === 'settings' && state.snapshot.offered.providers.length"
+          v-if="mode === 'security' && state.snapshot.offered.providers.length"
           class="mt-3 max-w-sm"
           :providers="
             state.snapshot.offered.providers.map(({ id, display_name, kind }) => ({
@@ -154,6 +197,14 @@ function rememberTrigger(event: MouseEvent) {
           @choose="connect"
         />
       </div>
+      <CustomAccountDeletion
+        v-if="mode === 'security' || (mode === 'return' && state.selected?.action === 'deletion')"
+        id="delete"
+        :labels="labels"
+        :locale="locale"
+        :state="state"
+        :consequences="labels.warning"
+      />
       <NuxtLink
         v-if="mode === 'login' && state.snapshot.offered.signup"
         class="underline"

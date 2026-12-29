@@ -356,7 +356,7 @@
     "profile": "Profil",
     "account": "Konto",
     "security": "Anmeldung und Sicherheit",
-    "apiKeys": "API-Token",
+    "apiKeys": "API-Schlüssel",
     "warning": "Alle deine Listen, Wünsche, Bilder und Kommentare sowie Reservierungen und Zusagen auf diesen Listen werden endgültig gelöscht. Freigabelinks funktionieren danach nicht mehr. Deine Gastbeiträge auf anderen Listen bleiben. Zur Kontrolle der Löschung bleiben die Konto-ID und Zeitangaben gespeichert. Sicherungskopien können Daten enthalten, bis sie ablaufen.",
     "language": "Sprache",
     "secret": "Kopiere den Token jetzt. Er wird nur einmal angezeigt.",
@@ -406,6 +406,24 @@
     "connectProvider": "Mit {provider} verbinden",
     "verifyHelp": "Ohne bestätigte Adresse wird dein Konto sofort gelöscht. Bestätige zuerst deine E-Mail-Adresse, wenn du die Löschung über einen Link bestätigen möchtest. Die Bestätigung der Adresse löscht nichts.",
     "withdrawHelp": "Für einen neuen Link ziehe die Anfrage zurück und stelle sie erneut. Beim Zurückziehen verfällt der bisherige Link.",
-    "invalidLink": "Dieser Link ist ungültig."
+    "invalidLink": "Dieser Link ist ungültig.",
+    "providerPassword": "Du kannst dein Passwort bei deinem Anmeldeanbieter ändern."
+  },
+  "editor": {
+    "name": "Anzeigename",
+    "hint": "Gib bis zu 100 Zeichen ein. Wenn du den Namen entfernst, siehst du deine vollständige E-Mail-Adresse. Nur du siehst dein Profilbild.",
+    "saveName": "Namen speichern",
+    "clear": "Namen entfernen",
+    "picture": "Bild hochladen",
+    "replace": "Bild ersetzen",
+    "remove": "Bild entfernen",
+    "savePicture": "Bild speichern",
+    "preview": "Bildvorschau",
+    "horizontal": "Horizontale Position",
+    "vertical": "Vertikale Position",
+    "zoom": "Zoom",
+    "invalidName": "Gib einen Namen mit höchstens 100 Zeichen ohne Steuerzeichen ein.",
+    "invalidPicture": "Wähle ein gültiges Bild im Format JPEG, PNG oder WebP.",
+    "large": "Wähle ein kleineres Bild."
   }
 }

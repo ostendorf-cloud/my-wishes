@@ -233,6 +233,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/accounts/current/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read your profile
+         * @description Use the full email when unnamed and render initials locally when there is no picture.
+         */
+        get: operations["GetProfile"];
+        /**
+         * Set or clear your name
+         * @description Supply display_name. Null clears it. Reject controls and trim outer whitespace before counting 1 to 100 code points.
+         */
+        put: operations["SetDisplayName"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/profile/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace your picture
+         * @description Send raw JPEG, PNG or static WebP up to 5 MiB, 8192 per side and 16 million pixels. JPEG files may contain up to 32 scans. Store a centered 256 by 256 JPEG up to 256 KiB.
+         */
+        put: operations["PutPicture"];
+        post?: never;
+        /**
+         * Remove your picture
+         * @description Clear the picture and retire its URL.
+         */
+        delete: operations["DeletePicture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/{account_id}/pictures/{picture_version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a profile picture
+         * @description Only the signed-in owner can use this URL with the current version. Check permission even for cached pictures. Return 404 for denied, absent or stale pictures.
+         */
+        get: operations["GetPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/accounts/current/api-keys": {
         parameters: {
             query?: never;
@@ -1107,6 +1175,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Profile: {
+            /** Format: uuid */
+            account_id: string;
+            readonly email: string;
+            display_name: string | null;
+            /** Format: uuid */
+            picture_version: string | null;
+        };
         SharedAccountOfferedMethods: {
             /** @example true */
             password: boolean;
@@ -1788,6 +1864,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description A disallowed origin returns `origin_not_allowed`. Missing or invalid CSRF proof returns `forbidden`. */
+        ProfileForbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] | components["schemas"]["SharedAccountProblem"];
+            };
+        };
         /**
          * @description 400 invalid input, 401 invalid credentials or session, 403 forbidden,
          *     404 unknown route, 405 wrong method, 409 duplicate, enrollment or last sign-in method conflict, 413 too large,
@@ -2321,6 +2406,227 @@ export interface operations {
             413: components["responses"]["Error"];
             415: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    GetProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current profile. Do not cache. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "account_id": "01945000-1234-7000-8000-012345678901",
+                     *       "email": "ada@example.org",
+                     *       "display_name": "Ada",
+                     *       "picture_version": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    SetDisplayName: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Supply a display name or null to clear it. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "display_name": "Ada"
+                 *     }
+                 */
+                "application/json": {
+                    display_name: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Current profile. Do not cache. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "account_id": "01945000-1234-7000-8000-012345678901",
+                     *       "email": "ada@example.org",
+                     *       "display_name": "Ada",
+                     *       "picture_version": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["ProfileForbidden"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    PutPicture: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Upload the new picture as raw image bytes. */
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+                "image/webp": string;
+            };
+        };
+        responses: {
+            /** @description Current profile. Do not cache. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "account_id": "01945000-1234-7000-8000-012345678901",
+                     *       "email": "ada@example.org",
+                     *       "display_name": "Ada",
+                     *       "picture_version": "01945000-1234-7001-8000-012345678902"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["ProfileForbidden"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    DeletePicture: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current profile. Do not cache. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "account_id": "01945000-1234-7000-8000-012345678901",
+                     *       "email": "ada@example.org",
+                     *       "display_name": "Ada",
+                     *       "picture_version": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["ProfileForbidden"];
+            404: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    GetPicture: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Revalidate a cached version.
+                 * @example "01945000-1234-7000-8000-012345678901"
+                 */
+                "If-None-Match"?: string;
+            };
+            path: {
+                /**
+                 * @description Value returned by the profile.
+                 * @example 01945000-1234-7000-8000-012345678901
+                 */
+                account_id: string;
+                /**
+                 * @description Value returned by the profile.
+                 * @example 01945000-1234-7000-8000-012345678901
+                 */
+                picture_version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current JPEG with nosniff. */
+            200: {
+                headers: {
+                    "X-Content-Type-Options"?: string;
+                    /** @description Quoted picture version */
+                    ETag?: string;
+                    "Cache-Control"?: string;
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description Authorized cached version still current. */
+            304: {
+                headers: {
+                    "X-Content-Type-Options"?: string;
+                    /** @description Quoted picture version */
+                    ETag?: string;
+                    "Cache-Control"?: string;
+                    Vary?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             500: components["responses"]["Error"];
         };
     };

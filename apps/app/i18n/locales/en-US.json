@@ -356,7 +356,7 @@
     "profile": "Profile",
     "account": "Account",
     "security": "Sign-in and security",
-    "apiKeys": "API tokens",
+    "apiKeys": "API keys",
     "warning": "All your lists, wishes, pictures and comments, including reservations and pledges on those lists, will be permanently deleted. Shared links stop working. Your guest entries on other lists remain. We keep the account ID and timestamps to track cleanup. Backups may contain your data until they expire.",
     "language": "Language",
     "secret": "Copy this token now. It appears only once.",
@@ -406,6 +406,24 @@
     "connectProvider": "Connect {provider}",
     "verifyHelp": "Deletion is immediate with an unverified address. Verify your email first if you want to confirm deletion by email. Verifying your address does not delete anything.",
     "withdrawHelp": "To get a new link, withdraw this request and start again. Withdrawal invalidates the old link.",
-    "invalidLink": "This link is invalid."
+    "invalidLink": "This link is invalid.",
+    "providerPassword": "Your sign-in provider manages your password. Change it there."
+  },
+  "editor": {
+    "name": "Display name",
+    "hint": "Use up to 100 characters. Clear your name to show your full email address instead. Only you can see your profile picture.",
+    "saveName": "Save name",
+    "clear": "Clear name",
+    "picture": "Upload picture",
+    "replace": "Replace picture",
+    "remove": "Remove picture",
+    "savePicture": "Save picture",
+    "preview": "Picture preview",
+    "horizontal": "Horizontal position",
+    "vertical": "Vertical position",
+    "zoom": "Zoom",
+    "invalidName": "Enter a name of up to 100 characters without control characters.",
+    "invalidPicture": "Choose a valid JPEG, PNG or WebP picture.",
+    "large": "Choose a smaller picture."
   }
 }

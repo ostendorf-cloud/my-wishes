@@ -8,7 +8,7 @@ license: Apache-2.0
 
 ## Connect
 
-- The user creates a token in Settings under "API tokens" and gives it to you. It is shown once.
+- The user creates a token under "API keys" in the account menu at the top right (`/<locale>/account/api-keys`) and gives it to you. It is shown once. Only a signed-in browser session can manage keys. MCP cannot read or change the profile.
 - Endpoint: `https://<host>/api/mcp`, Streamable HTTP, POST only, JSON answers.
 - Send `Authorization: Bearer <token>` on every request. Send no `Origin` header.
 - Send `Content-Type: application/json` and `Accept: application/json, text/event-stream`.

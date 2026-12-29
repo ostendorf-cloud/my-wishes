@@ -23,6 +23,9 @@ func TestBodyLimit(t *testing.T) {
 		method, path string
 		want         int64
 	}{
+		{http.MethodPut, "/api/v1/accounts/current/profile/picture", 5<<20 + 1},
+		{http.MethodDelete, "/api/v1/accounts/current/profile/picture", MaxBodyBytes},
+		{http.MethodPut, "/api/v1/accounts/current/profile", MaxBodyBytes},
 		{http.MethodPut, "/api/wishes/019a0000-0000-7000-8000-000000000000/picture", picture.MaxBytes + 1},
 		{http.MethodPost, "/api/wishes/019a0000-0000-7000-8000-000000000000/picture", MaxBodyBytes},
 		{http.MethodPatch, "/api/wishes/019a0000-0000-7000-8000-000000000000", MaxBodyBytes},

@@ -658,3 +658,27 @@ func TestPasswordOwnerHasAPassword(t *testing.T) {
 		t.Error("/me says the owner has no password")
 	}
 }
+
+func TestProviderLoginKeepsProfile(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := newEnv(t, withOIDC(p))
+	in := signIn{sub: "known", email: totpEmail, verified: true}
+	login := func() *client {
+		t.Helper()
+		c := e.client()
+		if res := in.shared(t, p, c, providerLogin, true); res.Status != 200 {
+			t.Fatalf("login: %d", res.Status)
+		}
+		return c
+	}
+	first := login()
+	if res := first.put(profilePath, map[string]string{"display_name": "My name"}); res.Status != 200 {
+		t.Fatalf("edit: %d", res.Status)
+	}
+	path := profilePicture(t, first)
+	second := login()
+	if res := second.get(profilePath); res.Status != 200 || !strings.Contains(string(res.Body), "My name") || second.get(path).Status != 200 {
+		t.Fatal("lost profile after provider login")
+	}
+}

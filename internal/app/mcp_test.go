@@ -639,6 +639,7 @@ func TestAnAPITokenOpensNothingElse(t *testing.T) {
 	owner := e.client()
 	owner.signup("ada@example.com")
 	tok := owner.createToken("Writer", "write")
+	profileRefusal(t, e.client().getWith(profilePath, http.Header{"Authorization": {"Bearer " + tok.Token}}), 401, "unauthorized")
 
 	for _, path := range []string{"/lists", "/v1/accounts/current/api-keys", "/me"} {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, e.server.URL+"/api"+path, nil)

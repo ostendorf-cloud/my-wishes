@@ -205,7 +205,7 @@ export async function enterCode(page: Page) {
   await page.keyboard.type('123456')
 }
 export async function enableFactor(page: Page, navigate = true) {
-  if (navigate) await page.goto('/en-US/settings')
+  if (navigate) await page.goto('/en-US/account/security')
   await button(page, 'Set up an authenticator').click()
   await submit(page, 'Set up an authenticator')
   await expect(page.getByRole('dialog')).toContainText('otpauth://')

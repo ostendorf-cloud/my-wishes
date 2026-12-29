@@ -85,13 +85,14 @@ func TestSharedBrowserAccounts(t *testing.T) {
 	if res := c.post("/v1/sessions", credentials); res.Status != http.StatusOK {
 		t.Fatalf("login: %d", res.Status)
 	}
+	profilePicture(t, c)
 	if res := c.post("/v1/accounts/current/deletion", map[string]string{"current_password": password}); res.Status != http.StatusAccepted || len(c.cookies) != 0 {
 		t.Fatalf("deletion: %d", res.Status)
 	}
 	if err := browser.Accounts.RunPendingDeletions(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if e.count("SELECT count(*) FROM owners") != 0 {
+	if e.count("SELECT count(*) FROM owners") != 0 || e.count("SELECT count(*) FROM account_profiles") != 0 {
 		t.Fatal("owner remains")
 	}
 }
@@ -210,6 +211,9 @@ func TestLiveUpgradePreservesBrowserAndGuest(t *testing.T) {
 	key := user.createToken("Reader", "read")
 	factor := user.enableTotp()
 	upgradeBrowser(t, e)
+	if res := user.get(profilePath); res.Status != 200 {
+		t.Fatalf("imported profile: %d", res.Status)
+	}
 	if res := user.get("/me"); res.Status != 200 {
 		t.Fatalf("imported session: %d", res.Status)
 	}
