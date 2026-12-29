@@ -14,17 +14,19 @@ The commit hook needs `python3` on the path.
 You need a container engine with Compose. PostgreSQL runs through it.
 
 ```sh
-task up      # build the images and run the API, the app, the landing page and PostgreSQL
+task up      # build the images and run the API, app, docs, landing page, PostgreSQL and SeaweedFS
 task down    # stop
 ```
 
-Open the app at <http://localhost:3000> and the landing page at <http://localhost:3001>. The API listens on `http://localhost:8080` and the metrics on `http://localhost:9090`. Use `localhost` for the app and the API, so the browser treats them as one site. Set `COMPOSE="docker compose"` when you use Docker.
+Open the app at <http://localhost:3000>, the landing page at <http://localhost:3001> and the docs at <http://localhost:3100>. The API listens on `http://localhost:8080` and the metrics on `http://localhost:9090`. Use `localhost` for the app and the API, so the browser treats them as one site. Set `COMPOSE="docker compose"` when you use Docker.
 
 To change code with reload, run:
 
 ```sh
-task dev     # PostgreSQL through Compose, the API with reload, the app and the landing page with reload
+task dev     # PostgreSQL and SeaweedFS through Compose, the API with reload, the app and the landing page with reload
 ```
+
+Run `task dev:docs` separately for the docs with reload at <http://localhost:3100>.
 
 The settings of the API are in the table in the [README](README.md).
 
