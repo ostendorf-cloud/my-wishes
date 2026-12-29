@@ -715,3 +715,29 @@ func TestSharedProviderSecondFactor(t *testing.T) {
 		}
 	}
 }
+
+func TestFullKeyREST(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	c := e.client()
+	c.signup("ada@example.com")
+	full := c.createToken("CLI", "full")
+	bearer := func(key string) http.Header { return http.Header{"Authorization": {"Bearer " + key}} }
+	read := func(header http.Header) int { return c.send("GET", "/me", nil, "", header).Status }
+	for _, header := range []http.Header{bearer(c.createToken("reader", "read").Token), bearer(c.createToken("editor", "write").Token), {"Authorization": {""}}, {"Authorization": {"Bearer " + full.Token, "bad"}}, bearer("invalid")} {
+		if read(header) != http.StatusUnauthorized {
+			t.Fatal("invalid key fell back to cookie")
+		}
+	}
+	other := e.client()
+	header := bearer(full.Token)
+	if res := other.send("GET", "/me", nil, "", header); res.Status != 200 || !strings.Contains(string(res.Body), "ada@example.com") {
+		t.Fatal("missing owner")
+	}
+	if other.send("GET", "/mcp/refusals", nil, "", header).Status != 401 {
+		t.Fatal("key opened refusal history")
+	}
+	if c.delete("/v1/accounts/current/api-keys/"+full.Id.String()).Status != 204 || read(header) != 401 {
+		t.Fatal("revocation failed")
+	}
+}

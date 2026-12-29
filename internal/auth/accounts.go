@@ -98,10 +98,13 @@ func NewAccounts(opts Options, clock accounts.Clock, allow func(context.Context,
 	return svc.WithAPIKeys(accounts.APIKeyConfig{
 		Prefix: TokenPrefix, Limit: 20,
 		Create: func(_ context.Context, _ accounts.Account, scope string, expiry *time.Time) bool {
-			return expiry == nil && (scope == ScopeRead || scope == ScopeWrite)
+			return expiry == nil && (scope == ScopeRead || scope == ScopeWrite || scope == ScopeFull)
 		},
 		// Authenticate at read level first. The tool records refused writes.
 		Use: func(_ context.Context, _ accounts.Account, k accounts.APIKey, channel, permission string) bool {
+			if channel == "rest" {
+				return permission == ScopeFull && k.Scope == ScopeFull && k.ExpiresAt == nil
+			}
 			return channel == "mcp" && k.ExpiresAt == nil && permission == ScopeRead && (k.Scope == ScopeRead || k.Scope == ScopeWrite)
 		},
 	})

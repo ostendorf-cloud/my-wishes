@@ -30,6 +30,8 @@ const (
 	ScopeRead = "read"
 	// ScopeWrite lets a token also create and change them.
 	ScopeWrite = "write"
+	// ScopeFull grants owner REST access.
+	ScopeFull = "full"
 
 	// touchInterval is how often last_used_at of a token is written at most.
 	touchInterval = time.Minute
@@ -178,4 +180,27 @@ func (s *Service) legacyToken(ctx context.Context, secret string) (Session, Toke
 	return Session{OwnerID: row.OwnerID, Email: row.Email},
 		TokenInfo{ID: row.TokenID, Name: row.Name, Scope: row.Scope},
 		nil
+}
+
+// AuthenticateREST verifies a full key without consulting browser cookies.
+func (b *BrowserAccounts) AuthenticateREST(ctx context.Context, r *http.Request) (Session, error) {
+	session, _, err := authenticateBearer(ctx, r, b.Options, b.restOwner)
+	return session, err
+}
+
+func (b *BrowserAccounts) restOwner(ctx context.Context, secret string) (Session, TokenInfo, error) {
+	p, err := b.Accounts.VerifyAPIKey(ctx, secret, "rest", ScopeFull)
+	if err != nil {
+		return Session{}, TokenInfo{}, err
+	}
+	q := shared.New(b.Options.DB)
+	password, err := q.KeyOwnerHasPassword(ctx, p.Account.ID)
+	if err != nil {
+		return Session{}, TokenInfo{}, fmt.Errorf("read password state: %w", err)
+	}
+	factor, err := q.HasConfirmedFactor(ctx, p.Account.ID)
+	if err != nil {
+		return Session{}, TokenInfo{}, fmt.Errorf("read factor state: %w", err)
+	}
+	return Session{OwnerID: p.Account.ID, Email: p.Account.Email, HasPassword: password, TOTPEnabled: factor}, TokenInfo{}, nil
 }

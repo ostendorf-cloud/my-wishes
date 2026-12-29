@@ -15,13 +15,14 @@ import (
 
 	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
 	"github.com/ostendorf-cloud/my-wishes/internal/auth"
+	"github.com/ostendorf-cloud/my-wishes/internal/problem"
 	"github.com/ostendorf-cloud/my-wishes/internal/reqctx"
 )
 
 const (
 	// APIBasePath is where the API is mounted. The host of the app routes this prefix to the server.
 	APIBasePath = "/api"
-	// MCPPath is where the MCP endpoint is mounted. API tokens are valid here and nowhere else.
+	// MCPPath is where the MCP endpoint is mounted.
 	MCPPath           = APIBasePath + "/mcp"
 	readHeaderTimeout = 10 * time.Second
 	idleTimeout       = 2 * time.Minute
@@ -165,6 +166,12 @@ func New(opts Options) (http.Handler, error) {
 		}
 		return "unmatched"
 	}
+	bearerRoutes := map[string]bool{}
+	for path, item := range spec.Paths.Map() {
+		for method, op := range item.Operations() {
+			bearerRoutes[method+" "+APIBasePath+path] = requirements[op.OperationID].bearer
+		}
+	}
 	return chain(root,
 		recoverMiddleware(),
 		requestIDMiddleware(opts.Logger, opts.NewID),
@@ -172,7 +179,7 @@ func New(opts Options) (http.Handler, error) {
 		hostMiddleware(opts.AllowedHosts),
 		securityHeadersMiddleware(),
 		corsMiddleware(opts.AllowedOrigins),
-		originMiddleware(opts.AllowedOrigins),
+		originMiddleware(opts.AllowedOrigins, func(r *http.Request) bool { _, pattern := mux.Handler(r); return bearerRoutes[pattern] }),
 		bodyLimitMiddleware(),
 		lifecycleMiddleware(opts.Lifecycle),
 	), nil
@@ -202,6 +209,8 @@ func NewMetricsHandler(m *Metrics, db Pinger, lc *Lifecycle) http.Handler {
 
 // requirement says what an operation needs from the caller.
 type requirement struct {
+	bearer  bool
+	invalid bool
 	session bool
 	csrf    bool
 }
@@ -215,8 +224,18 @@ func securityOf(spec *openapi3.T) map[string]requirement {
 			var req requirement
 			if op.Security != nil {
 				for _, alt := range *op.Security {
-					_, req.session = alt["session"]
-					_, req.csrf = alt["csrf"]
+					_, cookie := alt["session"]
+					_, csrf := alt["csrf"]
+					_, key := alt["fullKey"]
+					switch {
+					case key && len(alt) == 1:
+						req.bearer = true
+					case cookie && (len(alt) == 1 || csrf && len(alt) == 2):
+						req.session = true
+						req.csrf = req.csrf || csrf
+					default:
+						req.invalid = true
+					}
 				}
 			}
 			out[op.OperationID] = req
@@ -241,11 +260,23 @@ func securityMiddleware(reqs map[string]requirement, sessions Authenticator) gen
 	return func(next gen.StrictHandlerFunc, operationID string) gen.StrictHandlerFunc {
 		req, known := reqs[operationID]
 		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, args any) (any, error) {
-			if !known {
+			if !known || req.invalid || req.bearer && !req.session {
 				// A contract without security for this operation: refuse rather than guess.
 				return nil, ErrInternal
 			}
-			if req.session {
+			if _, present := r.Header["Authorization"]; req.bearer && present {
+				keys, ok := sessions.(interface {
+					AuthenticateREST(context.Context, *http.Request) (auth.Session, error)
+				})
+				if !ok {
+					return nil, problem.ErrUnauthenticated
+				}
+				sess, err := keys.AuthenticateREST(ctx, r)
+				if err != nil {
+					return nil, err
+				}
+				ctx = auth.WithSession(ctx, sess)
+			} else if req.session {
 				sess, err := sessions.Authenticate(ctx, r)
 				if err != nil {
 					return nil, err
