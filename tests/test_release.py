@@ -379,6 +379,34 @@ class PublishTest(unittest.TestCase):
         self.assertFalse(release.highest(run, "v1.9.9"))
         self.assertFalse(release.highest(run, "v2.0.0-beta"))
 
+    def test_incomplete_build_then_retry(self) -> None:
+        checksums = "my-wishes_1.0.0_checksums.txt"
+        files = [*release.ARCHIVES, checksums]
+        commands = Recorder({"gh release view": "true"})
+
+        def run(command, env, stdin, *, cwd=None):
+            if command[0] == "goreleaser":
+                self.assertEqual(env["GORELEASER_CURRENT_TAG"], "v1.0.0")
+                dist = cwd / "dist"
+                dist.mkdir(parents=True)
+                for name in files:
+                    (dist / name).write_text("test")
+            return commands(command, env, stdin)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            attest = Path(tmp) / "attest"
+            with self.assertRaisesRegex(ValueError, "sigstore"):
+                release.release_assets(run, "v1.0.0", attest)
+            self.assertFalse(any("upload" in c for c in commands.commands))
+            self.assertFalse(attest.exists())
+            files.append(checksums + ".sigstore.json")
+            self.assertTrue(release.release_assets(run, "v1.0.0", attest))
+            self.assertEqual({p.name for p in attest.iterdir()}, set(files[:-1]))
+            upload = next(c for c in commands.commands if "upload" in c)
+            self.assertEqual(upload[-1], "--clobber")
+            self.assertEqual([Path(arg).name for arg in upload[4:-1]], files)
+            self.assertEqual(commands.commands[-1][:3], ["git", "worktree", "remove"])
+
     def test_public_retry(self) -> None:
         run = Recorder({"gh release view": "false"})
         self.assertFalse(release.release_assets(run, "v1.0.0", Path(".")))

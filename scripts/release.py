@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The publish steps of a release: the api, app and docs images and the Helm chart.
+"""The publish steps of a release: the images, Helm chart and CLI archives.
 
 The release workflow calls these steps through the tasks `release:verify`, `release:image`,
-`release:chart` and `release:publish`. Without `--publish` a step builds what it can without
+`release:chart`, `release:assets`, `release:publish` and `release:highest`.
+Without `--publish` an image or chart builds without
 pushing or signing anything. With `--publish` it refuses to run outside the workflow `release` of
 GitHub Actions.
 
@@ -17,7 +18,9 @@ Usage:
     python scripts/release.py verify-release
     python scripts/release.py [--publish] image api|app|docs
     python scripts/release.py [--publish] chart
+    python scripts/release.py assets
     python scripts/release.py publish
+    python scripts/release.py highest
 """
 
 from __future__ import annotations
