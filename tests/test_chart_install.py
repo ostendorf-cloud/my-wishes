@@ -5,7 +5,10 @@ import base64
 import sys
 import unittest
 from collections.abc import Sequence
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -45,13 +48,101 @@ class Recorder:
     def write(self, path: str, text: str) -> None:
         self.written[path] = text
 
-    def go(self, engine: str = "docker") -> int:
+    def go(self, engine: str = "docker", compose: Path = ROOT / "compose.yaml") -> int:
         return chart_install.run_install(
-            engine, "c1", "/tmp/x", 40000, self, self.capture, self.write, self.pauses.append
+            engine,
+            "c1",
+            "/tmp/x",
+            40000,
+            self,
+            self.capture,
+            self.write,
+            self.pauses.append,
+            compose=compose,
         )
 
     def flat(self) -> list[str]:
         return [" ".join(c) for c in self.commands]
+
+
+class PostgresImageTest(unittest.TestCase):
+    def test_pull_and_tag_follow_compose(self) -> None:
+        local = "localhost/my-wishes-ci-postgres:local"
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "compose.yaml"
+            for engine in ("docker", "podman"):
+                for repo, expected, tag, digit in (
+                    ("postgres", "docker.io/library/postgres", "18", "a"),
+                    ("postgres", "docker.io/library/postgres", "18", "b"),
+                    ("postgres", "docker.io/library/postgres", "19-alpine", "b"),
+                    ("team/db", "docker.io/team/db", "18", "a"),
+                    ("ghcr.io/team/db", "ghcr.io/team/db", "18", "a"),
+                    ("localhost:5000/db", "localhost:5000/db", "18", "a"),
+                ):
+                    suffix = f":{tag}@sha256:{digit * 64}"
+                    with self.subTest(engine=engine, image=repo + suffix):
+                        path.write_text(
+                            "x-other:\n  services:\n    postgres:\n      image: ignored\n"
+                            "services:\n  postgres-test:\n    image: ignored\n"
+                            "  postgres:\n    labels:\n      image: ignored\n"
+                            f"    image: '{repo}{suffix}' # fixture\n"
+                            "  app:\n    image: ignored\n",
+                            encoding="utf-8",
+                        )
+                        run = Recorder()
+                        self.assertEqual(run.go(engine, path), 0)
+                        self.assertEqual(run.commands[0], [engine, "pull", expected + suffix])
+                        self.assertIn([engine, "tag", expected + suffix, local], run.commands)
+                        self.assertTrue(
+                            any(c[1] == "save" and c[-1] == local for c in run.commands)
+                        )
+                        self.assertIn(
+                            [
+                                engine,
+                                "exec",
+                                "c1",
+                                "ctr",
+                                "--namespace",
+                                "k8s.io",
+                                "images",
+                                "import",
+                                "/tmp/my-wishes-ci-postgres.tar",
+                            ],
+                            run.commands,
+                        )
+
+    def test_invalid_compose_runs_no_commands(self) -> None:
+        digest = "a" * 64
+        service = "services:\n  postgres:\n"
+        image = f"    image: postgres:18@sha256:{digest}\n"
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "compose.yaml"
+            for content, reason in (
+                (None, "cannot read"),
+                (service + "    labels:\n  " + image, "missing"),
+                (service + f"    image: postgres@sha256:{digest}", "literal"),
+                (service + image.rstrip() + "a", "literal"),
+                (service + "    image: postgres:18@sha256:xyz", "literal"),
+                (service + "    image: ${POSTGRES_IMAGE}", "literal"),
+                (service + "    image: *alias", "literal"),
+                (service + image * 2, "duplicate"),
+                (service + image + "  postgres:\n" + image, "duplicate"),
+                ((service + image) * 2, "duplicate"),
+                ("services: {}", "mapping"),
+            ):
+                with self.subTest(content=content), redirect_stderr(StringIO()) as errors:
+                    if content is not None:
+                        path.write_text(content, encoding="utf-8")
+                    run = Recorder()
+                    self.assertEqual(run.go(compose=path), 1)
+                    self.assertEqual(run.commands, [])
+                    message = errors.getvalue()
+                    self.assertEqual(len(message.splitlines()), 1)
+                    self.assertIn(str(path), message)
+                    self.assertIn("services.postgres.image", message)
+                    self.assertIn(reason, message)
+                    if reason == "literal":
+                        self.assertIn(":3:", message)
 
 
 class EngineTest(unittest.TestCase):
