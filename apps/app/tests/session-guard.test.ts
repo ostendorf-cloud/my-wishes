@@ -187,3 +187,10 @@ it.each([
 ])('redirects tab %s and anchor %s within the account area', (tab, hash, page) => {
   expect(accountDestination(tab, hash)).toBe('/account/' + page)
 })
+
+it('opens CLI setup without loading a session', async () => {
+  const state = deps(null)
+  const path = '/de-DE/cli'
+  expect(await guardSession({ path, fullPath: path }, null, state)).toBeNull()
+  expect(state.calls).toBe(0)
+})

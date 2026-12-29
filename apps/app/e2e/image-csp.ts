@@ -263,6 +263,8 @@ try {
   }
 
   await expectFooterVersion(page, 'en-US')
+  await page.locator('footer a[href$="/cli"]').click()
+  await page.getByRole('heading', { name: 'Command line' }).waitFor()
   await page.goto(at('/de-DE/login'), { waitUntil: 'networkidle' })
   await expectFooterVersion(page, 'de-DE')
 

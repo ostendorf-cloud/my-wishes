@@ -74,7 +74,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'assistants',
       title: 'API-Tokens und Assistenten',
       paragraphs: [
-        'Sie können einem Programm, etwa einem KI-Assistenten, mit einem API-Token Zugriff auf Ihre Listen und Wünsche geben. Das Programm erhält dann deren Inhalt, aber nicht, was Gäste übernommen oder zugesagt haben. Wir speichern den Namen des Tokens, seinen Hash, die Art des Zugriffs und die Zeitpunkte, zu denen es angelegt, zuletzt benutzt und widerrufen wurde. Auch ein widerrufenes Token bleibt gespeichert, bis Sie Ihr Konto löschen. Lehnt der Server einen Aufruf ab, speichern wir 90 Tage lang Zeitpunkt, Token, Werkzeug und Grund, damit Sie es in der App nachsehen können. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
+        'Sie können einem Programm, etwa einem KI-Assistenten, mit einem API-Token Zugriff auf Ihre Listen und Wünsche geben. Das Programm erhält dann deren Inhalt, aber nicht, was Gäste übernommen oder zugesagt haben. Wir speichern den Namen des Tokens, seinen Hash, die Art des Zugriffs und die Zeitpunkte, zu denen es angelegt, zuletzt benutzt und widerrufen wurde. Auch ein widerrufenes Token bleibt gespeichert, bis Sie Ihr Konto löschen. Lehnt der Server einen MCP-Werkzeugaufruf ab, speichern wir 90 Tage lang Zeitpunkt, Token, Werkzeug und Grund, damit Sie es in der App nachsehen können. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
       ],
     },
     {
@@ -155,7 +155,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'assistants',
       title: 'API tokens and assistants',
       paragraphs: [
-        'With an API token you can give a program, such as an AI assistant, access to your lists and wishes. The program then receives their content, but not what guests took or pledged. We store the name of the token, its hash, the kind of access and the times at which it was created, last used and revoked. A revoked token also stays stored until you delete your account. If the server refuses a call, we store the time, the token, the tool and the reason for 90 days, so that you can look it up in the app. The basis is Art. 6(1)(b) GDPR.',
+        'With an API token you can give a program, such as an AI assistant, access to your lists and wishes. The program then receives their content, but not what guests took or pledged. We store the name of the token, its hash, the kind of access and the times at which it was created, last used and revoked. A revoked token also stays stored until you delete your account. If the server refuses an MCP tool call, we store the time, the token, the tool and the reason for 90 days, so that you can look it up in the app. The basis is Art. 6(1)(b) GDPR.',
       ],
     },
     {

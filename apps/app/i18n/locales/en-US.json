@@ -229,9 +229,9 @@
   },
   "tokens": {
     "title": "API tokens",
-    "lead": "An API token connects an AI assistant or a script to your lists and wishes. It never shows what guests took.",
+    "lead": "For MCP, read lets an assistant view lists and wishes. With write it can also edit them. Only full opens the REST API for the command line and allows sharing and deleting lists.",
     "refusedHeading": "Refused calls",
-    "refusedText": "Calls that a token of yours made and the server refused, kept for 90 days. Only the tool and the reason are kept.",
+    "refusedText": "Refused MCP calls stay visible for 90 days. You see the tool and the reason.",
     "refusedEmptyTitle": "No refused calls",
     "refusedEmptyText": "Calls that a token is not allowed to make show up here.",
     "refusedWith": "with {name}",
@@ -340,7 +340,7 @@
     "newPassword": "New password",
     "currentPassword": "Current password",
     "name": "Token name",
-    "scope": "Scope (read or write)",
+    "scope": "Scope (read, write or full)",
     "otp": "Authenticator code",
     "recovery": "Recovery code",
     "retry": "Try again",
@@ -425,5 +425,15 @@
     "invalidName": "Enter a name of up to 100 characters without control characters.",
     "invalidPicture": "Choose a valid JPEG, PNG or WebP picture.",
     "large": "Choose a smaller picture."
+  },
+  "cli": {
+    "title": "Command line",
+    "install": "Install with Homebrew",
+    "download": "Download the archive for your system",
+    "unpack": "and unpack it. Move the executable into a directory on your PATH.",
+    "connect": "Connect to this server",
+    "keys": "Open API keys.",
+    "prompt": "Create a key with scope full. It can share and delete lists. Paste it only when prompted.",
+    "reference": "All commands and options"
   }
 }
