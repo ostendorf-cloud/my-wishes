@@ -127,6 +127,57 @@ export async function commentAsGuest(browser: Browser, link: string, body: strin
   return guest
 }
 
+/** Adds one more wish from the page of the list. */
+export async function addWish(page: Page, title: string, picture: typeof tinyPng | null = null) {
+  await page.getByRole('link', { name: 'Add wish' }).click()
+  await page.getByLabel('Title').fill(title)
+  if (picture) await page.getByLabel('Picture', { exact: true }).setInputFiles(picture)
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+}
+
+export type ViewName = 'List' | 'Tiles' | 'Compact'
+
+/** A button of the switch between the views of the wishes. */
+export function viewButton(page: Page, name: ViewName) {
+  return page.getByRole('group', { name: 'View' }).getByRole('button', { name, exact: true })
+}
+export async function chooseView(page: Page, name: ViewName) {
+  await viewButton(page, name).click()
+  await expect(viewButton(page, name)).toHaveAttribute('aria-pressed', 'true')
+}
+
+/** The details of a wish that was opened from a tile or a line. */
+export function details(page: Page) {
+  return page.getByRole('dialog', { name: 'Wish details' })
+}
+export async function openDetails(page: Page, wish: string) {
+  await button(page, wish).click()
+  await expect(details(page).getByRole('heading', { name: wish })).toBeVisible()
+}
+
+/** Tiles, Compact and the open details, in light and dark: accessible and no sideways scroll. */
+export async function expectViewsFitPhone(page: Page, wish: string) {
+  await page.setViewportSize({ width: 360, height: 740 })
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    for (const view of ['Tiles', 'Compact'] as const) {
+      await chooseView(page, view)
+      await expectAccessible(page)
+      await expectNoSidewaysScroll(page)
+      await openDetails(page, wish)
+      // The pointer would rest on a button of the details and show its hover color.
+      await page.mouse.move(0, 0)
+      await expectAccessible(page)
+      await expectNoSidewaysScroll(page)
+      const overflow = await details(page).evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)
+      expect(overflow).toBeLessThanOrEqual(0)
+      await page.keyboard.press('Escape')
+      await expect(details(page)).toHaveCount(0)
+    }
+  }
+}
+
 export function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true })
 }

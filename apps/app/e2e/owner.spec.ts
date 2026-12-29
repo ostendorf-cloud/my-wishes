@@ -3,8 +3,11 @@
 import { expectIcons } from './brand.ts'
 import { expectFooterVersion } from './footer-version.ts'
 import {
+  addWish,
   apiOrigin,
   button,
+  chooseView,
+  details,
   providerLogin,
   submit,
   login,
@@ -13,10 +16,13 @@ import {
   expectAccessible,
   expectNoSidewaysScroll,
   expectPicture,
+  expectViewsFitPhone,
   listWithWish,
+  openDetails,
   signUp,
   test,
   tinyPng,
+  viewButton,
 } from './fixtures'
 
 test('without a session every page goes to the login page and back after the sign-in', async ({ page }) => {
@@ -764,4 +770,202 @@ test.describe('an unknown address', () => {
     await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
     await expectAccessible(page)
   })
+})
+
+test('the owner chooses a view, and the browser remembers it for every list', async ({ page, context }) => {
+  await signUp(page)
+  await listWithWish(page)
+  const stored = () => page.evaluate(() => window.localStorage.getItem('wish-view'))
+  await expect(viewButton(page, 'List')).toHaveAttribute('aria-pressed', 'true')
+  expect(await stored()).toBeNull()
+
+  const cookies = async () => (await context.cookies()).map((cookie) => cookie.name).sort()
+  const before = await cookies()
+  const requests: string[] = []
+  page.on('request', (request) => requests.push(request.url()))
+  await chooseView(page, 'Tiles')
+  await expect(page.getByRole('heading', { name: 'Espresso machine' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Edit: Espresso machine' })).toHaveCount(0)
+  await chooseView(page, 'Compact')
+  await expect(page.getByRole('heading', { name: 'Espresso machine' })).toBeVisible()
+  await expect(page.getByText('€149.90')).toBeVisible()
+  expect(requests).toEqual([])
+  expect(await cookies()).toEqual(before)
+  expect(await stored()).toBe('compact')
+
+  await page.reload()
+  await expect(viewButton(page, 'Compact')).toHaveAttribute('aria-pressed', 'true')
+
+  // Another list has the same view. Without a wish there is no switch.
+  await page.getByRole('link', { name: 'Your lists', exact: true }).first().click()
+  await page.getByRole('link', { name: 'New list' }).click()
+  await page.getByLabel('Title').fill('Christmas')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('No wishes yet')).toBeVisible()
+  await expect(page.getByRole('group', { name: 'View' })).toHaveCount(0)
+  await addWish(page, 'Scarf')
+  await expect(viewButton(page, 'Compact')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('the switch of the views works with the keyboard and always keeps one view', async ({ page }) => {
+  await signUp(page)
+  await listWithWish(page)
+  await page.getByRole('link', { name: 'Add wish' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(viewButton(page, 'List')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(viewButton(page, 'Tiles')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(viewButton(page, 'Tiles')).toHaveAttribute('aria-pressed', 'true')
+  await expect(viewButton(page, 'List')).toHaveAttribute('aria-pressed', 'false')
+
+  await page.keyboard.press('Enter')
+  await expect(viewButton(page, 'Tiles')).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Tab')
+  await expect(button(page, 'Espresso machine')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(details(page)).toBeVisible()
+})
+
+for (const view of ['Tiles', 'Compact'] as const) {
+  test(`the owner edits, archives, answers and deletes from the details in ${view}`, async ({
+    browser,
+    page,
+  }) => {
+    await signUp(page)
+    const link = await listWithWish(page)
+    await commentAsGuest(browser, link, 'Does it come in red?', 'Ottilie')
+    await page.reload()
+    await chooseView(page, view)
+
+    await openDetails(page, 'Espresso machine')
+    await details(page).getByLabel('Your answer to Ottilie').fill('Yes, in red.')
+    await details(page).getByRole('button', { name: 'Send answer' }).click()
+    await expect(details(page).getByText('Yes, in red.')).toBeVisible()
+
+    await details(page).getByRole('link', { name: 'Edit: Espresso machine' }).click()
+    await page.getByLabel('Title').fill('Tea kettle')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('heading', { name: 'Tea kettle' })).toBeVisible()
+
+    // An archived wish leaves the page, and with it the details. They stay open while it is shown.
+    await openDetails(page, 'Tea kettle')
+    await details(page).getByRole('button', { name: 'Archive: Tea kettle' }).click()
+    await expect(details(page)).toHaveCount(0)
+    await expect(page).not.toHaveURL(/wish=/)
+    await expect(page.getByRole('heading', { name: 'Birthday', level: 1 })).toBeFocused()
+    await page.getByLabel('Show archived wishes').click()
+    await expect(page.getByText('Archived', { exact: true })).toBeVisible()
+    await openDetails(page, 'Tea kettle')
+    await details(page).getByRole('button', { name: 'Unarchive: Tea kettle' }).click()
+    await expect(details(page).getByRole('button', { name: 'Archive: Tea kettle' })).toBeVisible()
+
+    await details(page).getByRole('button', { name: 'Delete: Tea kettle' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+    await expect(details(page)).toHaveCount(0)
+    await expect(page.getByText('No wishes yet')).toBeVisible()
+    await expect(page).not.toHaveURL(/wish=/)
+  })
+}
+
+test('the details follow the address and give the focus back', async ({ page }) => {
+  await signUp(page)
+  await listWithWish(page)
+  await addWish(page, 'Scarf')
+  await chooseView(page, 'Tiles')
+  const list = page.url()
+
+  // Escape goes back to the list, also when it is pressed twice.
+  await openDetails(page, 'Scarf')
+  await expect(page).toHaveURL(/[?&]wish=/)
+  const opened = page.url()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(details(page)).toHaveCount(0)
+  await expect(page).toHaveURL(list)
+  await expect(button(page, 'Scarf')).toBeFocused()
+
+  await openDetails(page, 'Scarf')
+  await button(page, 'Close').click()
+  await expect(details(page)).toHaveCount(0)
+  await expect(page).toHaveURL(list)
+
+  // A press outside keeps them open.
+  await openDetails(page, 'Scarf')
+  await page.mouse.click(5, 5)
+  await expect(details(page)).toBeVisible()
+
+  await page.goBack()
+  await expect(details(page)).toHaveCount(0)
+  await expect(page).toHaveURL(list)
+  await expect(button(page, 'Scarf')).toBeFocused()
+
+  await page.goForward()
+  await expect(details(page).getByRole('heading', { name: 'Scarf' })).toBeVisible()
+  await page.reload()
+  await expect(details(page).getByRole('heading', { name: 'Scarf' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(list)
+
+  // An address from elsewhere has no entry to go back to. Closing stays on the page.
+  await page.goto('about:blank')
+  await page.goto(opened)
+  await expect(details(page).getByRole('heading', { name: 'Scarf' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(details(page)).toHaveCount(0)
+  await expect(page).toHaveURL(list)
+
+  await page.goto(`${list}?wish=unknown&from=mail`)
+  await expect(page).toHaveURL(`${list}?from=mail`)
+  await expect(page.getByRole('heading', { name: 'Scarf' })).toBeVisible()
+  await expect(details(page)).toHaveCount(0)
+})
+
+test.describe('the pictures of the tiles', () => {
+  test.use({ allowStatuses: [500] })
+
+  test('show each kind of picture or the placeholder in a box of the same size', async ({ page }) => {
+    await signUp(page)
+    await listWithWish(page, 'Uploaded', 1, tinyPng)
+    await addWish(page, 'Without')
+    await addWish(page, 'Failing', tinyPng)
+    await page.getByRole('link', { name: 'Add wish' }).click()
+    await page.getByLabel('Product link').fill('https://shop.example/p/1')
+    await page.getByRole('button', { name: 'Fill from link' }).click()
+    await expect(page.getByText('The fields are filled from the link')).toBeVisible()
+    await page.getByLabel('Title', { exact: true }).fill('Imported')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('heading', { name: 'Imported' })).toBeVisible()
+
+    const failing = await page
+      .getByRole('img', { name: 'Picture of the wish Failing' })
+      .evaluate((img: HTMLImageElement) => new URL(img.src).pathname)
+    await page.route(`**${failing}*`, (route) => route.fulfill({ status: 500 }))
+    await chooseView(page, 'Tiles')
+    await page.reload()
+    await expectPicture(page, 'Uploaded')
+    await expectPicture(page, 'Imported')
+    await expect(page.getByRole('heading', { name: 'Failing' })).toBeVisible()
+    await expect(page.getByRole('img', { name: /Picture of the wish/ })).toHaveCount(2)
+
+    const tiles = page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3 }) })
+    await expect(tiles).toHaveCount(4)
+    const sizes = await tiles.evaluateAll((items) =>
+      items.map((item) => {
+        const box = item.querySelector('[data-slot="card"] > div')!.getBoundingClientRect()
+        return `${Math.round(box.width)}x${Math.round(box.height)}`
+      }),
+    )
+    expect(new Set(sizes).size).toBe(1)
+    const [width, height] = sizes[0]!.split('x')
+    expect(width).toBe(height)
+  })
+})
+
+test('tiles, lines and details of the owner are accessible and fit a phone', async ({ browser, page }) => {
+  await signUp(page)
+  const link = await listWithWish(page, 'Espresso machine', 1, tinyPng)
+  await commentAsGuest(browser, link, 'Does it come in red?', 'Ottilie')
+  await addWish(page, 'A wish with a title that is much too long for one line of a narrow phone')
+  await expectViewsFitPhone(page, 'Espresso machine')
 })

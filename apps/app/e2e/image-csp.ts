@@ -179,6 +179,18 @@ async function signedIn(page: Page, apiOrigin: string) {
       { timeout: 5000 },
     )
   })
+  // The tiles show the same pictures, and a tile opens the details of its wish.
+  await check('the tiles and the details of a wish', async () => {
+    const views = page.getByRole('group', { name: 'View' })
+    await views.getByRole('button', { name: 'Tiles' }).click()
+    await page.getByRole('button', { name: uploaded.title, exact: true }).click()
+    const details = page.getByRole('dialog', { name: 'Wish details' })
+    await details.waitFor({ timeout: 5000 })
+    await details.getByRole('button', { name: 'Close' }).click()
+    await details.waitFor({ state: 'hidden', timeout: 5000 })
+    await views.getByRole('button', { name: 'List' }).click()
+    await page.getByRole('link', { name: `Edit: ${uploaded.title}` }).waitFor({ timeout: 5000 })
+  })
   // A dialog, and a toast from the answer of the API.
   await check('the dialog and the toast', async () => {
     await page.getByRole('button', { name: 'Delete list' }).click()

@@ -26,7 +26,8 @@
     "loading": "Wird geladen",
     "archive": "Archivieren",
     "unarchive": "Zurückholen",
-    "retry": "Noch einmal versuchen"
+    "retry": "Noch einmal versuchen",
+    "close": "Schließen"
   },
   "states": {
     "error": {
@@ -150,7 +151,14 @@
     "deleteText": "Der Wunsch wird endgültig entfernt.",
     "deleted": "Wunsch gelöscht",
     "forWish": "{action}: {title}",
-    "pictureAlt": "Bild zum Wunsch {title}"
+    "pictureAlt": "Bild zum Wunsch {title}",
+    "view": {
+      "label": "Ansicht",
+      "list": "Liste",
+      "tiles": "Kacheln",
+      "compact": "Kompakt"
+    },
+    "details": "Details zum Wunsch"
   },
   "wishForm": {
     "newTitle": "Neuer Wunsch",
@@ -245,6 +253,7 @@
     "open": "Noch {n} offen",
     "taken": "Schon vergeben",
     "mine": "Von dir übernommen: {n}",
+    "mineShort": "Von dir übernommen",
     "closed": "Diese Liste ist geschlossen. Du kannst keine Wünsche mehr übernehmen.",
     "reserve": "Wunsch übernehmen",
     "release": "Wieder freigeben",
