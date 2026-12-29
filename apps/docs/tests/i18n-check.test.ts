@@ -48,7 +48,7 @@ test('checkFrontMatter names the missing fields', () => {
 
 test('structure counts headings and code blocks and ignores what is in a code block', () => {
   const text = '## One\n\n```sh\n# not a heading\n```\n\n### Two [a](/x/y#z) [b](/q)\n'
-  assert.deepEqual(structure(text), { headings: 2, fences: 1, links: ['/q', '/x/y'] })
+  assert.deepEqual(structure(text), { headings: 2, fences: 1, pictures: 0, links: ['/q', '/x/y'] })
   assert.deepEqual(internalLinks('[a](https://example.com) [b](/guides/x#y)'), ['/guides/x'])
 })
 
@@ -57,6 +57,21 @@ test('compareStructure finds a lost heading, code block or link', () => {
   assert.deepEqual(compareStructure('p.md', source, source), [])
   assert.equal(compareStructure('p.md', source, '[l](/a)\n```sh\nx\n```\n').length, 1)
   assert.equal(compareStructure('p.md', source, '## A\n\n[l](/b)\n').length, 2)
+})
+
+test('each language has its own picture, which is no link', () => {
+  const source = '![Tiles](/pictures/a-en-US.webp){dark="/pictures/b-en-US.webp"}\n\n[l](/a)\n'
+  const translation = '![Kacheln](/pictures/a-de-DE.webp){dark="/pictures/b-de-DE.webp"}\n\n[l](/a)\n'
+  assert.deepEqual(internalLinks(source), ['/a'])
+  assert.deepEqual(internalLinks('[![x](/pictures/x.webp)](/guides/x)'), ['/guides/x'])
+  assert.deepEqual(compareStructure('p.md', source, translation), [])
+})
+
+test('compareStructure finds a lost picture', () => {
+  assert.equal(structure('![a](/a.webp) ![b](/b.webp)\n```md\n![c](/c.webp)\n```\n').pictures, 2)
+  assert.deepEqual(compareStructure('p.md', '![a](/a.webp)\n', 'Text.\n'), [
+    'p.md: 1 pictures in the source, 0 in the translation',
+  ])
 })
 
 test('checkDocs passes when both languages match', () => {
