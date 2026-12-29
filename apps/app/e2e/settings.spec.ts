@@ -156,6 +156,38 @@ test('profile updates the menu, survives reload and clears private details', asy
   await button(page, 'Clear name').click()
   await expect(button(page, 'Account menu ada@example.com')).toBeVisible()
 })
+for (const action of ['Save name', 'Save picture']) {
+  test(action + ' keeps profile drafts with the original session', async ({ page, context }) => {
+    await signUp(page)
+    await page.goto('/en-US/account/profile')
+    await page.getByLabel('Display name').fill('First draft')
+    await page.getByLabel('Upload picture').setInputFiles(tinyPng)
+    await expect(button(page, 'Save picture')).toBeEnabled()
+
+    const other = await context.newPage()
+    await other.goto('/en-US/')
+    await signOutOwner(other)
+    await expect(other).toHaveURL(/login/)
+    await signUp(other, 'second@example.com')
+    await other.goto('/en-US/account/profile')
+    await other.getByLabel('Display name').fill('Second owner')
+    await button(other, 'Save name').click()
+    await expect(button(other, 'Account menu Second owner')).toBeVisible()
+
+    const writes: string[] = []
+    page.on('request', (request) => {
+      if (request.method() !== 'GET' && request.url().includes('/current/profile'))
+        writes.push(request.method())
+    })
+    // Submit without a focus event so the write guard must catch the changed session.
+    await button(page, action).evaluate((element) => (element as HTMLButtonElement).click())
+    await expect(page.getByLabel('Display name')).toHaveValue('Second owner')
+    expect(writes).toEqual([])
+    await other.reload()
+    await expect(other.getByLabel('Display name')).toHaveValue('Second owner')
+    await expect(other.getByLabel('Upload picture')).toHaveCount(1)
+  })
+}
 test.describe('profile retry', () => {
   test.use({ allowStatuses: [500] })
   test('profile outage keeps the menu usable and allows retry', async ({ page }) => {

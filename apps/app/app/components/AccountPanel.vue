@@ -39,7 +39,7 @@ const actions = {
   deletion: props.mode === 'security' || props.mode === 'return',
 }
 const state = useAccounts(
-  config,
+  props.mode === 'profile' ? useProfileConfig(config) : config,
   () => labels.value,
   () => actions,
   props.link,

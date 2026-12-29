@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+import type { AccountConfig } from '#ui/accounts'
+import { readCsrfToken } from '@my-wishes/api-client'
+
+export function useProfileConfig(config: AccountConfig): AccountConfig {
+  const session = useSessionStore()
+  const owner = session.owner?.id
+  const proof = readCsrfToken(document.cookie)
+
+  function current() {
+    return owner === session.owner?.id && proof === readCsrfToken(document.cookie)
+  }
+  function refresh() {
+    if (!current()) location.reload()
+  }
+  onMounted(() => window.addEventListener('focus', refresh))
+  onUnmounted(() => window.removeEventListener('focus', refresh))
+
+  return {
+    ...config,
+    async fetch(request) {
+      // The shared client reads the cookie at submission. Bind writes to the editor's original session.
+      if (
+        request.method !== 'GET' &&
+        (!current() || !proof || request.headers.get('X-CSRF-Token') !== proof)
+      ) {
+        location.reload()
+        throw new DOMException('Session changed', 'AbortError')
+      }
+      return config.fetch ? config.fetch(request) : fetch(request)
+    },
+  }
+}
