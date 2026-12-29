@@ -235,9 +235,14 @@ try {
   for (const view of [staticPage, page]) {
     for (const locale of ['en-US', 'de-DE']) {
       await view.goto(at(`/${locale}/guides/share-a-guest-link`), { waitUntil: 'networkidle' })
+      const legal = view.locator('footer').getByRole('navigation', {
+        name: locale === 'de-DE' ? 'Rechtliches' : 'Legal',
+        exact: true,
+      })
+      await expect(legal).toBeVisible()
       await expectFooterVersion(view, locale)
       for (const href of [process.env.IMPRINT_URL, process.env.PRIVACY_URL]) {
-        if (href && !(await view.locator(`footer a[href="${href}"]`).isVisible()))
+        if (href && !(await legal.locator(`a[href="${href}"]`).isVisible()))
           problems.push(`the footer has no link to ${href}`)
       }
     }
