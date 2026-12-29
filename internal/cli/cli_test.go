@@ -143,3 +143,40 @@ func TestCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestContextReplacement(t *testing.T) {
+	keyA, keyB := setup(t), setup(t)
+	record := func(key string) string {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "Bearer "+key {
+				t.Error("credential sent to wrong server")
+			}
+			_, _ = fmt.Fprint(w, `{"email":"demo@example.test"}`)
+		}))
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+	a, b := record(keyA), record(keyB)
+	runCLI(t, 0, keyA, "context", "create", "home", "--server", a)
+	dir, err := baseDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, release, err := lockedSettings(dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Pause after resolving the server and before opening the saved key.
+	if cfg.Contexts["home"] != a {
+		t.Error("wrong initial server")
+	}
+	runCLI(t, 1, "", "context", "delete", "home")
+	runCLI(t, 1, keyB, "context", "create", "home", "--server", b)
+	runCLI(t, 1, "", "whoami")
+	release()
+	runCLI(t, 0, "", "whoami", "--server", a)
+	runCLI(t, 0, "", "context", "delete", "home")
+	runCLI(t, 0, keyB, "context", "create", "home", "--server", b)
+	runCLI(t, 1, "", "whoami", "--server", a)
+	runCLI(t, 0, "", "whoami", "--server", b)
+}

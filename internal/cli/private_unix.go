@@ -7,6 +7,8 @@ package cli
 import (
 	"errors"
 	"os"
+
+	"golang.org/x/sys/unix"
 )
 
 func private(path string) error {
@@ -20,3 +22,7 @@ func private(path string) error {
 	return nil
 }
 func secure(path string) error { return private(path) }
+
+func lock(f *os.File) error {
+	return unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
+}

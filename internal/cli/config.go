@@ -52,6 +52,38 @@ func baseDir() (string, error) {
 	return filepath.Join(dir, "my-wishes"), nil
 }
 
+// Keep the lock on a stable file because saving replaces config.yaml.
+func lockedSettings(dir string, create bool) (settings, func(), error) {
+	if err := private(dir); os.IsNotExist(err) {
+		if !create {
+			return settings{}, func() {}, nil
+		}
+		if err = os.MkdirAll(dir, 0o700); err != nil {
+			return settings{}, nil, err
+		}
+		if err = secure(dir); err != nil {
+			return settings{}, nil, err
+		}
+	} else if err != nil {
+		return settings{}, nil, err
+	}
+	f, err := os.OpenFile(filepath.Clean(filepath.Join(dir, ".lock")), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return settings{}, nil, err
+	}
+	release := func() { _ = f.Close() }
+	if err = lock(f); err != nil {
+		release()
+		return settings{}, nil, fmt.Errorf("cannot lock contexts: %w", err)
+	}
+	cfg, err := load(dir)
+	if err != nil {
+		release()
+		return settings{}, nil, err
+	}
+	return cfg, release, nil
+}
+
 func load(dir string) (settings, error) {
 	cfg := settings{Contexts: map[string]string{}}
 	path := filepath.Join(dir, "config.yaml")
@@ -130,10 +162,11 @@ func (o *options) connect(c *cobra.Command, create bool) (client, error) {
 		if err != nil {
 			return client{}, err
 		}
-		cfg, err := load(dir)
+		cfg, release, err := lockedSettings(dir, false)
 		if err != nil {
 			return client{}, err
 		}
+		defer release()
 		name = first(name, cfg.Current)
 		if name != "" {
 			saved, ok := cfg.Contexts[name]
@@ -190,10 +223,11 @@ func (o *options) context(c *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := load(dir)
+	cfg, release, err := lockedSettings(dir, c.Name() == "create")
 	if err != nil {
 		return err
 	}
+	defer release()
 	if c.Name() == "list" {
 		return o.print(c, cfg)
 	}
