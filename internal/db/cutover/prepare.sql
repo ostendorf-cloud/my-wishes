@@ -3,6 +3,8 @@
 DO $$
 DECLARE
     kind "char";
+    session_columns text[] := ARRAY['id','account_id','token_hash','csrf_hash','expires_at',
+                                    'revoked_at','created_at','updated_at'];
     started boolean := false;
     other_versions boolean := false;
 BEGIN
@@ -18,10 +20,14 @@ BEGIN
             RAISE EXCEPTION 'inconsistent accounts session history';
         END IF;
         LOCK TABLE public.sessions IN ACCESS SHARE MODE;
+        -- A retry can start before or after accounts-go adds session usage.
+        IF EXISTS (SELECT 1 FROM public.accounts_go_version
+                   WHERE version_id = 20261229011000 AND is_applied) THEN
+            session_columns := array_append(session_columns, 'last_used_at');
+        END IF;
         IF (SELECT array_agg(attname::text ORDER BY attnum) FROM pg_attribute
             WHERE attrelid = 'public.sessions'::regclass AND attnum > 0 AND NOT attisdropped)
-            IS DISTINCT FROM ARRAY['id','account_id','token_hash','csrf_hash','expires_at',
-                                   'revoked_at','created_at','updated_at']
+            IS DISTINCT FROM session_columns
            OR NOT EXISTS (SELECT 1 FROM pg_constraint
                WHERE conrelid = 'public.sessions'::regclass AND confrelid = 'public.accounts'::regclass
                AND contype = 'f' AND conkey = ARRAY[2]::smallint[] AND convalidated)

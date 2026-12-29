@@ -41,8 +41,9 @@ const (
 
 // Options configures a Service.
 type Options struct {
-	DB      *pgxpool.Pool
-	Metrics *metrics.Domain
+	EmailConfirmationEnabled bool
+	DB                       *pgxpool.Pool
+	Metrics                  *metrics.Domain
 	// Pictures is the object store of the wish pictures. Nil turns pictures off.
 	Pictures picture.Store
 	// Previewer fetches the page of a shop link. Without one, a preview fails.
@@ -58,13 +59,14 @@ type Options struct {
 
 // Service implements the owner operations of the API.
 type Service struct {
-	pool     *pgxpool.Pool
-	q        *sqlcgen.Queries
-	metrics  *metrics.Domain
-	pictures picture.Store
-	previews Previewer
-	account  Account
-	limiter  *auth.Limiter
+	emailConfirmationEnabled bool
+	pool                     *pgxpool.Pool
+	q                        *sqlcgen.Queries
+	metrics                  *metrics.Domain
+	pictures                 picture.Store
+	previews                 Previewer
+	account                  Account
+	limiter                  *auth.Limiter
 	// uploads counts the picture uploads of each owner, limiter the previews.
 	uploads *auth.Limiter
 	log     *slog.Logger
@@ -82,7 +84,8 @@ func New(opts Options) *Service {
 		logger = slog.Default()
 	}
 	return &Service{
-		pool: opts.DB, q: sqlcgen.New(opts.DB), metrics: opts.Metrics, pictures: opts.Pictures, previews: opts.Previewer,
+		emailConfirmationEnabled: opts.EmailConfirmationEnabled,
+		pool:                     opts.DB, q: sqlcgen.New(opts.DB), metrics: opts.Metrics, pictures: opts.Pictures, previews: opts.Previewer,
 		account: opts.Account,
 		limiter: auth.NewLimiter(previewLimit, previewWindow, opts.Now),
 		uploads: auth.NewLimiter(uploadLimit, uploadWindow, opts.Now), log: logger, now: now,
@@ -104,7 +107,7 @@ func (s *Service) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetM
 	if !ok {
 		return nil, problem.ErrUnauthenticated
 	}
-	return gen.GetMe200JSONResponse{Id: sess.OwnerID, Email: sess.Email, TotpEnabled: sess.TOTPEnabled, HasPassword: sess.HasPassword}, nil
+	return gen.GetMe200JSONResponse{EmailConfirmationEnabled: &s.emailConfirmationEnabled, Id: sess.OwnerID, Email: sess.Email, TotpEnabled: sess.TOTPEnabled, HasPassword: sess.HasPassword}, nil
 }
 
 func internal(what string, err error) error {

@@ -15,19 +15,31 @@ import (
 
 // ShutdownTimeout is how long running requests get to finish after the
 // server was told to stop.
-const ShutdownTimeout = 25 * time.Second
+const ShutdownTimeout = 20 * time.Second
 
 // Lifecycle tells the handlers that the server is shutting down.
 type Lifecycle struct {
-	once sync.Once
-	done chan struct{}
+	once    sync.Once
+	started time.Time
+	done    chan struct{}
 }
 
 // NewLifecycle returns a lifecycle that has not begun to shut down.
 func NewLifecycle() *Lifecycle { return &Lifecycle{done: make(chan struct{})} }
 
 // Begin marks the start of the shutdown. Calling it again does nothing.
-func (l *Lifecycle) Begin() { l.once.Do(func() { close(l.done) }) }
+func (l *Lifecycle) Begin() {
+	l.once.Do(func() {
+		l.started = time.Now()
+		close(l.done)
+	})
+}
+
+// ShutdownStart returns the start of the drain after Run returns.
+func (l *Lifecycle) ShutdownStart() time.Time {
+	<-l.done
+	return l.started
+}
 
 // Done is closed when the shutdown has begun.
 func (l *Lifecycle) Done() <-chan struct{} { return l.done }

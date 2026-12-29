@@ -26,6 +26,7 @@ legal:
     contentResponsible: "Erika Mustermann"
     dataProtection: "privacy@example.com"
 oidc:
+  icon: "keycloak"
   issuer: "https://id.example.com/realms/main"
   clientId: "my-wishes"
   name: "Example ID"

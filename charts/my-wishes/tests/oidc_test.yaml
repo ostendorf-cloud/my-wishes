@@ -17,6 +17,7 @@ tests:
   - it: sets no OIDC variable by default
     template: templates/deployment-api.yaml
     asserts:
+      - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="MY_WISHES_OIDC_ICON")]' }
       - notExists: { path: 'spec.template.spec.containers[0].env[?(@.name=="MY_WISHES_OIDC_ISSUER")]' }
       - exists: { path: 'spec.template.spec.containers[0].env[?(@.name=="MY_WISHES_DATABASE_URL")]' }
 
@@ -27,7 +28,12 @@ tests:
       oidc.clientId: my-wishes
       oidc.existingSecret: my-wishes-oidc
       oidc.name: Example ID
+      networkPolicyEnabled: false
+      oidc.icon: keycloak
     asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: MY_WISHES_OIDC_ICON, value: keycloak }
       - contains:
           path: spec.template.spec.containers[0].env
           content: { name: MY_WISHES_OIDC_ISSUER, value: "https://id.example.com/realms/main" }
@@ -205,3 +211,11 @@ tests:
       - matchRegexRaw: { pattern: "claim `groups` of its ID token holds `Wishes`" }
       - matchRegexRaw: { pattern: "Sign-up is closed: accounts come through the provider" }
       - notMatchRegexRaw: { pattern: "To make the first account" }
+
+  - it: rejects an icon alone
+    template: templates/deployment-api.yaml
+    set:
+      networkPolicyEnabled: false
+      oidc.icon: keycloak
+    asserts:
+      - failedTemplate: { errorPattern: "together" }

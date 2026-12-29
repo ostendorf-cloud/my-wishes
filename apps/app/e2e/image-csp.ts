@@ -150,19 +150,20 @@ async function signedIn(page: Page, apiOrigin: string) {
   await check('the page with a person signed in', () =>
     page.getByRole('link', { name: 'Birthday' }).waitFor({ timeout: 10_000 }),
   )
-  // A menu.
-  await check('the language menu', async () => {
-    await page.getByRole('button', { name: /^Language:/ }).click()
-    await page.getByRole('menuitemradio', { name: 'Deutsch' }).waitFor({ timeout: 5000 })
-    await page.keyboard.press('Escape')
-    await page.getByRole('menuitemradio', { name: 'Deutsch' }).waitFor({ state: 'hidden', timeout: 5000 })
-  })
-  await check('the theme menu', async () => {
-    await page.getByRole('button', { name: 'Theme' }).click()
-    await page.getByRole('menuitemradio', { name: 'Dark' }).waitFor({ timeout: 5000 })
-    await page.keyboard.press('Escape')
-    await page.getByRole('menuitemradio', { name: 'Dark' }).waitFor({ state: 'hidden', timeout: 5000 })
-  })
+  // Escape closes the entire account menu, including the open submenu.
+  for (const [option, choice] of [
+    ['Language', 'Deutsch'],
+    ['Theme', 'Dark'],
+  ] as const) {
+    await check(`the ${option} menu`, async () => {
+      await page.getByRole('button', { name: /^Account menu/ }).click()
+      await page.getByRole('menuitem', { name: option }).press('ArrowRight')
+      const item = page.getByRole('menuitemradio', { name: choice })
+      await item.waitFor({ timeout: 5000 })
+      await page.keyboard.press('Escape')
+      await page.getByRole('menu').first().waitFor({ state: 'hidden', timeout: 5000 })
+    })
+  }
   // The pictures of the API: one that a preview stored, and one that the owner uploaded. The policy
   // of the image decides whether the browser loads them, and a violation is reported by the listener.
   await check('the pictures of a wish', async () => {

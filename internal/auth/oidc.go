@@ -36,6 +36,7 @@ const (
 
 // OIDCOptions is the one OpenID Connect provider of an installation.
 type OIDCOptions struct {
+	Kind string
 	// Transport defaults to http.DefaultTransport when nil.
 	Transport http.RoundTripper
 	// Issuer is the URL of the provider. The discovery document is read from it.

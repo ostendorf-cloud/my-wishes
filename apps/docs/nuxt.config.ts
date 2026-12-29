@@ -23,8 +23,8 @@ export default defineNuxtConfig({
   // Keep the first-visit storage described in apps/landing/app/legal/text.ts.
   colorMode: { storageKey: 'nuxt-color-mode', persistOnLoad: true },
 
-  // The color tokens of the product, loaded after the layer.
-  css: ['@my-wishes/theme/tokens.css'],
+  // Load the product colors and docs footer styles after the layer.
+  css: ['@my-wishes/theme/tokens.css', '~/assets/footer.css'],
 
   hooks: {
     // The UI layer also writes theme changes to ui-color-mode independently of Nuxt.

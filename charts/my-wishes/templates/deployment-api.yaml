@@ -93,6 +93,24 @@ spec:
             - name: MY_WISHES_DATABASE_WAIT
               value: {{ . | quote }}
             {{- end }}
+            {{- if .Values.smtp.host }}
+            - name: MY_WISHES_SMTP_HOST
+              value: {{ .Values.smtp.host | quote }}
+            - name: MY_WISHES_SMTP_PORT
+              value: {{ .Values.smtp.port | quote }}
+            - name: MY_WISHES_SMTP_TLS
+              value: {{ .Values.smtp.tls | quote }}
+            - name: MY_WISHES_SMTP_FROM
+              value: {{ required "set smtp.from with smtp.host" .Values.smtp.from | quote }}
+            {{- with .Values.smtp.existingSecret }}
+            - name: MY_WISHES_SMTP_USER
+              valueFrom:
+                secretKeyRef: { name: {{ . | quote }}, key: user }
+            - name: MY_WISHES_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ . | quote }}, key: password }
+            {{- end }}
+            {{- end }}
             {{- include "my-wishes.oidcEnv" . | nindent 12 }}
             - name: MY_WISHES_SHUTDOWN_DRAIN_DELAY
               value: {{ printf "%ds" (int .Values.api.shutdownDrainDelay) | quote }}

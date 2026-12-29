@@ -233,6 +233,9 @@ func serve(ctx context.Context, logger *slog.Logger, cfg config.Config, wait db.
 	defer func() {
 		stopCleanup()
 		cleanups.Wait()
+		// Of the 30s after drain, allow HTTP 20s and mail up to 24s in total.
+		// accounts-go can take 5s to invalidate a failed link. Leave 1s for the pool.
+		server.CloseMail(lifecycle.ShutdownStart().Add(cfg.ShutdownDrainDelay + 24*time.Second))
 	}()
 
 	err = httpserver.Run(ctx, logger, httpserver.ShutdownTimeout, cfg.ShutdownDrainDelay, lifecycle, api, ops)

@@ -2,6 +2,7 @@
 import { readFile } from 'node:fs/promises'
 import { encode } from 'uqr'
 import {
+  signOutOwner,
   button,
   enableFactor,
   enterCode,
@@ -17,13 +18,13 @@ import {
 test('turn on, sign in with a code and with a recovery code, then turn off', async ({ page }) => {
   await signUp(page)
   await enableFactor(page)
-  await button(page, 'Sign out').click()
+  await signOutOwner(page)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await login(page)
   await enterCode(page)
   await submit(page, 'Confirm sign-in')
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
-  await button(page, 'Sign out').click()
+  await signOutOwner(page)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await login(page)
   await button(page, 'Recovery code').click()

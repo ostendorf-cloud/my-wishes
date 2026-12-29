@@ -31,7 +31,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
         'Wenn Sie den zweiten Faktor einschalten, speichern wir seinen geheimen Schlüssel verschlüsselt und die Wiederherstellungscodes nur als Hash. Dazu speichern wir, wann ein Wiederherstellungscode benutzt wurde, die Zahl der Fehlversuche und eine Sperre, die daraus folgt.',
         'Für jede Anmeldung speichern wir eine Sitzung mit Beginn und Ablauf. Die Schlüssel der Sitzung stehen bei uns nur als Hash. Die Sitzung endet, wenn Sie sich abmelden, und spätestens nach einer festen Zeit, in der Voreinstellung nach 30 Tagen. Wenn Sie Ihr Passwort ändern oder zurücksetzen oder den zweiten Faktor einschalten, enden auch Sitzungen früher. Abgelaufene Sitzungen löscht der Server automatisch.',
         'Wir verarbeiten diese Daten, um Ihnen das Konto bereitzustellen und es vor fremdem Zugriff zu schützen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO.',
-        'Sie können Ihr Konto in den Einstellungen der App selbst löschen. Sobald wir den Auftrag annehmen, verlieren Sie den Zugriff. Sitzungen und API-Tokens werden sofort ungültig. Wir speichern die Verweise auf Ihre Bilder, bis wir die Dateien löschen können. Danach löschen wir Listen, Wünsche, Einträge der Gäste und Kontodaten. Scheitert ein Schritt, wiederholen wir ihn im Hintergrund. Sicherungskopien, die vorher entstanden sind, können die Daten noch enthalten.',
+        'Sie können Ihr Konto in den Einstellungen der App selbst löschen. Bei aktivem Mailversand und bestätigter Adresse müssen Sie die Löschung über den Link bestätigen. Andernfalls gilt der Auftrag sofort. Sobald wir den Auftrag annehmen, verlieren Sie den Zugriff. Sitzungen und API-Tokens werden sofort ungültig. Wir speichern die Verweise auf Ihre Bilder, bis wir die Dateien löschen können. Danach löschen wir Listen, Wünsche, Einträge der Gäste einschließlich Reservierungen und Zusagen sowie Kontodaten. Ihre Gastbeiträge auf anderen Listen bleiben bestehen. Zur Kontrolle der Löschung speichern wir die Konto-ID und Zeitangaben. Scheitert ein Schritt, wiederholen wir ihn im Hintergrund. Sicherungskopien, die vorher entstanden sind, können die Daten bis zum Ablauf enthalten.',
       ],
     },
     {
@@ -80,7 +80,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'mail-and-address',
       title: 'E-Mails und IP-Adresse',
       paragraphs: [
-        'Die App verschickt keine E-Mails, weder an Sie noch an Gäste.',
+        'Bei eingerichtetem Mailversand erhält der Mailserver Ihre Adresse und den Nachrichtentext. Auf Ihren Wunsch senden wir einen Link zur Bestätigung Ihrer Adresse (24 Stunden gültig) oder zur Kontolöschung (30 Minuten gültig). Nach der Löschung senden wir eine Nachricht ohne Link an Ihre bestätigte Adresse. Gäste erhalten keine E-Mails.',
         'Um Anmeldungen, Einträge von Gästen und Aufrufe mit einem ungültigen API-Token zu begrenzen, zählt der Server sie je IP-Adresse. Die Adresse steht dafür nur im Arbeitsspeicher und nicht in der Datenbank. Grundlage ist unser berechtigtes Interesse am Schutz vor Missbrauch nach Art. 6 Abs. 1 lit. f DSGVO.',
       ],
     },
@@ -111,7 +111,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
         'If you turn on the second factor, we store its secret key encrypted and the recovery codes only as hashes. We also store when a recovery code was used, the number of failed attempts and a lock that follows from them.',
         'For each sign-in we store a session with its start and its end. We hold the keys of the session only as hashes. The session ends when you sign out, and at the latest after a fixed time, 30 days by default. If you change or reset your password or turn on the second factor, sessions also end earlier. The server deletes expired sessions automatically.',
         'We process this data to provide the account to you and to protect it against access by others. The basis is Art. 6(1)(b) GDPR.',
-        'You can delete your account yourself in the settings of the app. Once we accept your request, you lose access immediately. Sessions and API tokens stop working. We keep picture references until we can delete the files. We then delete lists, wishes, guest entries and account data. If a step fails, we retry it in the background. Backups made before that can still contain the data.',
+        'You can delete your account yourself in the settings of the app. With mail enabled and a verified address, you must confirm deletion through the link. Otherwise the request takes effect immediately. Once we accept your request, you lose access immediately. Sessions and API tokens stop working. We keep picture references until we can delete the files. We then delete lists, wishes, guest entries including reservations and pledges, and account data. Your guest entries elsewhere remain. We retain the account ID and timestamps to track cleanup. If a step fails, we retry it in the background. Backups made before that can contain the data until they expire.',
       ],
     },
     {
@@ -160,7 +160,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'mail-and-address',
       title: 'Emails and IP address',
       paragraphs: [
-        'The app sends no emails, neither to you nor to guests.',
+        'When mail is enabled, the mail server receives your address and the message text. At your request we send a link to verify your address (valid for 24 hours) or confirm deletion (valid for 30 minutes). After deletion we send a notice without a link to your verified address. Guests receive no email.',
         'To limit sign-ins, entries of guests and calls with an invalid API token, the server counts them per IP address. For this the address is only in the working memory and not in the database. The basis is our legitimate interest in protection against abuse under Art. 6(1)(f) GDPR.',
       ],
     },

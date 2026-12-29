@@ -16,6 +16,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ostendorf-cloud/accounts-go"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
@@ -40,6 +42,7 @@ const (
 
 // Options configures a Service.
 type Options struct {
+	Mail    accounts.Mail
 	DB      *pgxpool.Pool
 	Cookies Cookies
 	Logger  *slog.Logger

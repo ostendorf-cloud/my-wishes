@@ -184,10 +184,14 @@ export function button(page: Page, name: string) {
 export function submit(page: Page, name: string) {
   return page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
 }
+export async function signOutOwner(page: Page) {
+  await page.getByRole('button', { name: /^Account menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+}
 export async function providerLogin(page: Page) {
   await page.goto('/en-US/login')
-  await page.getByRole('button', { name: /Sign in with.*Example ID/ }).click()
-  await submit(page, 'Sign in with')
+  await page.getByRole('button', { name: 'Sign in with Example ID' }).click()
+  await submit(page, 'Sign in with Example ID')
 }
 export async function login(page: Page, password = 'correct horse battery') {
   await page.goto('/en-US/login')
@@ -200,8 +204,8 @@ export async function enterCode(page: Page) {
   await page.getByLabel('Authenticator code', { exact: true }).first().focus()
   await page.keyboard.type('123456')
 }
-export async function enableFactor(page: Page) {
-  await page.goto('/en-US/settings')
+export async function enableFactor(page: Page, navigate = true) {
+  if (navigate) await page.goto('/en-US/settings')
   await button(page, 'Set up an authenticator').click()
   await submit(page, 'Set up an authenticator')
   await expect(page.getByRole('dialog')).toContainText('otpauth://')

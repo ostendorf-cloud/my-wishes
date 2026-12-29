@@ -37,7 +37,13 @@ export function pathBelowLocale(path: string, locales: readonly string[]): strin
 
 /** The pages that a person without a session may open. A guest page is one of them. */
 function isPublic(below: string): boolean {
-  return below === '/login' || below === '/signup' || below.startsWith('/s/')
+  return (
+    below === '/account-deletion' ||
+    below === '/confirm-email' ||
+    below === '/login' ||
+    below === '/signup' ||
+    below.startsWith('/s/')
+  )
 }
 
 // eslint-disable-next-line no-control-regex
@@ -78,7 +84,7 @@ export async function guardSession(
   // A path outside the locales is the bare share link or a missing page. Neither needs a session.
   if (below === null) return null
   // A guest page never asks the API who the visitor is.
-  if (below.startsWith('/s/')) return null
+  if (below === '/account-deletion' || below === '/confirm-email' || below.startsWith('/s/')) return null
   let owner: Owner | null
   try {
     owner = await deps.loadSession()

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/ostendorf-cloud/accounts-go"
 
+	"github.com/ostendorf-cloud/my-wishes/internal/accountmail"
 	"github.com/ostendorf-cloud/my-wishes/internal/db"
 	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen/shared"
@@ -24,6 +25,7 @@ func (c accountClock) Now() time.Time { return c() }
 
 // BrowserAccounts shares an account service across browser, REST and MCP requests.
 type BrowserAccounts struct {
+	workers *accountmail.Workers
 	http.Handler
 	OwnerSessions
 	MCPKeys
@@ -48,17 +50,17 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 		return nil, err
 	}
 	clock := accountClock(opts.Now)
-	allow := func(ctx context.Context, _ string) bool {
-		r := reqctx.Request(ctx)
-		if r == nil {
-			return false
-		}
-		ok, _ := opts.Limiter.Allow("accounts:" + ClientKey(r, opts.ClientIPHeader))
-		return ok
-	}
+	allow := accountAllowance(opts)
 	svc, err := NewAccounts(opts, clock, allow)
 	if err != nil {
 		return nil, err
+	}
+	workers := new(accountmail.Workers)
+	if opts.Mail != nil {
+		svc, err = svc.WithMail(accounts.MailConfig{Mail: opts.Mail, Submit: workers.Submit})
+		if err != nil {
+			return nil, fmt.Errorf("enable mailbox verification: %w", err)
+		}
 	}
 	svc, err = svc.WithDeletion(deletion)
 	if err != nil {
@@ -78,6 +80,7 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 		}
 	}
 	return &BrowserAccounts{
+		workers: workers,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodGet {
 				switch r.URL.Path {
@@ -98,6 +101,28 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 		OwnerSessions: OwnerSessions{Cookies: opts.Cookies, Pool: opts.DB, Clock: clock},
 		MCPKeys:       MCPKeys{Accounts: svc, Options: opts},
 	}, nil
+}
+
+func accountAllowance(opts Options) func(context.Context, string) bool {
+	confirmations := NewLimiter(3, 15*time.Minute, opts.Now)
+	return func(ctx context.Context, key string) bool {
+		r := reqctx.Request(ctx)
+		if r == nil {
+			return false
+		}
+		ok, _ := opts.Limiter.Allow("accounts:" + ClientKey(r, opts.ClientIPHeader))
+		// Only this operation supplies the signed-in account's normalized email
+		// after authorization and before accounts-go queues the confirmation.
+		if ok && r.Method == http.MethodPost && r.URL.Path == "/v1/accounts/current/email-confirmation" {
+			ok, _ = confirmations.Allow(key)
+		}
+		return ok
+	}
+}
+
+// CloseMail waits for accepted mail after both HTTP and cleanup have stopped.
+func (b *BrowserAccounts) CloseMail(deadline time.Time) {
+	b.workers.Close(deadline)
 }
 
 // RunCleanup removes expired sessions and handles deferred deletions immediately and on each subsequent tick.

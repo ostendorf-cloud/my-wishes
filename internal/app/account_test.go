@@ -454,7 +454,7 @@ func TestSharedDeletionRetriesPictureCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.DeleteAccount(ctx, g.Token, g.CSRF, accounts.DeletionProof{Password: password}); err != nil {
+	if _, err := svc.DeleteAccount(ctx, g.Token, g.CSRF, accounts.DeletionProof{Password: password}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Current(ctx, g.Token); !errors.Is(err, accounts.ErrUnauthorized) {
@@ -619,5 +619,186 @@ func TestSharedDeletionRevokesAtomically(t *testing.T) {
 	}
 	if other.get("/me").Status != 401 || e.rpc(key.Token, "tools/list", nil).Status != 401 {
 		t.Fatal("accepted deletion left credentials usable")
+	}
+}
+
+type capturedMail chan accounts.Message
+
+func (m capturedMail) Send(_ context.Context, msg accounts.Message) error {
+	if msg.Purpose != accounts.NewSignIn {
+		m <- msg
+	}
+	return nil
+}
+
+func (m capturedMail) next(t *testing.T, purpose accounts.MailPurpose) accounts.Message {
+	t.Helper()
+	select {
+	case msg := <-m:
+		if msg.Purpose != purpose {
+			t.Fatalf("unexpected mail purpose %s", msg.Purpose)
+		}
+		return msg
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing mail")
+	}
+	return accounts.Message{}
+}
+
+func TestEmailConfirmationLimit(t *testing.T) {
+	t.Parallel()
+	inbox := make(capturedMail, 10)
+	e := buildMailEnv(t, false, nil, nil, inbox, func(c *config.Config) {
+		c.SMTP.Host = "smtp.example.org"
+		c.ClientIPHeader = "X-Real-IP"
+	})
+	const verify = "/v1/accounts/current/email-confirmation"
+	const email = "first@example.org"
+	first, other := e.client(), e.client()
+	first.signup(email)
+	other.signup("second@example.org")
+	hostile := first.copy()
+	hostile.origin = "https://elsewhere.example"
+	if res := hostile.post(verify, nil); res.Status != 403 {
+		t.Fatalf("foreign origin: %d", res.Status)
+	}
+	request := func(ip string) response {
+		t.Helper()
+		return first.send(http.MethodPost, verify, nil, "", http.Header{"X-Real-Ip": {ip}})
+	}
+	for _, ip := range []string{"192.0.2.1", "198.51.100.1", "203.0.113.1"} {
+		if res := request(ip); res.Status != 202 {
+			t.Fatalf("confirmation: %d", res.Status)
+		}
+		inbox.next(t, accounts.Confirmation)
+	}
+	wantCode(t, request("192.0.2.2"), 429, "limited")
+	if res := e.client().post("/v1/sessions", loginBody("email", email)); res.Status != 200 {
+		t.Fatalf("login: %d", res.Status)
+	}
+	if res := other.post(verify, nil); res.Status != 202 {
+		t.Fatalf("other account: %d", res.Status)
+	}
+	if inbox.next(t, accounts.Confirmation).Recipient != "second@example.org" {
+		t.Fatal("wrong confirmation recipient")
+	}
+	e.app.CloseMail(time.Now().Add(5 * time.Second))
+	if len(inbox) != 0 {
+		t.Fatal("unexpected extra mail")
+	}
+}
+
+func TestSharedDeletionByMail(t *testing.T) {
+	t.Parallel()
+	inbox := make(capturedMail, 10)
+	store := &picturetest.Memory{}
+	e := buildMailEnv(t, false, nil, store, inbox, func(c *config.Config) { c.SMTP.Host = "smtp.example.org" })
+	other := fillAccount(t, e, "second@example.org")
+	otherKey := other.owner.createToken("Reader", "read")
+	rows, files := e.rows(), store.Keys()
+	first := fillAccount(t, e, "first@example.org")
+	c := first.owner
+	key := c.createToken("Reader", "read")
+	device := e.client()
+	const deletion = "/v1/accounts/current/deletion"
+	const verify = "/v1/accounts/current/email-confirmation"
+	const preview = "/v1/account-deletions/preview"
+	const confirm = "/v1/account-deletions/confirm"
+	proof := map[string]string{"current_password": password}
+	check := func(r response, status int) {
+		t.Helper()
+		if r.Status != status {
+			t.Fatalf("status %d, want %d", r.Status, status)
+		}
+	}
+	check(device.get(deletion), 401)
+	hostile := c.copy()
+	hostile.origin = "https://elsewhere.example"
+	check(hostile.post(deletion, proof), 403)
+	hostile.origin = origin
+	hostile.noCSRF = true
+	if hostile.post(deletion, proof).Status < 400 {
+		t.Fatal("missing CSRF accepted")
+	}
+	var profile gen.Owner
+	c.get("/me").decode(t, &profile)
+	if profile.EmailConfirmationEnabled == nil || !*profile.EmailConfirmationEnabled {
+		t.Fatal("mail option missing")
+	}
+	check(c.post(verify, nil), 202)
+	verification := inbox.next(t, accounts.Confirmation)
+	check(device.post("/v1/email-confirmations/confirm", map[string]string{"token": verification.Token}), 204)
+	if c.post(deletion, map[string]string{"current_password": "wrong"}).Status < 400 {
+		t.Fatal("accepted wrong password")
+	}
+	request := func() map[string]string {
+		t.Helper()
+		res := c.post(deletion, proof)
+		check(res, 202)
+		if !bytes.Contains(res.Body, []byte("confirmation_pending")) {
+			t.Fatal("expected pending status")
+		}
+		msg := inbox.next(t, accounts.DeletionConfirmation)
+		if msg.Recipient != "first@example.org" {
+			t.Fatal("wrong recipient")
+		}
+		return map[string]string{"token": msg.Token}
+	}
+	service := e.app.Auth.(*auth.BrowserAccounts).Accounts
+	rejecting, err := service.WithMail(accounts.MailConfig{Mail: inbox, Submit: func(func(context.Context)) bool { return false }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = rejecting.DeleteAccount(t.Context(), c.cookies["wishlist_session"].Value, c.cookies["wishlist_csrf"].Value, accounts.DeletionProof{Password: password})
+	if !errors.Is(err, accounts.ErrLimited) || c.get("/me").Status != 200 {
+		t.Fatal("failed submission must keep access")
+	}
+	link := request()
+	check(c.get("/me"), 200)
+	check(e.rpc(key.Token, "tools/list", nil), 200)
+	check(device.post(preview, link), 200)
+	check(device.post(preview, link), 200)
+	check(c.delete(deletion), 204)
+	check(device.post(confirm, link), 400)
+	expired := request()
+	e.clock.Advance(31 * time.Minute)
+	check(device.post(preview, expired), 400)
+	link = request()
+	check(device.post(confirm, link), 202)
+	check(device.post(confirm, link), 400)
+	check(c.get("/me"), 401)
+	check(e.rpc(key.Token, "tools/list", nil), 401)
+	store.DeleteErr = errors.New("store offline")
+	if err := service.RunPendingDeletions(t.Context()); err == nil || len(inbox) != 0 || len(store.Keys()) <= len(files) {
+		t.Fatal("failed cleanup must retain pictures and defer the receipt")
+	}
+	store.DeleteErr = nil
+	for range 2 {
+		if err := service.RunPendingDeletions(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	msg := inbox.next(t, accounts.DeletionCompleted)
+	if msg.Token != "" || msg.Recipient != "first@example.org" || len(inbox) != 0 {
+		t.Fatal("unexpected completion message")
+	}
+	if !reflect.DeepEqual(files, store.Keys()) || !reflect.DeepEqual(rows, e.rows()) {
+		t.Fatal("unexpected data left after cleanup")
+	}
+	check(device.get("/shared/"+first.token), 404)
+	check(device.get("/shared/"+other.token), 200)
+	check(other.owner.get("/me"), 200)
+	check(other.owner.get("/wishes/"+other.wish.Id.String()+"/picture"), 200)
+	check(e.rpc(otherKey.Token, "tools/list", nil), 200)
+}
+
+func TestSharedDeletionUnverified(t *testing.T) {
+	t.Parallel()
+	e := buildMailEnv(t, false, nil, nil, make(capturedMail, 4), func(c *config.Config) { c.SMTP.Host = "smtp.example.org" })
+	c := e.client()
+	c.signup(totpEmail)
+	res := c.post("/v1/accounts/current/deletion", map[string]string{"current_password": password})
+	if res.Status != 202 || !bytes.Contains(res.Body, []byte("accepted")) || c.get("/me").Status != 401 {
+		t.Fatal("expected immediate deletion")
 	}
 }

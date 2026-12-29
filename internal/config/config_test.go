@@ -443,6 +443,18 @@ func TestLoadOIDC(t *testing.T) {
 		}
 		return env
 	}
+	for _, tc := range []struct{ host, icon, want string }{
+		{"accounts.google.com", "", "google"}, {"login.microsoftonline.com", "", "microsoft"}, {"id.example", "", "oidc"}, {"id.example", "keycloak", "keycloak"}, {"accounts.google.com", "keycloak", ""}, {"login.microsoftonline.com", "keycloak", ""}, {"id.example", "google", ""}, {"", "keycloak", ""},
+	} {
+		env := full(map[string]string{"MY_WISHES_OIDC_ISSUER": "https://" + tc.host, "MY_WISHES_OIDC_ICON": tc.icon})
+		if tc.host == "" {
+			env = map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_OIDC_ICON": tc.icon}
+		}
+		cfg, err := config.Load(lookup(env))
+		if (err != nil) != (tc.want == "") || err == nil && cfg.OIDC.Kind != tc.want {
+			t.Errorf("issuer %q icon %q: kind %q error %v", tc.host, tc.icon, cfg.OIDC.Kind, err)
+		}
+	}
 	tests := []struct {
 		name    string
 		env     map[string]string
@@ -581,5 +593,49 @@ func TestOIDCSecretIsRedacted(t *testing.T) {
 	}
 	if got := fmt.Sprintf("%v %+v %#v", cfg.OIDC, cfg.OIDC, cfg.OIDC); strings.Contains(got, "s3cret") {
 		t.Errorf("the secret leaked: %s", got)
+	}
+}
+
+func TestSMTP(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{"MY_WISHES_DATABASE_URL": dsn}
+	load := func() config.SMTP {
+		t.Helper()
+		cfg, err := config.Load(lookup(env))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg.SMTP
+	}
+	if load().Host != "" {
+		t.Fatal("mail enabled by default")
+	}
+	env["MY_WISHES_SMTP_HOST"] = "smtp.example.org"
+	env["MY_WISHES_SMTP_FROM"] = "sender@example.org"
+	if s := load(); s.From.Name != "My Wishes" || s.TLS != "starttls" || s.Port != 587 {
+		t.Fatal("unexpected SMTP defaults")
+	}
+	for key, value := range map[string]string{"USER": "user", "PASSWORD": "pw", "PORT": "65536", "TLS": "off", "HOST": "bad host", "FROM": "a@example.org\r\nBcc: other@example.org"} {
+		name := "MY_WISHES_SMTP_" + key
+		old := env[name]
+		env[name] = value
+		if _, err := config.Load(lookup(env)); err == nil {
+			t.Errorf("accepted invalid %s", key)
+		}
+		env[name] = old
+	}
+	env["MY_WISHES_SMTP_FROM"] = "Example <sender@example.org>"
+	env["MY_WISHES_SMTP_USER"] = "user"
+	path := filepath.Join(t.TempDir(), "password")
+	if err := os.WriteFile(path, []byte("test-password\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env["MY_WISHES_SMTP_PASSWORD_FILE"] = path
+	if s := load(); s.From.Name != "Example" || s.Password.Reveal() != "test-password" || strings.Contains(fmt.Sprint(s), "test-password") {
+		t.Fatal("sender or secret handling")
+	}
+	env["MY_WISHES_SMTP_PASSWORD"] = "duplicate"
+	if _, err := config.Load(lookup(env)); err == nil {
+		t.Fatal("accepted both password sources")
 	}
 }

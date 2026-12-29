@@ -97,9 +97,15 @@ let oidc: 'off' | 'on' | 'fail' = 'off'
 let signupOpen = true
 
 const providerAttempts = new Map<string, string>()
+let smtp = false
+let verified = ''
+let pendingDeletion = ''
 const linked = new Set<string>()
 const challenges = new Map<string, string>()
 function reset() {
+  smtp = false
+  verified = ''
+  pendingDeletion = ''
   challenges.clear()
   providerAttempts.clear()
   linked.clear()
@@ -122,6 +128,7 @@ const mockCode = '123456'
 const mockSecret = 'JBSWY3DPEHPK3PXP'
 const recoveryCodes = () => Array.from({ length: 10 }, (_, i) => `mockc-0000${i}`)
 const ownerBody = (o: Owner) => ({
+  email_confirmation_enabled: smtp,
   id: o.id,
   email: o.email,
   totp_enabled: o.totp?.confirmed ?? false,
@@ -256,6 +263,16 @@ function handle(
     providerAttempts.delete(String(body.attempt_id))
     if (!kind) return problem(410, 'oidc_stale')
     if (oidc === 'fail') return problem(403, 'oidc_refused')
+    if (kind.includes('/credential-changes/'))
+      return {
+        status: 202,
+        body: {
+          kind: 'credential',
+          operation: 'create_api_key',
+          challenge: 'A'.repeat(43),
+          expires_at: new Date(Date.now() + 300000).toISOString(),
+        },
+      }
     if (kind.includes('/deletion/'))
       return {
         status: 202,
@@ -286,7 +303,7 @@ function handle(
         signup: signupOpen,
         passkey: false,
         password_reset: false,
-        providers: oidc === 'off' ? [] : [{ id: 'keycloak', display_name: 'Example ID' }],
+        providers: oidc === 'off' ? [] : [{ id: 'keycloak', display_name: 'Example ID', kind: 'keycloak' }],
       },
     }
   if (path === '/api/v1/sessions/complete') {
@@ -332,7 +349,7 @@ function handle(
           items: linked.has(o.id)
             ? [
                 {
-                  provider: { id: 'keycloak', display_name: 'Example ID' },
+                  provider: { id: 'keycloak', display_name: 'Example ID', kind: 'keycloak' },
                   subject: 'example',
                   removable: !!o.password,
                   linked_at: now(),
@@ -344,8 +361,37 @@ function handle(
       },
     }
   }
+  if (path === '/api/v1/accounts/current/email-confirmation') return { status: 202 }
+  if (path === '/api/v1/email-confirmations/confirm') {
+    verified = owners[0]!.id
+    return { status: 204 }
+  }
+  if (path.startsWith('/api/v1/account-deletions/')) {
+    const target = owners.find((o) => o.id === pendingDeletion)
+    if (!target || body.token !== 'A'.repeat(43)) return problem(400, 'invalid')
+    if (path.endsWith('/preview'))
+      return { status: 200, body: { email: target.email, expires_at: '2030-01-01T10:00:00Z' } }
+    for (const [id, owner] of sessions) if (owner === target.id) sessions.delete(id)
+    pendingDeletion = ''
+    return { status: 202, body: { status: 'accepted' } }
+  }
   if (path.startsWith('/api/v1/accounts/current/')) {
     const op = path.slice('/api/v1/accounts/current/'.length)
+    if (op === 'deletion' && ownerId) {
+      if (method === 'GET')
+        return {
+          status: 200,
+          body: { email_confirmation_required: verified === ownerId, pending: pendingDeletion === ownerId },
+        }
+      if (method === 'DELETE') {
+        pendingDeletion = ''
+        return { status: 204 }
+      }
+      if (verified === ownerId) {
+        pendingDeletion = ownerId
+        return { status: 202, body: { status: 'confirmation_pending' } }
+      }
+    }
     const routes: Record<string, string> = {
       'totp-enrollments': 'totp/setup',
       'totp-enrollments/confirm': 'totp/confirm',
@@ -377,7 +423,7 @@ function handle(
     if (op === 'api-keys') return { ...answer, body: { items: data.items, next_cursor: '' } }
     if (op === 'totp-enrollments') return { ...answer, body: { provisioning_uri: data.uri } }
     if (op === 'totp-enrollments/confirm') return { ...answer, body: { recovery_codes: data.codes } }
-    if (op === 'deletion') return { ...answer, status: 202 }
+    if (op === 'deletion') return { ...answer, status: 202, body: { status: 'accepted' } }
     return answer
   }
   if (path === '/api/auth/signup') {
@@ -970,6 +1016,10 @@ createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`)
   const method = request.method ?? 'GET'
   if (url.pathname === '/health') return void response.writeHead(200).end('ok')
+  if (url.pathname === '/__mock/smtp') {
+    smtp = true
+    return send(response, { status: 204 })
+  }
   if (url.pathname === '/__mock/reset') {
     reset()
     return void response.writeHead(204).end()

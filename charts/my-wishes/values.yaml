@@ -73,7 +73,21 @@ legal:
     # -- Contact for questions about data protection, shown in the privacy policy. Optional: an empty value removes the line.
     dataProtection: ""
 
+smtp:
+  # -- SMTP hostname for email verification and account deletion. Empty disables mail. Change mail settings with all API pods stopped.
+  host: ""
+  # -- TCP port for SMTP.
+  port: 587
+  # -- Require STARTTLS (`starttls`) or use TLS from the start (`tls`).
+  tls: starttls
+  # -- Sender mailbox. Required with a host. A bare address uses the name My Wishes.
+  from: ""
+  # -- Existing Secret with keys `user` and `password`. Empty disables authentication.
+  existingSecret: ""
+
 oidc:
+  # -- Set `MY_WISHES_OIDC_ICON` to `keycloak` to show the Keycloak logo. Google and Microsoft use the issuer host.
+  icon: ""
   # -- URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`MY_WISHES_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider. A first sign-in creates an account, also while `api.signupEnabled` is `false`. The chart refuses a partial setting. Register the redirect URL `https://<host><apiPath>/auth/oidc/callback` at the provider, which `helm install` prints. A new Keycloak identity needs verified email. Owners must link explicitly from Settings if the address is taken. Require fresh authentication with `auth_time` for provider changes. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`.
   issuer: ""
   # -- Client ID the provider gave to the API (`MY_WISHES_OIDC_CLIENT_ID`).

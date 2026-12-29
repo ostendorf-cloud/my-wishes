@@ -1,0 +1,6 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The docs load an unlayered .hidden rule, so the footer's has-[nav]:flex needs the same precedence. */
+footer .hidden:has(> nav) {
+  display: flex;
+}

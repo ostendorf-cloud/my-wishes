@@ -48,13 +48,101 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read the deletion state
+         * @description Tells before a request whether deletion needs an email link and whether a live link is waiting.
+         */
+        get: operations["GetDeletion"];
         put?: never;
         /**
          * Request account deletion
-         * @description Supply the current password or a deletion challenge and any required second factor.
+         * @description Supply the current password or a deletion challenge and any required second factor. With mail and a confirmed address the account stays usable until the person opens the emailed link and confirms within 30 minutes. A new request replaces the link. Otherwise the account is disabled at once. A 429 can also mean that the mail queue is full. Nothing is disabled then and the person can try again.
          */
         post: operations["DeleteAccount"];
+        /**
+         * Withdraw a deletion request
+         * @description Invalidate the emailed link. Repeating the call or calling it without a live link also returns 204. An accepted deletion cannot be withdrawn.
+         */
+        delete: operations["WithdrawDeletion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/account-deletions/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a deletion link
+         * @description Name the account behind the link without spending it. Needs no session. Wrong, expired, withdrawn, replaced and spent links all return 400.
+         */
+        post: operations["PreviewDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/account-deletions/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm account deletion
+         * @description Post after an explicit click and never on page load. Disables the account behind the link, whatever session the browser holds. Unusable links return 400. After 409 the link stays valid until it expires.
+         */
+        post: operations["ConfirmDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/accounts/current/email-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request address confirmation
+         * @description Use only the current session address. Send an empty body.
+         */
+        post: operations["RequestEmailConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/email-confirmations/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a mailbox
+         * @description Consume a confirmation link without a session. Invalid links return 400.
+         */
+        post: operations["ConfirmEmail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1033,6 +1121,11 @@ export interface components {
         SharedAccountSignInProvider: {
             /** @example keycloak */
             id: string;
+            /**
+             * @description Button icon. Treat missing or unknown values as oidc. Known values are google, microsoft, keycloak and oidc.
+             * @example keycloak
+             */
+            kind?: string;
             /** @example Keycloak */
             display_name: string;
         };
@@ -1068,6 +1161,39 @@ export interface components {
             linked_at: string;
             /** @example true */
             removable: boolean;
+        };
+        SharedAccountDeletionResult: {
+            /**
+             * @description The account stays usable while confirmation_pending. It is disabled once accepted.
+             * @example confirmation_pending
+             * @enum {string}
+             */
+            status: "confirmation_pending" | "accepted";
+        };
+        SharedAccountDeletionStatus: {
+            /**
+             * @description False when mail is off or the address is unconfirmed. Deletion then takes effect with the request.
+             * @example true
+             */
+            email_confirmation_required: boolean;
+            /**
+             * @description True while an emailed link can still confirm.
+             * @example false
+             */
+            pending: boolean;
+        };
+        SharedAccountDeletionPreview: {
+            /** @example reader@example.org */
+            email: string;
+            /**
+             * Format: date-time
+             * @example 2030-01-01T00:30:00Z
+             */
+            expires_at: string;
+        };
+        SharedAccountConfirmEmailInput: {
+            /** @example AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA */
+            token: string;
         };
         /**
          * @description Use one first factor and at most one code.
@@ -1352,7 +1478,12 @@ export interface components {
              * @example unauthorized
              * @enum {string}
              */
-            code: "invalid" | "unauthorized" | "forbidden" | "fresh_authentication_required" | "missing" | "method" | "conflict" | "large" | "media" | "limited" | "internal" | "oidc_stale" | "oidc_failed" | "oidc_refused";
+            code: "invalid" | "unauthorized" | "forbidden" | "fresh_authentication_required" | "missing" | "method" | "conflict" | "large" | "media" | "limited" | "internal" | "oidc_stale" | "oidc_failed" | "oidc_refused" | "deletion_refused";
+            /**
+             * @description Stable application code supplied only with deletion_refused.
+             * @example last_owner
+             */
+            reason?: string;
             /** @example Authentication required. */
             detail: string;
         };
@@ -1392,6 +1523,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             email: string;
+            /** @description Whether the owner can request email verification for deletion. */
+            email_confirmation_enabled?: boolean;
             /** @description False for an owner who signs in only through the OpenID Connect provider. Such an owner cannot turn on a second factor. */
             has_password: boolean;
             /** @description Whether the owner has a second factor. */
@@ -1819,6 +1952,30 @@ export interface operations {
             500: components["responses"]["Error"];
         };
     };
+    GetDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current deletion state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAccountDeletionStatus"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
     DeleteAccount: {
         parameters: {
             query?: never;
@@ -1836,11 +1993,149 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Account disabled and cleanup pending. */
+            /** @description Read status. The link is queued or the account is disabled and cleanup is pending. */
             202: {
                 headers: {
-                    /** @description Clear both Lax cookies with Max-Age=0 and past Expires. */
+                    /** @description Only for accepted. Clear both Lax cookies with Max-Age=0 and past Expires. */
                     "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAccountDeletionResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    WithdrawDeletion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No link is live. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    PreviewDeletion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The single-use link from the deletion email. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SharedAccountConfirmEmailInput"];
+            };
+        };
+        responses: {
+            /** @description The link is live. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAccountDeletionPreview"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    ConfirmDeletion: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The single-use link from the deletion email. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SharedAccountConfirmEmailInput"];
+            };
+        };
+        responses: {
+            /** @description Account disabled and cleanup pending. No cookies change. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedAccountDeletionResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    RequestEmailConfirmation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Request accepted. */
+            202: {
+                headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -1848,7 +2143,37 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
-            404: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    ConfirmEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The single-use link from the verification email. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedAccountConfirmEmailInput"];
+            };
+        };
+        responses: {
+            /** @description Link consumed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             413: components["responses"]["Error"];
             415: components["responses"]["Error"];
             429: components["responses"]["Error"];

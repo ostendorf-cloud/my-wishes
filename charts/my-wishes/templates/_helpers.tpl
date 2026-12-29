@@ -208,7 +208,7 @@ empty. A partial setting fails the render, so nobody installs a half-set provide
 {{- end -}}
 {{- if and $o.issuer $o.clientId $o.existingSecret -}}
 true
-{{- else if or $o.issuer $o.clientId $o.existingSecret $o.name $o.requiredValue $o.requiredClaim -}}
+{{- else if or $o.issuer $o.clientId $o.existingSecret $o.name $o.icon $o.requiredValue $o.requiredClaim -}}
 {{- fail "set oidc.issuer, oidc.clientId and oidc.existingSecret together, or none of the oidc values" -}}
 {{- end -}}
 {{- end }}
@@ -225,6 +225,10 @@ true
     secretKeyRef:
       name: {{ .Values.oidc.existingSecret }}
       key: {{ .Values.oidc.secretKey }}
+{{- with .Values.oidc.icon }}
+- name: MY_WISHES_OIDC_ICON
+  value: {{ . | quote }}
+{{- end }}
 {{- with .Values.oidc.name }}
 - name: MY_WISHES_OIDC_NAME
   value: {{ . | quote }}

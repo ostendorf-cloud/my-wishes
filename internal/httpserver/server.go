@@ -45,7 +45,13 @@ type Authenticator interface {
 var accountPatterns = []string{
 	"GET /api/v1/sign-in-methods",
 	"GET /api/v1/accounts/current/sign-in-methods",
+	"GET /api/v1/accounts/current/deletion",
 	"POST /api/v1/accounts/current/deletion",
+	"DELETE /api/v1/accounts/current/deletion",
+	"POST /api/v1/account-deletions/preview",
+	"POST /api/v1/account-deletions/confirm",
+	"POST /api/v1/accounts/current/email-confirmation",
+	"POST /api/v1/email-confirmations/confirm",
 	"POST /api/v1/accounts/current/deletion/oidc/start",
 	"POST /api/v1/accounts/current/credential-changes/oidc/start",
 	"POST /api/v1/accounts/current/totp/recovery-codes",

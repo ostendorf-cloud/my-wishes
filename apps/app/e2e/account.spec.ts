@@ -2,6 +2,7 @@
 import { secureApp } from './https'
 import {
   apiOrigin,
+  signOutOwner,
   button,
   enableFactor,
   expect,
@@ -17,10 +18,10 @@ import {
 const action = 'Delete account'
 test('a password confirms deletion and all sessions end', async ({ page }) => {
   await signUp(page)
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/settings?tab=data')
   let sent = 0
   page.on('request', (req) => {
-    if (req.url().endsWith('/current/deletion')) sent++
+    if (req.method() === 'POST' && req.url().endsWith('/current/deletion')) sent++
   })
   await button(page, action).click()
   const dialog = page.getByRole('dialog')
@@ -43,6 +44,7 @@ test('a password confirms deletion and all sessions end', async ({ page }) => {
 test('deletion with an enrolled factor and a recovery code', async ({ page }) => {
   await signUp(page)
   await enableFactor(page)
+  await page.goto('/en-US/settings?tab=data')
   await button(page, action).click()
   await button(page, 'Recovery code').click()
   await page.getByLabel('Current password').fill('correct horse battery')
@@ -54,7 +56,7 @@ test('a provider owner confirms deletion with a fresh provider sign-in', async (
   await request.post(apiOrigin + '/__mock/oidc')
   await providerLogin(page)
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/settings?tab=data')
   await button(page, action).click()
   await submit(page, action)
   await expect(page).toHaveURL(/account\/return$/)
@@ -62,11 +64,31 @@ test('a provider owner confirms deletion with a fresh provider sign-in', async (
   await submit(page, action)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })
+test('provider confirmation returns to Data with the pending deletion email', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/oidc')
+  await request.post(apiOrigin + '/__mock/smtp')
+  await providerLogin(page)
+  await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+  await page.goto('/en-US/confirm-email#' + 'B'.repeat(43))
+  await button(page, 'Confirm email').click()
+  await submit(page, 'Confirm email')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await page.goto('/en-US/settings?tab=data')
+  await button(page, action).click()
+  await submit(page, 'Send link')
+  await expect(page).toHaveURL(/account\/return$/)
+  await submit(page, 'Send link')
+  await expect(page).toHaveURL(/settings\?tab=data$/)
+  await expect(page.getByText('We sent an email to oidc@example.com')).toBeVisible()
+  await expect(button(page, 'Withdraw request')).toBeVisible()
+})
 test('explicit linking, return to settings and unlinking', async ({ page, request }) => {
   await signUp(page)
   await request.post(apiOrigin + '/__mock/oidc')
   await page.goto('/en-US/settings')
-  await page.getByRole('button', { name: /Connect.*Example ID/ }).click()
+  const connect = button(page, 'Connect Example ID')
+  await expect(connect.locator('img:visible')).toBeVisible()
+  await connect.click()
   await submit(page, 'Connect')
   const unlink = page.getByRole('button', { name: /Disconnect.*Example ID/ })
   await expect(unlink).toBeVisible()
@@ -86,7 +108,7 @@ test('closed signup hides registration but keeps sign-in available', async ({ pa
 test('a guest taking a wish does not change the deletion warning', async ({ page, browser }) => {
   await signUp(page)
   const link = await listWithWish(page)
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/settings?tab=data')
   await button(page, action).click()
   const dialog = page.getByRole('dialog')
   const text = await dialog.innerText()
@@ -111,7 +133,7 @@ for (const [locale, label] of [
   test('deletion dialog fits a phone in ' + locale, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 })
     await signUp(page)
-    await page.goto('/' + locale + '/settings')
+    await page.goto('/' + locale + '/settings?tab=data')
     await button(page, label).focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('dialog')).toBeVisible()
@@ -133,7 +155,8 @@ test('HTTPS binds the owner cookies to the app host and signs out with CSRF', as
     expect(cookies.some((c) => c.name === '__Host-wishlist_session' && c.secure && c.httpOnly)).toBe(true)
     expect(cookies.some((c) => c.name === '__Host-wishlist_csrf' && c.secure && !c.httpOnly)).toBe(true)
     await enableFactor(page)
-    await button(page, 'Sign out').click()
+    await page.goto('/en-US/settings?tab=data')
+    await signOutOwner(page)
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
     await login(page)
     await button(page, 'Recovery code').click()
@@ -141,4 +164,62 @@ test('HTTPS binds the owner cookies to the app host and signs out with CSRF', as
     await submit(page, 'Confirm sign-in')
     await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
   })
+})
+
+test('verify first, withdraw a pending request and explicitly confirm a new link', async ({
+  page,
+  request,
+  browser,
+}) => {
+  await request.post(apiOrigin + '/__mock/smtp')
+  await signUp(page)
+  const data = '/en-US/settings?tab=data'
+  await page.goto(data)
+  await button(page, action).click()
+  await expect(page.getByRole('dialog')).toContainText('deleted at once')
+  await button(page, 'Cancel').click()
+  await button(page, 'Send confirmation').click()
+  await submit(page, 'Send confirmation')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await page.goto('/en-US/confirm-email#' + 'B'.repeat(43))
+  await expect(page).toHaveURL(/confirm-email$/)
+  await button(page, 'Confirm email').click()
+  await submit(page, 'Confirm email')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  const send = async () => {
+    await page.goto(data)
+    await button(page, action).click()
+    await page.getByLabel('Current password').fill('correct horse battery')
+    await submit(page, 'Send link')
+    await expect(button(page, 'Withdraw request')).toBeVisible()
+  }
+  await send()
+  await page.reload()
+  await button(page, 'Withdraw request').click()
+  await expect(button(page, action)).toBeVisible()
+  await send()
+  const other = await browser.newPage()
+  await signUp(other, 'second@example.com')
+  const link = '/en-US/account-deletion#' + 'A'.repeat(43)
+  for (let i = 0; i < 2; i++) {
+    await other.goto(link)
+    await expect(other).toHaveURL(/account-deletion$/)
+    await expect(other.getByText('ada@example.com')).toBeVisible()
+    await expect(other.getByText(/The link works until/)).toBeVisible()
+  }
+  await page.reload()
+  await expect(button(page, 'Withdraw request')).toBeVisible()
+  await button(other, 'Delete account for good').click()
+  await expect(other.getByText(/closed/)).toBeVisible()
+  await other.goto('/en-US/settings')
+  await expect(other.getByText('second@example.com')).toBeVisible()
+  await other.close()
+  await page.reload()
+  await expect(page).toHaveURL(/login/)
+})
+test('invalid deletion fragments never offer confirmation', async ({ page }) => {
+  await page.goto('/en-US/account-deletion#invalid')
+  await expect(page.getByText(/link no longer works/)).toBeVisible()
+  await expect(page).toHaveURL(/account-deletion$/)
+  await expect(button(page, 'Delete account for good')).toHaveCount(0)
 })

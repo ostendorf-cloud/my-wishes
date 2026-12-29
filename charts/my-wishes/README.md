@@ -321,6 +321,7 @@ Kubernetes: `>=1.30.0-0`
 | objectStore.secretKeyKey | string | `"secret-key"` | Key of the secret key in that Secret. |
 | oidc.clientId | string | `""` | Client ID the provider gave to the API (`MY_WISHES_OIDC_CLIENT_ID`). |
 | oidc.existingSecret | string | `""` | Name of an existing Secret that holds the client secret (`MY_WISHES_OIDC_CLIENT_SECRET`). The chart does not create it. |
+| oidc.icon | string | `""` | Set `MY_WISHES_OIDC_ICON` to `keycloak` to show the Keycloak logo. Google and Microsoft use the issuer host. |
 | oidc.issuer | string | `""` | URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`MY_WISHES_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider. A first sign-in creates an account, also while `api.signupEnabled` is `false`. The chart refuses a partial setting. Register the redirect URL `https://<host><apiPath>/auth/oidc/callback` at the provider, which `helm install` prints. A new Keycloak identity needs verified email. Owners must link explicitly from Settings if the address is taken. Require fresh authentication with `auth_time` for provider changes. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`. |
 | oidc.name | string | `""` | Name on the sign-in button (`MY_WISHES_OIDC_NAME`). Empty uses the host of the issuer. |
 | oidc.requiredClaim | string | `""` | Name of the claim of the ID token that holds `requiredValue` (`MY_WISHES_OIDC_REQUIRED_CLAIM`). Empty means `groups`. Set it only with `requiredValue`. |
@@ -330,6 +331,11 @@ Kubernetes: `>=1.30.0-0`
 | serviceMonitorEnabled | bool | `false` | Create a ServiceMonitor for the API, the app, the docs and the landing page. It needs the CRD of the Prometheus Operator. |
 | serviceMonitorInterval | string | `"30s"` | Scrape interval. |
 | serviceMonitorLabels | object | `{}` | Extra labels of the ServiceMonitors, for example the release label the operator selects on. |
+| smtp.existingSecret | string | `""` | Existing Secret with keys `user` and `password`. Empty disables authentication. |
+| smtp.from | string | `""` | Sender mailbox. Required with a host. A bare address uses the name My Wishes. |
+| smtp.host | string | `""` | SMTP hostname for email verification and account deletion. Empty disables mail. Change mail settings with all API pods stopped. |
+| smtp.port | int | `587` | TCP port for SMTP. |
+| smtp.tls | string | `"starttls"` | Require STARTTLS (`starttls`) or use TLS from the start (`tls`). |
 | testImage.digest | string | `"sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"` | Digest of the test image. The default pins the tag. Renovate keeps all three values current. |
 | testImage.repository | string | `"curlimages/curl"` | Repository of the image of `helm test`, a small image with `curl`. The test requests the app and the API through their Services. |
 | testImage.tag | string | `"8.24.0"` | Tag of the test image. |
