@@ -83,7 +83,7 @@ test('an owner who signs in only through the provider can set up a second factor
   await request.post(`${apiOrigin}/__mock/oidc?mode=on`)
   await providerLogin(page)
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account/security')
   await expect(button(page, 'Set up an authenticator')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Change password' })).toHaveCount(0)
 })
@@ -770,8 +770,8 @@ test.describe('with sign-up closed', () => {
 })
 
 const headers = [
-  { locale: 'en-US', links: ['Your lists', 'Settings'], signOut: 'Account menu ada@example.com' },
-  { locale: 'de-DE', links: ['Deine Listen', 'Einstellungen'], signOut: 'Kontomenü ada@example.com' },
+  { locale: 'en-US', links: ['Your lists'], signOut: 'Account menu ada@example.com' },
+  { locale: 'de-DE', links: ['Deine Listen'], signOut: 'Kontomenü ada@example.com' },
 ]
 for (const { locale, links, signOut } of headers) {
   test(`the header has two rows on a phone in ${locale}`, async ({ page }) => {

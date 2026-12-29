@@ -8,6 +8,7 @@ session.clear()
 const handoff = await takeProviderReturn(useRouter(), $accounts)
 const { t } = useI18n()
 const localePath = useLocalePath()
+useHead({ title: () => t('accounts.verify') })
 </script>
 <template>
   <section class="grid min-w-0 gap-4">

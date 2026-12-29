@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  accountDestination,
   bareSharePath,
   guardSession,
   pathBelowLocale,
@@ -169,3 +170,20 @@ it.each(['/account-deletion', '/confirm-email'])(
     expect(safeReturnPath(path, locales)).toBeNull()
   },
 )
+
+it.each(['profile', 'security', 'api-keys'])('requires sign-in for %s and keeps the locale', async (page) => {
+  const path = '/de-DE/account/' + page
+  const result = await guardSession({ path, fullPath: path }, null, { ...deps(null), locale: 'de-DE' })
+  expect(result).toEqual({ redirect: '/de-DE/login?return_to=' + encodeURIComponent(path) })
+})
+
+it.each([
+  ['general', '#appearance', 'profile'],
+  ['tokens', '', 'api-keys'],
+  ['data', '', 'security'],
+  [undefined, '#security', 'security'],
+  [undefined, '#refused-calls', 'api-keys'],
+  ['https://example.com', '', 'profile'],
+])('redirects tab %s and anchor %s within the account area', (tab, hash, page) => {
+  expect(accountDestination(tab, hash)).toBe('/account/' + page)
+})

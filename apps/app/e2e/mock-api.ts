@@ -10,6 +10,8 @@ const port = Number(process.env.E2E_API_PORT ?? 8787)
 const appOrigin = process.env.E2E_APP_ORIGIN ?? `http://127.0.0.1:${process.env.E2E_APP_PORT ?? 4173}`
 
 interface Owner {
+  displayName?: string | null
+  avatar?: { version: string; bytes: Buffer }
   id: string
   email: string
   password: string
@@ -336,6 +338,37 @@ function handle(
   }
   if (path === '/api/v1/accounts') path = '/api/auth/signup'
   if (path === '/api/v1/sessions/current') path = writing ? '/api/auth/logout' : '/api/me'
+  const profile = '/api/v1/accounts/current/profile'
+  if (path === profile || path === profile + '/picture' || path.includes('/pictures/')) {
+    const owner = owners.find((o) => o.id === ownerId)
+    if (!owner) return problem(401, 'unauthorized')
+    if (writing && (!jar.wishlist_csrf || request.headers['x-csrf-token'] !== jar.wishlist_csrf))
+      return problem(403, 'forbidden')
+    if (path.includes('/pictures/')) {
+      if (!owner.avatar || path !== '/api/v1/accounts/' + owner.id + '/pictures/' + owner.avatar.version)
+        return problem(404, 'missing')
+      return {
+        status: 200,
+        raw: owner.avatar.bytes,
+        headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-cache' },
+      }
+    }
+    if (path === profile && method === 'PUT') {
+      owner.displayName = body.display_name === null ? null : String(body.display_name).trim()
+    } else if (method === 'PUT') {
+      if (sniff(rawBody) !== 'image/jpeg') return problem(400, 'invalid')
+      owner.avatar = { version: randomUUID(), bytes: rawBody }
+    } else if (method === 'DELETE') delete owner.avatar
+    return {
+      status: 200,
+      body: {
+        account_id: owner.id,
+        email: owner.email,
+        display_name: owner.displayName ?? null,
+        picture_version: owner.avatar?.version ?? null,
+      },
+    }
+  }
   if (path === '/api/v1/accounts/current/sign-in-methods') {
     const o = owners.find((o) => o.id === ownerId)
     if (!o) return problem(401, 'unauthorized')

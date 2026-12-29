@@ -107,3 +107,10 @@ export function bareSharePath(path: string, locales: readonly string[]): string 
   const match = /^\/s\/([^/]+)\/?$/.exec(path)
   return match?.[1] ?? null
 }
+
+export function accountDestination(tab: unknown, hash: string) {
+  if (tab === 'tokens' || hash === '#api-tokens' || hash === '#refused-calls') return '/account/api-keys'
+  if (tab === 'data' || tab === 'security' || hash === '#security' || hash === '#delete')
+    return '/account/security'
+  return '/account/profile'
+}

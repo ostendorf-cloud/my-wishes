@@ -1,10 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 import { accountDeletionLabels, type AccountDeletionLabels, type AccountLabels } from '#ui/accounts'
 
-export function useAccountLabels() {
+export function useAccountLabels(editProfile = false) {
   const { t, locale } = useI18n()
   return computed<AccountLabels & { connectProvider: string; accountDeletion: AccountDeletionLabels }>(
     () => ({
+      editor: editProfile
+        ? {
+            name: t('editor.name'),
+            hint: t('editor.hint'),
+            saveName: t('editor.saveName'),
+            clear: t('editor.clear'),
+            picture: t('editor.picture'),
+            replace: t('editor.replace'),
+            remove: t('editor.remove'),
+            savePicture: t('editor.savePicture'),
+            preview: t('editor.preview'),
+            horizontal: t('editor.horizontal'),
+            vertical: t('editor.vertical'),
+            zoom: t('editor.zoom'),
+            invalidName: t('editor.invalidName'),
+            invalidPicture: t('editor.invalidPicture'),
+            large: t('editor.large'),
+          }
+        : undefined,
       accountDeletion: {
         ...accountDeletionLabels[locale.value],
         sent: accountDeletionLabels[locale.value].sent + ' ' + t('accounts.withdrawHelp'),

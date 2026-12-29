@@ -7,6 +7,20 @@ const { locale, languages, choose } = useLanguageChoice()
 const { t } = useI18n()
 const localePath = useLocalePath()
 const session = useSessionStore()
+const links = useAccountLinks()
+const route = useRoute()
+watch(
+  () => session.owner?.id,
+  (id) => {
+    // The editor loads its own profile through useAccounts.
+    if (!id || session.profile || route.path === localePath('/account/profile')) return
+    const here = route.fullPath
+    void session.loadProfile(id, () => {
+      if (route.fullPath === here) void navigateTo({ path: localePath('/login'), query: { return_to: here } })
+    })
+  },
+  { immediate: true },
+)
 const notify = useNotify()
 useFocusMainHeading()
 
@@ -51,22 +65,16 @@ async function signOut() {
           >
             {{ t('nav.lists') }}
           </NuxtLink>
-          <NuxtLink
-            :to="localePath('/settings')"
-            class="inline-flex min-h-11 items-center rounded-sm px-2 text-sm underline-offset-4 hover:underline md:min-h-9"
-          >
-            {{ t('nav.settings') }}
-          </NuxtLink>
         </nav>
         <div class="ml-auto flex items-center gap-2 md:ml-0 md:gap-4">
           <CustomUserMenu
             v-if="session.owner"
             variant="button"
             :account-id="session.owner.id"
-            :name="session.owner.email"
+            :name="session.profile?.displayName || session.owner.email"
+            :picture-url="session.profile?.pictureUrl"
             :model-value="locale"
             :locales="languages"
-            :settings-to="localePath('/settings')"
             :labels="{
               menu: t('nav.userMenu'),
               language: t('accounts.language'),
@@ -79,7 +87,14 @@ async function signOut() {
             }"
             @update:model-value="choose"
             @sign-out="signOut"
-          />
+          >
+            <UiDropdownMenuLabel v-if="session.profile?.displayName" class="break-all font-normal">{{
+              session.owner.email
+            }}</UiDropdownMenuLabel>
+            <UiDropdownMenuItem v-for="link in links" :key="link.to" as-child>
+              <NuxtLink :to="link.to">{{ link.label }}</NuxtLink>
+            </UiDropdownMenuItem>
+          </CustomUserMenu>
         </div>
       </div>
     </header>

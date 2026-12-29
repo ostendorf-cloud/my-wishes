@@ -31,7 +31,7 @@ test('turn on, sign in with a code and with a recovery code, then turn off', asy
   await page.getByLabel('Recovery code').fill('mockc-00001')
   await submit(page, 'Confirm sign-in')
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account/security')
   await expect(page.getByText('Recovery codes left 9')).toBeVisible()
   const action = 'Turn off two-step verification'
   await button(page, action).click()
@@ -45,7 +45,7 @@ test('turn on, sign in with a code and with a recovery code, then turn off', asy
 })
 test('cancel returns to the first step', async ({ page }) => {
   await signUp(page)
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account/security')
   await button(page, 'Set up an authenticator').click()
   await submit(page, 'Set up an authenticator')
   await expect(page.getByRole('dialog')).toContainText('otpauth://')
@@ -90,7 +90,7 @@ for (const [locale, text] of [
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.setViewportSize({ width: 360, height: 740 })
     await signUp(page)
-    await page.goto('/' + locale + '/settings')
+    await page.goto('/' + locale + '/account/security')
     await button(page, text.setup).click()
     await submit(page, text.setup)
 

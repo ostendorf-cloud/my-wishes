@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
+  tinyPng,
   button,
   submit,
   enableFactor,
@@ -12,20 +13,22 @@ import {
   expectNoSidewaysScroll,
 } from './fixtures'
 for (const locale of ['en-US', 'de-DE']) {
-  test('settings groups and old token link in ' + locale, async ({ page }) => {
+  test('account pages and old token link in ' + locale, async ({ page }) => {
     await signUp(page)
     await page.setViewportSize({ width: 360, height: 740 })
     await page.goto('/' + locale + '/tokens?keep=1')
-    await expect(page).toHaveURL(/settings\?keep=1&tab=tokens/)
+    await expect(page).toHaveURL(/account\/api-keys\?keep=1/)
     await expect(page.locator('main h1')).toHaveCount(1)
     await expect(page.locator('main nav a')).toHaveText(
-      locale === 'en-US' ? ['General', 'API tokens', 'Data'] : ['Allgemein', 'API-Token', 'Daten'],
+      locale === 'en-US'
+        ? ['Profile', 'Sign-in and security', 'API keys']
+        : ['Profil', 'Anmeldung und Sicherheit', 'API-Schlüssel'],
     )
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme })
-      for (const id of ['api-tokens', 'security', 'delete']) {
+      for (const id of ['api-tokens', 'security', 'account']) {
         await page.goto('/' + locale + '/settings#' + id)
-        await expect(page.locator('#' + id + ' h2')).toBeVisible()
+        await expect(page.locator('#' + id)).toBeVisible()
         await expectNoSidewaysScroll(page)
         await expectAccessible(page)
       }
@@ -50,24 +53,24 @@ test('account menu keyboard preferences and settings', async ({ page }) => {
   await expect(page.locator('html')).toHaveClass(/dark/)
   expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe('de-DE')
   await page.getByRole('button', { name: /Kontomenü/ }).press('Enter')
-  await page.getByRole('menuitem', { name: 'Einstellungen' }).press('Enter')
-  await expect(page).toHaveURL(/de-DE\/settings$/)
+  await page.getByRole('menuitem', { name: 'Profil' }).press('Enter')
+  await expect(page).toHaveURL(/de-DE\/account\/profile$/)
 })
 
-test('data reloads after setup and back closes its dialog', async ({ page }) => {
+test('security uses the newly enrolled factor and Back closes the dialog', async ({ page }) => {
   await signUp(page)
   await page.goto('/en-US/settings?tab=data')
   await expect(button(page, 'Delete account')).toBeVisible()
-  await page.getByRole('link', { name: 'General', exact: true }).click()
+  await page.getByRole('link', { name: 'Profile', exact: true }).click()
+  await page.getByRole('link', { name: 'Sign-in and security', exact: true }).click()
   await enableFactor(page, false)
-  await page.getByRole('link', { name: 'Data', exact: true }).click()
   await button(page, 'Delete account').click()
   await expect(button(page, 'Recovery code')).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('dialog')).toBeHidden()
 })
 
-test('appearance preserves the group and fragment', async ({ page }) => {
+test('appearance preserves the profile path and fragment', async ({ page }) => {
   await signUp(page)
   await page.goto('/en-US/settings?tab=general#appearance')
   const card = page.locator('#appearance')
@@ -76,7 +79,7 @@ test('appearance preserves the group and fragment', async ({ page }) => {
   await expect(page.locator('html')).toHaveClass(/dark/)
   await card.getByRole('button', { name: /Language/ }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
-  await expect(page).toHaveURL(/de-DE\/settings\?tab=general#appearance$/)
+  await expect(page).toHaveURL(/de-DE\/account\/profile#appearance$/)
 })
 
 test('a provider token returns to tokens', async ({ page, request }) => {
@@ -93,13 +96,13 @@ test('a provider token returns to tokens', async ({ page, request }) => {
   await submit(page, 'Create API token')
   await expect(button(page, 'Copy token')).toBeVisible()
   await button(page, 'Close').first().click()
-  await expect(page).toHaveURL(/settings\?tab=tokens$/)
+  await expect(page).toHaveURL(/account\/api-keys$/)
 })
 
 test('a token stays available across browser history', async ({ page }) => {
   await signUp(page)
   await page.goto('/en-US/settings')
-  await page.getByRole('link', { name: 'API tokens', exact: true }).click()
+  await page.getByRole('link', { name: 'API keys', exact: true }).click()
   await button(page, 'Create API token').click()
   await page.getByLabel('Token name').fill('Reader')
   await page.getByLabel('Scope').fill('read')
@@ -119,6 +122,78 @@ test('sign-in keeps the original token destination', async ({ page }) => {
   await page.getByLabel('Email address').fill('reader@example.com')
   await page.getByLabel('New password').fill('correct horse battery')
   await submit(page, 'Create account')
-  await expect(page).toHaveURL(/settings\?tab=tokens$/)
+  await expect(page).toHaveURL(/account\/api-keys$/)
   await expect(button(page, 'Create API token')).toBeVisible()
+})
+
+test('profile updates the menu, survives reload and clears private details', async ({ page }) => {
+  await signUp(page)
+  await page.getByRole('button', { name: /Account menu/ }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Profile' }).press('Enter')
+  const field = page.getByLabel('Display name')
+  await field.fill('  Test Owner  ')
+  await button(page, 'Save name').click()
+  const menu = button(page, 'Account menu Test Owner')
+  await expect(menu).toBeVisible()
+  await menu.click()
+  await expect(page.getByRole('menu').getByText('ada@example.com')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+  await page.getByLabel('Upload picture').setInputFiles(tinyPng)
+  await button(page, 'Save picture').click()
+  const image = menu.locator('img')
+  await expect(image).toBeVisible()
+  const first = await image.getAttribute('src')
+  await page.reload()
+  await expect(field).toHaveValue('Test Owner')
+  await expect(image).toHaveAttribute('src', first!)
+  await page.getByLabel('Replace picture').setInputFiles(tinyPng)
+  await button(page, 'Save picture').click()
+  await expect(image).not.toHaveAttribute('src', first!)
+  await button(page, 'Remove picture').click()
+  await expect(menu).toHaveText('TO')
+  await button(page, 'Clear name').click()
+  await expect(button(page, 'Account menu ada@example.com')).toBeVisible()
+})
+test.describe('profile retry', () => {
+  test.use({ allowStatuses: [500] })
+  test('profile outage keeps the menu usable and allows retry', async ({ page }) => {
+    await signUp(page)
+    await page.route('**/current/profile', (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/problem+json',
+        json: { code: 'internal', status: 500, detail: 'Unavailable' },
+      }),
+    )
+    await page.goto('/en-US/account/profile')
+    await button(page, 'Account menu ada@example.com').click()
+    await expect(page.getByRole('menuitem', { name: 'API keys' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.unroute('**/current/profile')
+    await button(page, 'Try again').click()
+    await expect(page.getByLabel('Display name')).toBeVisible()
+  })
+  test('failed edit keeps saved identity and draft', async ({ page }) => {
+    await signUp(page)
+    await page.goto('/en-US/account/profile')
+    const field = page.getByLabel('Display name')
+    await field.fill('New name')
+    await page.route(
+      '**/current/profile',
+      (route) =>
+        route.fulfill({
+          status: 500,
+          contentType: 'application/problem+json',
+          json: { code: 'internal', status: 500, detail: 'Unavailable' },
+        }),
+      { times: 1 },
+    )
+    await button(page, 'Save name').click()
+    await expect(button(page, 'Save name')).toBeEnabled()
+    await expect(button(page, 'Account menu ada@example.com')).toBeVisible()
+    await expect(field).toHaveValue('New name')
+    await button(page, 'Save name').click()
+    await expect(button(page, 'Account menu New name')).toBeVisible()
+  })
 })
