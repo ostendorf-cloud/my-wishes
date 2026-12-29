@@ -77,13 +77,13 @@ PIN = re.compile(
 def postgres_image(path: Path) -> str:
     """Read only direct block mappings and a single literal image from Compose."""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = path.read_text(encoding="utf-8").split("\n")
     except (OSError, UnicodeError) as error:
         raise ValueError(f"{path}: {IMAGE_KEY}: cannot read file: {error}") from error
 
     block = []
     for number, line in enumerate(lines, 1):
-        content = re.sub(r"\s+#.*$", "", line).strip()
+        content = re.sub(r"[ \t]+#.*$", "", line).strip(" \t")
         if content and not content.startswith("#"):
             block.append((number, len(line) - len(line.lstrip(" ")), content))
 
@@ -98,7 +98,7 @@ def postgres_image(path: Path) -> str:
                 if selected:
                     children.append((number, depth, content))
                 continue
-            entry = re.fullmatch(r"([\w.-]+)\s*:(?:\s+(.*))?", content)
+            entry = re.fullmatch(r"([\w.-]+)[ \t]*:(?:[ \t]+(.*))?", content)
             if depth < indent or not entry:
                 raise ValueError(f"{path}:{number}: {IMAGE_KEY}: expected a block mapping")
             selected = entry[1] == key

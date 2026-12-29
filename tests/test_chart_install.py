@@ -121,6 +121,9 @@ class PostgresImageTest(unittest.TestCase):
                 (None, "cannot read"),
                 (service + "    labels:\n  " + image, "missing"),
                 (service + f"    image: postgres@sha256:{digest}", "literal"),
+                (service + image.replace("image:", "image\u00a0:"), "mapping"),
+                (service + image.rstrip() + "\u00a0", "literal"),
+                (service + image.rstrip() + "\u2028", "literal"),
                 (service + image.rstrip() + "a", "literal"),
                 (service + "    image: postgres:18@sha256:xyz", "literal"),
                 (service + "    image: ${POSTGRES_IMAGE}", "literal"),
@@ -141,7 +144,7 @@ class PostgresImageTest(unittest.TestCase):
                     self.assertIn(str(path), message)
                     self.assertIn("services.postgres.image", message)
                     self.assertIn(reason, message)
-                    if reason == "literal":
+                    if reason in ("literal", "mapping") and content and content.startswith(service):
                         self.assertIn(":3:", message)
 
 
