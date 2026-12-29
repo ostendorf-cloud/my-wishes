@@ -135,6 +135,13 @@ async function signedIn(page: Page, apiOrigin: string) {
     return answer({ type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' }, 404)
   })
 
+  // The account client uses the app's same-origin proxy even when /me uses a separate API origin.
+  await page.route(`${origin}/api/v1/accounts/current/profile`, (route) =>
+    route.fulfill(
+      json({ account_id: id(1), email: 'ada@example.com', display_name: 'Ada', picture_version: null }),
+    ),
+  )
+
   await page.goto(at('/en-US'), { waitUntil: 'networkidle' })
   await expectFooterVersion(page, 'en-US')
   const check = async (label: string, probe: () => Promise<unknown>) => {
@@ -156,7 +163,7 @@ async function signedIn(page: Page, apiOrigin: string) {
     ['Theme', 'Dark'],
   ] as const) {
     await check(`the ${option} menu`, async () => {
-      await page.getByRole('button', { name: /^Account menu/ }).click()
+      await page.getByRole('button', { name: 'Account menu Ada', exact: true }).click()
       await page.getByRole('menuitem', { name: option }).press('ArrowRight')
       const item = page.getByRole('menuitemradio', { name: choice })
       await item.waitFor({ timeout: 5000 })
