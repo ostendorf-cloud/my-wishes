@@ -15,19 +15,17 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Page } from '@playwright/test'
 import sharp from 'sharp'
+import { screenshotPorts } from './screenshot-ports.ts'
 import { locales } from '../shared/settings.ts'
 import { shotHeight, shotName, shotScales, shotWidth, themes } from '../shared/shots.ts'
 
 const appDir = fileURLToPath(new URL('../../app', import.meta.url))
 const outDir = fileURLToPath(new URL('../public/screenshots', import.meta.url))
 const docsDir = fileURLToPath(new URL('../../docs/public/pictures', import.meta.url))
-// The mock API allows the origin of the static build on port 4173 only, so the ports are the ones
-// of the browser tests of the app. Stop `task check:web-e2e` before this task.
 const zoomOut = 1.25
-const apiPort = 8787
-const appPort = 4173
-const apiOrigin = `http://127.0.0.1:${apiPort}`
-const appOrigin = `http://127.0.0.1:${appPort}`
+const ports = await screenshotPorts()
+const apiOrigin = `http://127.0.0.1:${ports.E2E_API_PORT}`
+const appOrigin = `http://127.0.0.1:${ports.E2E_APP_PORT}`
 
 // What the picture shows: the page a guest opens from the link of a list. Two other guests took and
 // pledged before, so the page shows a wish that is taken, one that is partly taken, one with a
@@ -280,9 +278,9 @@ async function waitFor(url: string) {
 }
 
 try {
-  start('e2e/mock-api.ts', { E2E_API_PORT: String(apiPort) })
+  start('e2e/mock-api.ts', { ...ports, E2E_APP_ORIGIN: appOrigin })
   start('e2e/static-server.ts', {
-    E2E_APP_PORT: String(appPort),
+    E2E_APP_PORT: ports.E2E_APP_PORT,
     E2E_API_URL: apiOrigin,
   })
   await waitFor(`${apiOrigin}/health`)

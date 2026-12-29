@@ -210,6 +210,23 @@ try {
   if (cookies.length > 0)
     problems.push(`loading the pages set the cookie ${cookies.map((cookie) => cookie.name).join(', ')}`)
 
+  // The last page above is the login operation. Choosing a sample can set a preference cookie.
+  for (const [language, snippet] of [
+    ['Python', 'import requests'],
+    ['Go', 'http.NewRequest'],
+  ] as const) {
+    await page.getByRole('tab', { name: language, exact: true }).click()
+    const sample = page.getByRole('tabpanel').locator('code').filter({ hasText: snippet })
+    await expect(sample).toBeVisible()
+    await expect
+      .poll(() =>
+        sample
+          .locator('span')
+          .evaluateAll((spans) => new Set(spans.map((span) => getComputedStyle(span).color)).size),
+      )
+      .toBeGreaterThan(1)
+  }
+
   // Compare the prerendered page with the hydrated one, including static-server substitutions.
   const staticPage = await browser.newPage({
     javaScriptEnabled: false,
