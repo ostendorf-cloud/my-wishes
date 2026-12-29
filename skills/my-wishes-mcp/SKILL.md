@@ -19,7 +19,8 @@ license: Apache-2.0
 
 ## Tools
 
-- Read scope: `list_lists`, `get_list` (the list with its wishes).
+- Read scope: `list_lists`, `get_list` (the list with its wishes), `export_list_pdf`.
+- Call `export_list_pdf` with `list_id` and optionally `locale` (`en-US` for Letter by default or `de-DE` for A4). Save the embedded `application/pdf` resource as a file. The PDF contains active wishes in saved order. It never includes the guest link. Do not request one.
 - Write scope adds `create_list`, `update_list`, `create_wish`, `update_wish`, `set_wish_picture`, `delete_wish`.
 - The `picture_url` of `set_wish_picture` leads straight to a picture file, not to a page.
 - A token with the scope read sees only the read tools. A write tool called with it is refused and the owner sees the refusal.
