@@ -354,7 +354,7 @@ export interface paths {
         put?: never;
         /**
          * Replace the password
-         * @description Set or change the password and revoke every session. Success has no body.
+         * @description Change an existing password and revoke every session. API keys stay valid. Only the operator can set a first password with reset-password. Success has no body.
          */
         post: operations["ChangePassword"];
         delete?: never;
