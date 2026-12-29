@@ -364,9 +364,25 @@ class VerifyTagTest(unittest.TestCase):
 
 class PublishTest(unittest.TestCase):
     def test_the_draft_becomes_public(self) -> None:
-        run = Recorder()
+        names = [*release.ARCHIVES, "my-wishes_1.0.0_checksums.txt"]
+        query = "gh release view v1.0.0 --json "
+        run = Recorder({query + "isDraft": "true", query + "assets": "\n".join(names)})
+        with self.assertRaises(ValueError):
+            release.publish_release(run, "v1.0.0")
+        run.answers[query + "assets"] += "\n" + names[-1] + ".sigstore.json"
         release.publish_release(run, "v1.0.0")
-        self.assertEqual(run.lines(), ["gh release edit v1.0.0 --draft=false"])
+        self.assertEqual(run.lines()[-1], "gh release edit v1.0.0 --draft=false")
+
+    def test_only_highest_stable(self) -> None:
+        run = Recorder({"gh api": "v1.10.0\nv1.9.9\nv2.0.0-beta"})
+        self.assertTrue(release.highest(run, "v1.10.0"))
+        self.assertFalse(release.highest(run, "v1.9.9"))
+        self.assertFalse(release.highest(run, "v2.0.0-beta"))
+
+    def test_public_retry(self) -> None:
+        run = Recorder({"gh release view": "false"})
+        self.assertFalse(release.release_assets(run, "v1.0.0", Path(".")))
+        self.assertEqual(len(run.lines()), 1)
 
 
 class FailingPushes(Recorder):

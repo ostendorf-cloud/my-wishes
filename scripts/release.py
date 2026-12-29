@@ -26,6 +26,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -281,7 +282,11 @@ def release_image(
 
 
 def subprocess_runner(
-    command: Sequence[str], env: Mapping[str, str] | None = None, stdin: str | None = None
+    command: Sequence[str],
+    env: Mapping[str, str] | None = None,
+    stdin: str | None = None,
+    *,
+    cwd: Path | None = None,
 ) -> str:
     """Runs a command, lets its output through and returns it. A failure keeps the output."""
     merged = {**os.environ, **(env or {})}
@@ -289,6 +294,7 @@ def subprocess_runner(
         list(command),
         check=False,
         env=merged,
+        cwd=cwd,
         input=stdin,
         text=True,
         stdout=subprocess.PIPE,
@@ -300,9 +306,113 @@ def subprocess_runner(
     return result.stdout
 
 
+ARCHIVES = tuple(
+    f"my-wishes_{system}_{arch}.{'zip' if system == 'windows' else 'tar.gz'}"
+    for system in ("darwin", "linux", "windows")
+    for arch in ("amd64", "arm64")
+)
+
+
+def is_draft(run: Runner, tag: str) -> bool:
+    """Whether the release of the tag is still a draft."""
+    command = ["gh", "release", "view", tag, "--json", "isDraft", "--jq", ".isDraft"]
+    state = run(command, None, None).strip()
+    if state not in ("true", "false"):
+        raise ValueError(f"cannot tell whether the release {tag} is a draft")
+    return state == "true"
+
+
+def release_assets(run: Runner, tag: str, attest_dir: Path) -> bool:
+    """Builds the archives of the tag and attaches them to its draft release.
+
+    Returns False for a release that is public already: nothing is built, so a repeat for a tag
+    from before the program works too.
+    """
+    version = version_from_tag(tag)
+    if not is_draft(run, tag):
+        print(f"release: {tag} is public already, its files are left alone")
+        return False
+    checksums = f"my-wishes_{version}_checksums.txt"
+    names = [*ARCHIVES, checksums, f"{checksums}.sigstore.json"]
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp) / "tag"
+        run(["git", "worktree", "add", "--detach", str(tree), f"refs/tags/{tag}"], None, None)
+        try:
+            run(
+                ["goreleaser", "release", "--clean", "--skip=announce,validate,publish"],
+                {"GORELEASER_CURRENT_TAG": tag},
+                None,
+                cwd=tree,
+            )
+            dist = tree / "dist"
+            missing = [name for name in names if not (dist / name).is_file()]
+            if missing:
+                raise ValueError(f"goreleaser did not build {', '.join(missing)}")
+            files = [str(dist / name) for name in names]
+            run(["gh", "release", "upload", tag, *files, "--clobber"], None, None)
+            attest_dir.mkdir(parents=True, exist_ok=True)
+            for name in [*ARCHIVES, checksums]:
+                shutil.copy2(dist / name, attest_dir / name)
+        finally:
+            run(["git", "worktree", "remove", "--force", str(tree)], None, None)
+    return True
+
+
+def write_output(env: Mapping[str, str], name: str, value: str) -> None:
+    """Sets an output of the step of the workflow."""
+    path = env.get("GITHUB_OUTPUT", "")
+    if not path:
+        raise ValueError("GITHUB_OUTPUT is not set")
+    with open(path, "a", encoding="utf-8") as output:
+        output.write(f"{name}={value}\n")
+
+
+def highest(run: Runner, tag: str) -> bool:
+    version = version_from_tag(tag)
+    if not is_stable(version):
+        return False
+    tags = run(
+        [
+            "gh",
+            "api",
+            "--paginate",
+            "repos/{owner}/{repo}/releases?per_page=100",
+            "--jq",
+            ".[] | select(.draft == false and .prerelease == false) | .tag_name",
+        ],
+        None,
+        None,
+    )
+    versions = [
+        tuple(map(int, item[1:].split(".")))
+        for item in tags.splitlines()
+        if TAG_PATTERN.fullmatch(item) and "-" not in item
+    ]
+    return bool(versions) and max(versions) == tuple(map(int, version.split(".")))
+
+
 def publish_release(run: Runner, tag: str) -> None:
-    """Makes the draft release public once every asset is there. Does nothing to a public one."""
-    version_from_tag(tag)
+    version = version_from_tag(tag)
+    if not is_draft(run, tag):
+        return
+    checksums = f"my-wishes_{version}_checksums.txt"
+    required = {*ARCHIVES, checksums, f"{checksums}.sigstore.json"}
+    names = run(
+        [
+            "gh",
+            "release",
+            "view",
+            tag,
+            "--json",
+            "assets",
+            "--jq",
+            '.assets[] | select(.size > 0 and .state == "uploaded") | .name',
+        ],
+        None,
+        None,
+    )
+    if required.difference(names.splitlines()):
+        raise ValueError("the draft lacks signed CLI assets")
     run(["gh", "release", "edit", tag, "--draft=false"], None, None)
 
 
@@ -430,7 +540,7 @@ def main(argv: list[str]) -> int:
     image.add_argument("name", choices=IMAGES)
     sub.add_parser("chart")
     steps = ("verify", "verify-release")
-    for step in (*steps, "publish"):
+    for step in (*steps, "publish", "assets", "highest"):
         sub.add_parser(step)
     args = parser.parse_args(argv[1:])
 
@@ -440,7 +550,13 @@ def main(argv: list[str]) -> int:
     repository = env.get("GITHUB_REPOSITORY", "")
     run = subprocess_runner
     try:
-        if args.publish or args.step in ("publish", "verify", "verify-release"):
+        if args.publish or args.step in (
+            "publish",
+            "verify",
+            "verify-release",
+            "assets",
+            "highest",
+        ):
             require_workflow(env)
         if args.step == "image":
             revision = git_revision(run)
@@ -451,6 +567,14 @@ def main(argv: list[str]) -> int:
             verify_tag(run, tag, args.step == "verify-release")
         elif args.step == "chart":
             release_chart(run, tag, owner, repository, args.publish)
+        elif args.step == "assets":
+            verify_tag(run, tag, True)
+            if not env.get("ATTEST_DIR"):
+                raise ValueError("ATTEST_DIR is not set")
+            built = release_assets(run, tag, Path(env["ATTEST_DIR"]))
+            write_output(env, "attest", str(built).lower())
+        elif args.step == "highest":
+            write_output(env, "highest", str(highest(run, tag)).lower())
         else:
             publish_release(run, tag)
     except (ValueError, subprocess.CalledProcessError) as error:

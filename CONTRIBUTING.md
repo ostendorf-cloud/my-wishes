@@ -108,3 +108,21 @@ The release script strips the leading `v` from the tag and passes the result as 
 The workflow needs the variable `GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY` of a GitHub App with write access to contents, pull requests and issues. Until they exist the release job is skipped. After the first release make the packages `my-wishes-api`, `my-wishes-app`, `my-wishes-docs` and `my-wishes-landing` public in the package settings.
 
 To repeat a failed publish for an existing tag, run the workflow by hand on `main` with the tag. The repeat completes what is missing and never overwrites a published version.
+
+## Command line releases
+
+Run `task build:cli`, `task check:goreleaser` and `task check:release-build`.
+The last command writes six unsigned snapshot archives and checksums to `dist/`.
+
+The release workflow takes an optional existing tag on main for retries.
+It supplies `RELEASE_TAG`, `GITHUB_REPOSITORY`, `GH_TOKEN` and a temporary
+`ATTEST_DIR` to `task release:assets`. The release App needs contents write
+access to the release repository and a separate installation on
+`ostendorf-cloud/homebrew-tap`. Configure `GH_APP_RELEASE_CLIENT_ID` and
+`GH_APP_RELEASE_PRIVATE_KEY`. Only the tap job requests a tap token.
+The release repository must be public for keyless signing.
+
+The draft waits for images, chart, all archives, checksums and the signature
+bundle. Provenance and the tap update can be retried independently. After
+publication, `task release:highest` checks all public stable versions before
+the pinned tap script publishes the formula. Retry with the same tag.

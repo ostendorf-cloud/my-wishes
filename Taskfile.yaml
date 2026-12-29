@@ -37,6 +37,8 @@ tasks:
       - check:go-lint
       - check:go-test
       - check:go-vuln
+      - check:goreleaser
+      - check:release-build
       - check:image-build
       - check:image-run
       - check:landing-build
@@ -367,6 +369,7 @@ tasks:
     deps:
       - build:landing
       - build:server
+      - build:cli
       - build:web
       - build:docs
 
@@ -584,3 +587,28 @@ tasks:
     deps: [install:web]
     cmds:
       - pnpm --filter @my-wishes/app exec playwright install {{if .CI}}--with-deps {{end}}chromium
+
+  check:goreleaser:
+    desc: The settings of goreleaser are valid
+    cmds:
+      - goreleaser check
+
+  check:release-build:
+    desc: Builds the archives of the command line program and their checksums into dist/, without signing
+    cmds:
+      - goreleaser release --snapshot --clean --skip=sign
+
+  release:assets:
+    desc: Build and sign the archives of the command line program at RELEASE_TAG and attach them to its draft release. Needs ATTEST_DIR. Runs only in the release workflow.
+    cmds:
+      - python scripts/release.py assets
+
+  build:cli:
+    desc: Build the command line program into bin/
+    cmds:
+      - go build -trimpath -ldflags "-X main.version={{.VERSION}} -X main.revision={{.REVISION}}" -o bin/my-wishes ./cmd/my-wishes
+
+  release:highest:
+    desc: Check whether RELEASE_TAG is the highest stable public release
+    cmds:
+      - python scripts/release.py highest
