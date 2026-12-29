@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -26,7 +27,9 @@ func setup(t *testing.T) string {
 	for _, k := range []string{"CONTEXT", "SERVER", "TOKEN", "TOKEN_FILE", "NO_CONFIG"} {
 		t.Setenv("MY_WISHES_"+k, "")
 	}
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("AppData", dir)
 	key, err := token.Random(32)
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +42,7 @@ func runCLI(t *testing.T, status int, input string, args ...string) string {
 	var out, diag bytes.Buffer
 	got := Run(args, strings.NewReader(input), &out, &diag, "test", "revision")
 	if got != status || status != 0 && out.Len() != 0 {
-		t.Errorf("%v returned %d, want %d", args, got, status)
+		t.Fatalf("%v returned %d, want %d", args, got, status)
 	}
 	for _, key := range []string{input, env("TOKEN")} {
 		if key != "" && (strings.Contains(out.String(), key) || strings.Contains(diag.String(), key)) {
@@ -49,9 +52,21 @@ func runCLI(t *testing.T, status int, input string, args ...string) string {
 	return out.String()
 }
 
+func TestSetupProfile(t *testing.T) {
+	outer := t.TempDir()
+	t.Setenv("AppData", outer)
+	t.Setenv("XDG_CONFIG_HOME", outer)
+	setup(t)
+	if dir := os.Getenv("AppData"); dir == outer || dir != os.Getenv("XDG_CONFIG_HOME") {
+		t.Fatal("test setup did not isolate both config locations")
+	}
+}
+
 func TestContextIsolation(t *testing.T) {
 	key := setup(t)
+	var requests atomic.Int32
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
 		if r.Method != "GET" || r.URL.Path != "/api/me" || r.Header.Get("Authorization") != "Bearer "+key {
 			t.Error("wrong request")
 		}
@@ -65,10 +80,13 @@ func TestContextIsolation(t *testing.T) {
 	runCLI(t, 1, "", "whoami", "--server", other.URL)
 	dir, _ := baseDir()
 	path := filepath.Join(dir, "tokens", "local")
-	if err := os.Chmod(path, 0o644); err != nil { //nolint:gosec // Exercise refusal of a readable file.
-		t.Fatal(err)
+	before := requests.Load()
+	want := allowOtherReaders(t, path)
+	var out, diag bytes.Buffer
+	status := Run([]string{"whoami"}, nil, &out, &diag, "test", "revision")
+	if status != 1 || out.Len() != 0 || diag.String() != want+"\n" || requests.Load() != before {
+		t.Fatal("expected local refusal of a readable key")
 	}
-	runCLI(t, 1, "", "whoami")
 	runCLI(t, 0, "", "context", "delete", "local")
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Error("key retained")
