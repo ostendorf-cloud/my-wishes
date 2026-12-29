@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: 0003-full-api-keys-for-owner-rest
 date: 2026-12-21
 ---
 

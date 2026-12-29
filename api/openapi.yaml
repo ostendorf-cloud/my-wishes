@@ -19,13 +19,13 @@ info:
     - An error is `application/problem+json` with a stable `code`.
     - A request body is at most 1 MiB, a picture upload at most 5 MiB. A client tolerates unknown fields and unknown enum values.
     - The API is mounted below `/api` on the host of the app, so cookies stay on one origin.
-    - A writing request must carry an `Origin` header the server allows, or the answer is
+    - A browser writing request must carry an `Origin` header the server allows, or the answer is
       `origin_not_allowed`.
 
     ## Owners
 
     The account routes under /v1 use accounts-go. The session cookie is HttpOnly.
-    Copy the readable __Host-wishlist_csrf cookie to X-CSRF-Token for authenticated writes.
+    Copy the readable __Host-wishlist_csrf cookie to X-CSRF-Token for session writes.
     Local HTTP development drops the __Host- prefix. Send the exact app Origin.
     A 202 at login requires /v1/sessions/complete. Password changes end all sessions.
     A deletion with status confirmation_pending leaves the account active.
@@ -56,13 +56,15 @@ info:
 
     ## API tokens and MCP
 
-    An owner creates API tokens in the app. A token opens the MCP endpoint `/api/mcp` and nothing
-    else: the REST operations stay cookie only, and a token cannot create, list or revoke tokens. An
-    MCP client sends `Authorization: Bearer <token>`. The token is shown once, in the answer of
-    `CreateAPIKey`, and the server keeps only its SHA-256 hash. A token has one of two scopes:
-    `read` may read the lists and wishes of its owner, `write` may also create and change them.
-    There are no tools to delete a list or to share it. A call that the server refuses for a valid
-    token is kept for 90 days, without its arguments, and `listMcpRefusals` returns it.
+    Create a key in the app and send `Authorization: Bearer <token>`. The server shows
+    the key once and stores its SHA-256 hash. Keys cannot manage accounts or keys.
+    A `full` key opens only the marked owner REST operations, including sharing and
+    deleting lists. Authorization takes precedence over cookies. Bearer requests may
+    omit Origin and CSRF proof. Any supplied Origin must be allowed.
+
+    Only `read` and `write` work at /api/mcp. Both read lists and wishes. Only `write`
+    can create and update them and delete wishes. Neither can share or delete lists.
+    The app shows refused MCP calls for valid keys for 90 days without arguments.
 
     ## What the owner never sees
 
@@ -866,7 +868,7 @@ paths:
       operationId: CreateAPIKey
       summary: Create an API key
       description: |
-        Supply a nonblank name and read or write scope. Expiry is forbidden.
+        Supply a nonblank name and read, write or full scope. Expiry is forbidden.
         Policy refusal returns 403. The limit of 20 counts all unrevoked keys and returns 409 when full.
         Supply the trusted Origin and session CSRF proof. Copy the secret once.
       security:
@@ -1530,6 +1532,7 @@ paths:
       summary: Get the signed-in owner
       description: The owner of the session.
       security:
+        - fullKey: []
         - session: []
       responses:
         "200":
@@ -1546,6 +1549,7 @@ paths:
       summary: List the lists of the owner
       description: The lists of the owner, the newest first.
       security:
+        - fullKey: []
         - session: []
       responses:
         "200":
@@ -1560,6 +1564,7 @@ paths:
       summary: Create a list
       description: Creates a list. It is not shared until the owner turns sharing on.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       requestBody:
@@ -1587,6 +1592,7 @@ paths:
       summary: Get a list with its wishes
       description: The list and its wishes, in the order of the list.
       security:
+        - fullKey: []
         - session: []
       responses:
         "200":
@@ -1602,6 +1608,7 @@ paths:
       summary: Change a list
       description: Changes the fields that the body names. An empty `event_date` clears the date.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       requestBody:
@@ -1627,6 +1634,7 @@ paths:
       summary: Delete a list
       description: Deletes the list with its wishes. Every share link of it stops working.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       responses:
@@ -1643,6 +1651,7 @@ paths:
       summary: Set or rotate the share link
       description: Gives the list a new share token. A token handed out before stops working.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       responses:
@@ -1660,6 +1669,7 @@ paths:
       summary: Turn the share link off
       description: Removes the share token. The old link answers `not_found` from then on.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       responses:
@@ -1680,6 +1690,7 @@ paths:
       summary: Add a wish to a list
       description: Adds a wish at the end of the list.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       requestBody:
@@ -1708,6 +1719,7 @@ paths:
       summary: Get a wish
       description: One wish of the owner.
       security:
+        - fullKey: []
         - session: []
       responses:
         "200":
@@ -1723,6 +1735,7 @@ paths:
       summary: Change a wish
       description: Changes the fields that the body names. `clear_price` removes the price.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       requestBody:
@@ -1748,6 +1761,7 @@ paths:
       summary: Delete a wish
       description: Deletes the wish.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       responses:
@@ -1774,6 +1788,7 @@ paths:
         answer, `picture_link_failed`, so the call cannot probe the network of the server. A call
         counts against both the limit of previews and the limit of uploads of the owner.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       requestBody:
@@ -1813,6 +1828,7 @@ paths:
         and one picture at a time is turned. Past the limit, or when the wait for the turn is too
         long, the answer is `429 rate_limited` with `Retry-After`.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       requestBody:
@@ -1848,6 +1864,7 @@ paths:
       description: Removes the picture. A wish without a picture answers the same, so a repeated
         call is safe.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       responses:
@@ -1868,6 +1885,7 @@ paths:
         a request with a matching `If-None-Match` gets `304`. A wish without a picture, a wish of
         another owner and a missing object give the same `404`.
       security:
+        - fullKey: []
         - session: []
       parameters:
         - $ref: "#/components/parameters/IfNoneMatch"
@@ -1888,6 +1906,7 @@ paths:
       description: The comments on the wishes of the list with their answers, the oldest first. At
         most 1000 comments; `truncated` is true when there are more.
       security:
+        - fullKey: []
         - session: []
       responses:
         "200":
@@ -1906,6 +1925,7 @@ paths:
       summary: Delete a comment
       description: Deletes the comment with its answers.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       responses:
@@ -1923,6 +1943,7 @@ paths:
       description: Adds an answer that only the author of the comment reads. A comment holds at most
         50 answers, then the answer is `answer_limit`.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       requestBody:
@@ -1969,6 +1990,7 @@ paths:
         20 such pictures: a new preview removes the oldest. Previews are limited per owner: past
         the limit the answer is `rate_limited`.
       security:
+        - fullKey: []
         - session: []
           csrf: []
       requestBody:
@@ -2007,6 +2029,7 @@ paths:
       description: The picture that a preview of the owner stored. The bytes of an ID never change,
         so the answer may be cached for a year.
       security:
+        - fullKey: []
         - session: []
       responses:
         "200":
@@ -2226,6 +2249,10 @@ paths:
 
 components:
   securitySchemes:
+    fullKey:
+      type: http
+      scheme: bearer
+      description: An owner REST key with full scope.
     Browser:
       type: apiKey
       in: cookie
@@ -2255,7 +2282,7 @@ components:
       type: apiKey
       in: header
       name: X-CSRF-Token
-      description: The value of the CSRF cookie. Required on every writing request of an owner.
+      description: The value of the CSRF cookie. Required on owner writes using a session.
 
   parameters:
     Origin:
@@ -2706,6 +2733,7 @@ components:
           enum:
             - read
             - write
+            - full
         expires_at:
           type: string
           format: date-time
@@ -2759,6 +2787,7 @@ components:
           enum:
             - read
             - write
+            - full
     SharedAccountAPIKeyGrant:
       type: object
       required:
