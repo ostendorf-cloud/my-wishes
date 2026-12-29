@@ -116,8 +116,8 @@ func New(ctx context.Context, opts Options) (*App, error) {
 		}
 	}
 	ownerService := owner.New(owner.Options{
-		EmailConfirmationAvailable: authOptions.Mail != nil,
-		DB:                         opts.Pool, Metrics: domain, Pictures: opts.Pictures, Previewer: previewer,
+		EmailConfirmationEnabled: authOptions.Mail != nil,
+		DB:                       opts.Pool, Metrics: domain, Pictures: opts.Pictures, Previewer: previewer,
 		Logger: opts.Logger, Now: opts.Now,
 	})
 

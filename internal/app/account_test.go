@@ -679,7 +679,7 @@ func TestSharedDeletionByMail(t *testing.T) {
 	}
 	var profile gen.Owner
 	c.get("/me").decode(t, &profile)
-	if profile.EmailConfirmationAvailable == nil || !*profile.EmailConfirmationAvailable {
+	if profile.EmailConfirmationEnabled == nil || !*profile.EmailConfirmationEnabled {
 		t.Fatal("mail option missing")
 	}
 	check(c.post(verify, nil), 202)

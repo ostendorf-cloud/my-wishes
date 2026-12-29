@@ -43,7 +43,7 @@ const state = useAccounts(
 )
 const canVerify = computed(
   () =>
-    session.owner?.email_confirmation_available &&
+    session.owner?.email_confirmation_enabled &&
     state.snapshot?.deletion?.email_confirmation_required === false &&
     !state.snapshot.deletion.pending,
 )
@@ -88,8 +88,8 @@ watch(
     if (snapshot.account && snapshot.methods) {
       session.set({
         ...snapshot.account,
-        email_confirmation_available:
-          session.owner?.id === snapshot.account.id ? session.owner.email_confirmation_available : undefined,
+        email_confirmation_enabled:
+          session.owner?.id === snapshot.account.id ? session.owner.email_confirmation_enabled : undefined,
         has_password: snapshot.methods.password_set,
         totp_enabled: snapshot.methods.totp_enabled,
       })

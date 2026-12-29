@@ -128,7 +128,7 @@ const mockCode = '123456'
 const mockSecret = 'JBSWY3DPEHPK3PXP'
 const recoveryCodes = () => Array.from({ length: 10 }, (_, i) => `mockc-0000${i}`)
 const ownerBody = (o: Owner) => ({
-  email_confirmation_available: smtp,
+  email_confirmation_enabled: smtp,
   id: o.id,
   email: o.email,
   totp_enabled: o.totp?.confirmed ?? false,

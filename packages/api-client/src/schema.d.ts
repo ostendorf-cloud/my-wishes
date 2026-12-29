@@ -1524,7 +1524,7 @@ export interface components {
             id: string;
             email: string;
             /** @description Whether the owner can request email verification for deletion. */
-            email_confirmation_available?: boolean;
+            email_confirmation_enabled?: boolean;
             /** @description False for an owner who signs in only through the OpenID Connect provider. Such an owner cannot turn on a second factor. */
             has_password: boolean;
             /** @description Whether the owner has a second factor. */

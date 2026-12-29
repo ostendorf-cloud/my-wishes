@@ -2834,7 +2834,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         email: { type: string }
-        email_confirmation_available: { type: boolean, description: Whether the owner can request email verification for deletion. }
+        email_confirmation_enabled: { type: boolean, description: Whether the owner can request email verification for deletion. }
         has_password: { type: boolean, description: "False for an owner who signs in only through the OpenID Connect provider. Such an owner cannot turn on a second factor." }
         totp_enabled: { type: boolean, description: Whether the owner has a second factor. }
     ListCreate:
