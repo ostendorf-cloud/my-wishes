@@ -31,6 +31,7 @@ from __future__ import annotations
 import base64
 import os
 import platform
+import re
 import secrets
 import shlex
 import socket
@@ -62,12 +63,69 @@ BUILT_IMAGES = (
 )
 POSTGRES_IMAGE = "my-wishes-ci-postgres:local"
 IMAGES = tuple(f"localhost/{name}" for name in (*BUILT_IMAGES, POSTGRES_IMAGE))
-# The image of the database fixture, as in compose.yaml. The check tags it with the name
-# the fixture uses, because pulling inside the cluster is slow and not reliable.
-POSTGRES_PINNED = (
-    "postgres:18.7-alpine3.25@sha256:"
-    "5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d"
+IMAGE_KEY = "services.postgres.image"
+# A registry may have a port. The final path component must still have a tag.
+COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+HOST_LABEL = r"[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?"
+PIN = re.compile(
+    rf"(?:{HOST_LABEL}(?:\.{HOST_LABEL})*(?::[0-9]+)?/)?"
+    rf"(?:{COMPONENT}/)*{COMPONENT}"
+    r":[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}@sha256:[0-9a-fA-F]{64}"
 )
+
+
+def postgres_image(path: Path) -> str:
+    """Read only direct block mappings and a single literal image from Compose."""
+    try:
+        lines = path.read_text(encoding="utf-8").split("\n")
+    except (OSError, UnicodeError) as error:
+        raise ValueError(f"{path}: {IMAGE_KEY}: cannot read file: {error}") from error
+
+    block = []
+    for number, line in enumerate(lines, 1):
+        content = re.sub(r"[ \t]+#.*$", "", line).strip(" \t")
+        if content and not content.startswith("#"):
+            block.append((number, len(line) - len(line.lstrip(" ")), content))
+
+    parent = 1
+    for key in IMAGE_KEY.split("."):
+        indent = block[0][1] if block else 0
+        found = None
+        children = []
+        selected = False
+        for number, depth, content in block:
+            if depth > indent:
+                if selected:
+                    children.append((number, depth, content))
+                continue
+            entry = re.fullmatch(r"([\w.-]+)[ \t]*:(?:[ \t]+(.*))?", content)
+            if depth < indent or not entry:
+                raise ValueError(f"{path}:{number}: {IMAGE_KEY}: expected a block mapping")
+            selected = entry[1] == key
+            if selected:
+                if found is not None:
+                    raise ValueError(f"{path}:{number}: {IMAGE_KEY}: duplicate {key}")
+                found = (number, entry[2] or "")
+        if found is None:
+            raise ValueError(f"{path}:{parent}: {IMAGE_KEY}: missing {key}")
+        parent, value = found
+        if key != "image" and value:
+            raise ValueError(f"{path}:{parent}: {IMAGE_KEY}: expected a block mapping")
+        block = children
+
+    if len(value) >= 2 and value[0] in ("'", '"') and value[-1] == value[0]:
+        value = value[1:-1]
+    if block or not PIN.fullmatch(value):
+        raise ValueError(
+            f"{path}:{parent}: {IMAGE_KEY}: expected literal repo:tag@sha256: and 64 hex digits"
+        )
+    first, slash, _ = value.partition("/")
+    if not slash:
+        return "docker.io/library/" + value
+    if "." in first or ":" in first or first == "localhost" or first != first.lower():
+        return value
+    return "docker.io/" + value
+
 
 Runner = Callable[[Sequence[str]], int]
 Capture = Callable[[Sequence[str]], tuple[int, str]]
@@ -185,14 +243,14 @@ def cluster_command(engine: str, name: str, port: int) -> list[str]:
     ]  # fmt: skip
 
 
-def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
+def setup_steps(engine: str, name: str, archive_dir: str, port: int, postgres: str) -> list[Step]:
     """The cluster, the images, PostgreSQL behind its policy and the Secrets."""
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
     kubectl = ["kubectl", "--kubeconfig", kubeconfig]
     database = [*kubectl, "--namespace", DATABASE_NAMESPACE]
     namespaced = [*kubectl, "--namespace", NAMESPACE]
     plan = [
-        Step("pull the PostgreSQL image", [engine, "pull", POSTGRES_PINNED]),
+        Step("pull the PostgreSQL image", [engine, "pull", postgres]),
         Step("start the cluster", cluster_command(engine, name, port)),
         Step(
             "read the kubeconfig",
@@ -207,7 +265,7 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
             retries=30,
         ),
     ]
-    sources = (*BUILT_IMAGES, POSTGRES_PINNED)
+    sources = (*BUILT_IMAGES, postgres)
     for source, target in zip(sources, IMAGES, strict=True):
         plan.append(Step(f"tag {target}", [engine, "tag", source, target]))
     for image in IMAGES:
@@ -336,9 +394,9 @@ def helm_steps(kubeconfig: str) -> list[Step]:
     ]
 
 
-def steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
+def steps(engine: str, name: str, archive_dir: str, port: int, postgres: str) -> list[Step]:
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
-    return [*setup_steps(engine, name, archive_dir, port), *helm_steps(kubeconfig)]
+    return [*setup_steps(engine, name, archive_dir, port, postgres), *helm_steps(kubeconfig)]
 
 
 def diagnose_commands(engine: str, name: str, archive_dir: str) -> list[list[str]]:
@@ -374,10 +432,17 @@ def run_install(
     capture: Capture,
     write: Writer,
     pause: Callable[[float], None] = time.sleep,
+    compose: Path = ROOT / "compose.yaml",
 ) -> int:
     """Runs the plan and always deletes the cluster. Returns the exit code."""
     try:
-        for step in steps(engine, name, archive_dir, port):
+        postgres = postgres_image(compose)
+    except ValueError as error:
+        print(f"chart_install: {error}", file=sys.stderr)
+        return 1
+
+    try:
+        for step in steps(engine, name, archive_dir, port, postgres):
             attempts = step.retries + 1
             ok = False
             for attempt in range(attempts):
