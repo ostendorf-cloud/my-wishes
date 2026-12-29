@@ -427,11 +427,67 @@ test('robots.txt and the sitemap are there', async ({ request }) => {
   expect(sitemap).toContain('hreflang="x-default" href="https://my-wishes.de/en-US/"')
 })
 
+async function skipToContent(page: Page) {
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'Skip to the content' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expectMain(page)
+}
+
+async function expectMain(page: Page) {
+  await expect(page).toHaveURL(/#main$/)
+  await expect(page.getByRole('main')).toBeFocused()
+}
+
+async function expectMainAfterHydration(page: Page) {
+  await page.waitForFunction(() => {
+    const root = document.getElementById('__nuxt') as HTMLElement & {
+      __vue_app__?: { $nuxt: { isHydrating: boolean } }
+    }
+    return root.__vue_app__?.$nuxt.isHydrating === false
+  })
+  await expectMain(page)
+}
+
 test('works with the keyboard: the first stop skips to the content', async ({ page }) => {
   await page.goto('/en-US/')
+  await skipToContent(page)
+  await expectMainAfterHydration(page)
+})
+
+test('the skip link survives a delayed page chunk', async ({ page }) => {
+  const held: Route[] = []
+  let released = false
+  let hashes
+  await page.route('**/_nuxt/*.js', async (route) => {
+    const entry = await page
+      .locator('script[type="module"][src]')
+      .evaluate((script: HTMLScriptElement) => script.src)
+    if (released || route.request().url() === entry) await route.continue()
+    else held.push(route)
+  })
+  try {
+    await page.goto('/en-US/', { waitUntil: 'commit' })
+    await page.waitForFunction(() => history.state?.current === '/en-US/')
+    await expect.poll(() => held.length).toBeGreaterThan(0)
+    hashes = await page.evaluateHandle(() => {
+      const replacements: string[] = []
+      const replace = history.replaceState.bind(history)
+      history.replaceState = (...args) => {
+        replace(...args)
+        replacements.push(location.hash)
+      }
+      return replacements
+    })
+    await skipToContent(page)
+  } finally {
+    released = true
+    await Promise.all(held.map((route) => route.continue()))
+  }
+  await expectMainAfterHydration(page)
+  expect((await hashes.jsonValue()).filter((hash) => hash !== '#main')).toEqual([])
   await page.keyboard.press('Tab')
-  const skip = page.getByRole('link', { name: 'Skip to the content' })
-  await expect(skip).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/#main$/)
+  await expect(page.getByRole('main').getByRole('link').first()).toBeFocused()
+  await page.getByRole('link', { name: 'My Wishes, home' }).click()
+  await expect(page).toHaveURL('/en-US/')
 })
