@@ -593,3 +593,37 @@ for (const view of ['List', 'Tiles'] as const) {
     await guest.close()
   })
 }
+
+test('whole quantities only when taking pieces', async ({ page, browser }) => {
+  await signUp(page)
+  const link = await listWithWish(page, 'Cups', 3)
+  await addWish(page, 'Plate')
+  const guest = await browser.newPage()
+  await guest.goto(link)
+  const sent: number[] = []
+  guest.on('request', (r) => {
+    if (r.method() === 'PUT' && r.url().endsWith('/reservation')) sent.push(r.postDataJSON().quantity)
+  })
+  await button(guest, 'Take this wish: Cups').click()
+  const input = guest.getByLabel('How many do you take?')
+  for (const value of ['2.5', '', '0', '4']) {
+    await input.fill(value)
+    await button(guest, 'Take this wish').click()
+    await expect(input).toHaveAttribute('aria-invalid', 'true')
+    await expect(input).toHaveValue(value)
+    expect(sent).toEqual([])
+  }
+  await input.fill('2')
+  await button(guest, 'Take this wish').click()
+  await expect(guest.getByText('You took 2 of this wish')).toBeVisible()
+  await button(guest, 'Change how many: Cups').click()
+  await input.fill('3')
+  await button(guest, 'Save').click()
+  await expect(guest.getByText('You took 3 of this wish')).toBeVisible()
+  await button(guest, 'Take this wish: Plate').click()
+  await expect(input).toHaveCount(0)
+  await button(guest, 'Take this wish').click()
+  await expect(guest.getByText('You took 1 of this wish')).toBeVisible()
+  expect(sent).toEqual([2, 3, 1])
+  await guest.close()
+})

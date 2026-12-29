@@ -1082,3 +1082,26 @@ test('rotated link is ready to copy before refresh', async ({ page, context }) =
   await page.getByRole('link', { name: 'Your lists', exact: true }).first().click()
   await expect(page.getByText('1 wish', { exact: true })).toBeVisible()
 })
+
+test('whole quantities only when adding a wish', async ({ page }) => {
+  await signUp(page)
+  await listWithWish(page)
+  await page.getByRole('link', { name: 'Add wish' }).click()
+  await page.getByLabel('Title').fill('Cups')
+  const input = page.getByLabel('How many')
+  const sent: number[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/wishes')) sent.push(r.postDataJSON().quantity)
+  })
+  for (const value of ['2.5', '', '0', '1000']) {
+    await input.fill(value)
+    await button(page, 'Save').click()
+    await expect(input).toHaveAttribute('aria-invalid', 'true')
+    await expect(input).toHaveValue(value)
+    expect(sent).toEqual([])
+  }
+  await input.fill('2')
+  await button(page, 'Save').click()
+  await expect(page.getByRole('heading', { name: 'Cups' })).toBeVisible()
+  expect(sent).toEqual([2])
+})

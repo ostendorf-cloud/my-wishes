@@ -37,16 +37,21 @@ const mine = computed(() => props.wish.mine)
 const maxQuantity = computed(() => props.wish.available + (mine.value?.quantity ?? 0))
 
 const editing = ref(false)
+const quantityProblem = ref<string | undefined>()
 const quantity = ref(String(mine.value?.quantity ?? 1))
 const name = ref(mine.value?.name ?? '')
 
 function startEditing() {
+  quantityProblem.value = undefined
   quantity.value = String(mine.value?.quantity ?? 1)
   name.value = mine.value?.name ?? ''
   editing.value = true
 }
 function submit() {
-  const value = Math.max(1, Math.min(maxQuantity.value, Math.trunc(Number(quantity.value)) || 1))
+  const input = maxQuantity.value === 1 ? '1' : quantity.value
+  quantityProblem.value = quantityError(input, maxQuantity.value)
+  if (quantityProblem.value) return
+  const value = Number(input)
   emit('reserve', value, name.value.trim())
   editing.value = false
 }
@@ -205,6 +210,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
           :min="1"
           :max="maxQuantity"
           :label="t('guest.quantity')"
+          :error="quantityProblem"
         />
         <TextField
           v-model="name"

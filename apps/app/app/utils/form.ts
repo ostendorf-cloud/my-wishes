@@ -8,3 +8,10 @@ export function changedFields<T extends object>(initial: T, current: T): Partial
   }
   return changes
 }
+
+export function quantityError(input: string, max: number): string | undefined {
+  if (!input.trim()) return 'errors.field.required'
+  const value = Number(input)
+  if (!Number.isInteger(value)) return 'errors.field.invalid_format'
+  if (value < 1 || value > max) return 'errors.field.out_of_range'
+}

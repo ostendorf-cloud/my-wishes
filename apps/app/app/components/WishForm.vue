@@ -21,6 +21,7 @@ const shop = ref(props.wish?.shop ?? '')
 const price = ref(centsToInput(props.wish?.price_cents ?? null))
 const currency = ref(props.wish?.currency ?? 'EUR')
 const priority = ref(String(props.wish?.priority ?? 1))
+const quantityProblem = ref<string | undefined>()
 const quantity = ref(String(props.wish?.quantity ?? 1))
 const priceInvalid = ref(false)
 const imageId = ref<string | null>(props.wish?.image_id ?? null)
@@ -149,7 +150,7 @@ function values(cents: number | null) {
     price_cents: cents,
     currency: currency.value.trim().toUpperCase() || 'EUR',
     priority: Number(priority.value),
-    quantity: Math.max(1, Math.min(999, Math.trunc(Number(quantity.value)) || 1)),
+    quantity: Number(quantity.value),
     image_id: imageId.value,
   }
 }
@@ -158,7 +159,8 @@ const initial = values(inputToCents(price.value) ?? null)
 function submit() {
   const cents = inputToCents(price.value)
   priceInvalid.value = cents === undefined
-  if (cents === undefined) return
+  quantityProblem.value = quantityError(quantity.value, 999)
+  if (cents === undefined || quantityProblem.value) return
   const picture = { file: file.value, url: pictureLink.value.trim(), remove: removeCurrent.value }
   const current = values(cents)
   if (!props.wish) {
@@ -287,7 +289,7 @@ function failure_(failure: Failure | null, field: string): string | undefined {
         :min="1"
         :max="999"
         :label="t('fields.quantity')"
-        :error="failure?.fields.quantity"
+        :error="quantityProblem ?? failure?.fields.quantity"
       />
     </div>
     <UiField :data-invalid="!!pictureError">
