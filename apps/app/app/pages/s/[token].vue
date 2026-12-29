@@ -26,7 +26,8 @@ const busy = computed(
     comment.isLoading.value ||
     removeComment.isLoading.value,
 )
-// The field errors of the last comment that failed, with the wish it was for.
+// Keep errors with the wish that was being edited.
+const pledgeFailure = ref<{ wishId: string; failure: Failure } | null>(null)
 const commentFailure = ref<{ wishId: string; failure: Failure } | null>(null)
 
 async function take(wishId: string, quantity: number, name: string) {
@@ -67,11 +68,14 @@ async function deleteComment(wishId: string, commentId: string) {
   }
 }
 async function chipIn(wishId: string, amountCents: number, name: string) {
+  pledgeFailure.value = null
   try {
     await pledge.mutateAsync({ wishId, amountCents, name })
     notify.success(t('guest.pledgeToast'))
+    return true
   } catch (e) {
-    notify.failure(e)
+    pledgeFailure.value = { wishId, failure: describeFailure(e) }
+    return false
   }
 }
 async function takeBack(wishId: string) {
@@ -91,8 +95,8 @@ async function takeBack(wishId: string) {
   </section>
   <PageState v-else :status="status" :error="error" @retry="refetch()">
     <section v-if="data" class="flex flex-col gap-6">
-      <div class="flex flex-col gap-2">
-        <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ data.title }}</h1>
+      <div class="flex min-w-0 flex-col gap-2">
+        <h1 tabindex="-1" class="text-2xl font-semibold wrap-anywhere outline-none">{{ data.title }}</h1>
         <p v-if="data.occasion || data.event_date" class="text-muted-foreground">
           {{
             [data.occasion, data.event_date ? formatDate(data.event_date, locale) : '']
@@ -126,10 +130,11 @@ async function takeBack(wishId: string) {
               :busy="busy"
               :comment-failure="commentFailure?.wishId === wish.id ? commentFailure.failure : null"
               :send-comment="(body, name) => sendComment(wish.id, body, name)"
+              :pledge-failure="pledgeFailure?.wishId === wish.id ? pledgeFailure.failure : null"
+              :send-pledge="(amountCents, name) => chipIn(wish.id, amountCents, name)"
               @reserve="(quantity, name) => take(wish.id, quantity, name)"
               @release="giveBack(wish.id)"
               @remove-comment="(id) => deleteComment(wish.id, id)"
-              @pledge="(amountCents, name) => chipIn(wish.id, amountCents, name)"
               @withdraw="takeBack(wish.id)"
             />
           </template>

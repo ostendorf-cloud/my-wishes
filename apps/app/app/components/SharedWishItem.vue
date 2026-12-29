@@ -10,13 +10,14 @@ const props = defineProps<{
   open: boolean
   busy: boolean
   commentFailure: Failure | null
+  pledgeFailure: Failure | null
+  sendPledge: (amountCents: number, name: string) => Promise<boolean>
   sendComment: (body: string, name: string) => Promise<boolean>
 }>()
 const emit = defineEmits<{
   reserve: [quantity: number, name: string]
   release: []
   removeComment: [commentId: string]
-  pledge: [amountCents: number, name: string]
   withdraw: []
 }>()
 const { t, locale } = useI18n()
@@ -36,16 +37,21 @@ const mine = computed(() => props.wish.mine)
 const maxQuantity = computed(() => props.wish.available + (mine.value?.quantity ?? 0))
 
 const editing = ref(false)
+const quantityProblem = ref<string | undefined>()
 const quantity = ref(String(mine.value?.quantity ?? 1))
 const name = ref(mine.value?.name ?? '')
 
 function startEditing() {
+  quantityProblem.value = undefined
   quantity.value = String(mine.value?.quantity ?? 1)
   name.value = mine.value?.name ?? ''
   editing.value = true
 }
 function submit() {
-  const value = Math.max(1, Math.min(maxQuantity.value, Math.trunc(Number(quantity.value)) || 1))
+  const input = maxQuantity.value === 1 ? '1' : quantity.value
+  quantityProblem.value = quantityError(input, maxQuantity.value)
+  if (quantityProblem.value) return
+  const value = Number(input)
   emit('reserve', value, name.value.trim())
   editing.value = false
 }
@@ -76,9 +82,14 @@ function startPledging() {
   amount.value = pledge.value.own === null ? '' : centsToInput(pledge.value.own)
   pledgeName.value = ownPledge.value?.name ?? ''
   amountError.value = undefined
+  failed.value = false
   pledging.value = true
 }
-function submitPledge() {
+const submitting = ref(false)
+const failed = ref(false)
+async function submitPledge() {
+  if (submitting.value || props.busy) return
+  amountError.value = undefined
   const cents = inputToCents(amount.value)
   if (cents === null || cents === undefined) {
     amountError.value = cents === null ? 'errors.field.required' : 'errors.field.invalid_format'
@@ -88,8 +99,13 @@ function submitPledge() {
     amountError.value = 'errors.field.out_of_range'
     return
   }
-  emit('pledge', cents, pledgeName.value.trim())
-  pledging.value = false
+  submitting.value = true
+  try {
+    failed.value = !(await props.sendPledge(cents, pledgeName.value.trim()))
+    if (!failed.value) pledging.value = false
+  } finally {
+    submitting.value = false
+  }
 }
 const label = (action: string) => t('wish.forWish', { action, title: props.wish.title })
 </script>
@@ -153,6 +169,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
       <form v-if="pledging" class="flex flex-col gap-4" novalidate @submit.prevent="submitPledge">
         <TextField
           v-model="amount"
+          :disabled="submitting"
           :label="t('guest.pledgeAmount')"
           :hint="t('guest.pledgeAmountHint', { max: money(pledge.max) })"
           :error="amountError"
@@ -160,11 +177,15 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
         />
         <TextField
           v-model="pledgeName"
+          :disabled="submitting"
           :label="t('guest.name')"
           :hint="t('guest.pledgeNameHint')"
           :maxlength="60"
           autocomplete="nickname"
         />
+        <p v-if="failed && pledgeFailure" role="alert" class="text-sm text-destructive">
+          {{ t(pledgeFailure.messageKey) }}
+        </p>
         <div class="flex flex-wrap gap-2">
           <UiButton type="submit" size="sm" class="min-h-11 md:min-h-8" :disabled="busy">
             {{ t('guest.pledgeSave') }}
@@ -174,6 +195,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
             variant="outline"
             size="sm"
             class="min-h-11 md:min-h-8"
+            :disabled="submitting"
             @click="pledging = false"
           >
             {{ t('common.cancel') }}
@@ -188,6 +210,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
           :min="1"
           :max="maxQuantity"
           :label="t('guest.quantity')"
+          :error="quantityProblem"
         />
         <TextField
           v-model="name"

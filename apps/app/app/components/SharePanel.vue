@@ -5,6 +5,7 @@ const props = defineProps<{ list: Schemas['List'] }>()
 const { t } = useI18n()
 const notify = useNotify()
 const { share, unshare } = useListMutations()
+const changing = computed(() => share.isLoading.value || unshare.isLoading.value)
 const revokeOpen = ref(false)
 
 // The link has no locale: the page of the guest picks the language of the visitor.
@@ -31,7 +32,7 @@ async function revoke() {
   }
 }
 async function copy() {
-  if (!link.value) return
+  if (changing.value || !link.value) return
   try {
     await navigator.clipboard.writeText(link.value)
     notify.success(t('list.shareCopied'))
@@ -54,17 +55,20 @@ const inputId = useId()
         <UiInput
           :id="inputId"
           :model-value="link"
+          :disabled="changing"
           readonly
           class="font-mono text-sm"
           @focus="($event.target as HTMLInputElement).select()"
         />
         <div class="flex flex-wrap gap-2">
-          <UiButton size="sm" class="min-h-11 md:min-h-8" @click="copy">{{ t('list.shareCopy') }}</UiButton>
+          <UiButton size="sm" class="min-h-11 md:min-h-8" :disabled="changing" @click="copy">{{
+            t('list.shareCopy')
+          }}</UiButton>
           <UiButton
             variant="outline"
             size="sm"
             class="min-h-11 md:min-h-8"
-            :disabled="share.isLoading.value"
+            :disabled="changing"
             @click="create(true)"
           >
             {{ t('list.shareNew') }}
@@ -73,7 +77,7 @@ const inputId = useId()
             variant="outline"
             size="sm"
             class="min-h-11 text-destructive md:min-h-8"
-            :disabled="unshare.isLoading.value"
+            :disabled="changing"
             @click="revokeOpen = true"
           >
             {{ t('list.shareRevoke') }}
@@ -81,7 +85,7 @@ const inputId = useId()
         </div>
       </template>
       <div v-else>
-        <UiButton class="min-h-11 md:min-h-9" :disabled="share.isLoading.value" @click="create(false)">
+        <UiButton class="min-h-11 md:min-h-9" :disabled="changing" @click="create(false)">
           {{ t('list.shareCreate') }}
         </UiButton>
       </div>

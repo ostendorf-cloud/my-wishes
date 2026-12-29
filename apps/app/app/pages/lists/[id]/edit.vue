@@ -11,16 +11,10 @@ const { data, status, error, refetch } = useList(() => id.value)
 const failure = ref<Failure | null>(null)
 const { update } = useListMutations()
 
-async function save(values: {
-  title: string
-  occasion: string
-  event_date: string
-  greeting: string
-  reserve_open: boolean
-}) {
+async function save(body: Schemas['ListUpdate']) {
   failure.value = null
   try {
-    await update.mutateAsync({ id: id.value, body: values })
+    if (Object.keys(body).length) await update.mutateAsync({ id: id.value, body })
     notify.success(t('listForm.saved'))
     await navigateTo(localePath(`/lists/${id.value}`))
   } catch (e) {
@@ -38,7 +32,7 @@ async function save(values: {
         :list="data.list"
         :busy="update.isLoading.value"
         :failure="failure"
-        @submit="save"
+        @update="save"
       />
     </PageState>
   </section>

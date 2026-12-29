@@ -8,20 +8,8 @@ const props = defineProps<{
   failure: Failure | null
 }>()
 const emit = defineEmits<{
-  submit: [
-    values: {
-      title: string
-      description: string
-      url: string
-      shop: string
-      price_cents: number | null
-      currency: string
-      priority: number
-      quantity: number
-      image_id: string | null
-    },
-    picture: PictureChange,
-  ]
+  submit: [values: ReturnType<typeof values>, picture: PictureChange]
+  update: [changes: Schemas['WishUpdate'], picture: PictureChange, metadataSaved: () => void]
 }>()
 const { t, locale } = useI18n()
 const { $settings } = useNuxtApp()
@@ -33,6 +21,7 @@ const shop = ref(props.wish?.shop ?? '')
 const price = ref(centsToInput(props.wish?.price_cents ?? null))
 const currency = ref(props.wish?.currency ?? 'EUR')
 const priority = ref(String(props.wish?.priority ?? 1))
+const quantityProblem = ref<string | undefined>()
 const quantity = ref(String(props.wish?.quantity ?? 1))
 const priceInvalid = ref(false)
 const imageId = ref<string | null>(props.wish?.image_id ?? null)
@@ -152,24 +141,44 @@ const priorities = computed(() => [
   { value: '2', label: t('wishForm.priorityMost') },
 ])
 
+function values(cents: number | null) {
+  return {
+    title: title.value.trim(),
+    description: description.value.trim(),
+    url: url.value.trim(),
+    shop: shop.value.trim(),
+    price_cents: cents,
+    currency: currency.value.trim().toUpperCase() || 'EUR',
+    priority: Number(priority.value),
+    quantity: Number(quantity.value),
+    image_id: imageId.value,
+  }
+}
+let baseline = values(inputToCents(price.value) ?? null)
+
 function submit() {
   const cents = inputToCents(price.value)
   priceInvalid.value = cents === undefined
-  if (cents === undefined) return
+  quantityProblem.value = quantityError(quantity.value, 999)
+  if (cents === undefined || quantityProblem.value) return
+  const picture = { file: file.value, url: pictureLink.value.trim(), remove: removeCurrent.value }
+  const current = values(cents)
+  if (!props.wish) {
+    emit('submit', current, picture)
+    return
+  }
+  const { price_cents, image_id, ...changes } = changedFields(baseline, current)
   emit(
-    'submit',
+    'update',
     {
-      title: title.value.trim(),
-      description: description.value.trim(),
-      url: url.value.trim(),
-      shop: shop.value.trim(),
-      price_cents: cents,
-      currency: currency.value.trim().toUpperCase() || 'EUR',
-      priority: Number(priority.value),
-      quantity: Math.max(1, Math.min(999, Math.trunc(Number(quantity.value)) || 1)),
-      image_id: imageId.value,
+      ...changes,
+      ...(price_cents === null ? { clear_price: true } : price_cents === undefined ? {} : { price_cents }),
+      ...(image_id === undefined ? {} : imageChange(baseline.image_id, image_id)),
     },
-    { file: file.value, url: pictureLink.value.trim(), remove: removeCurrent.value },
+    picture,
+    () => {
+      baseline = current
+    },
   )
 }
 const priceError = computed(() =>
@@ -283,7 +292,7 @@ function failure_(failure: Failure | null, field: string): string | undefined {
         :min="1"
         :max="999"
         :label="t('fields.quantity')"
-        :error="failure?.fields.quantity"
+        :error="quantityProblem ?? failure?.fields.quantity"
       />
     </div>
     <UiField :data-invalid="!!pictureError">

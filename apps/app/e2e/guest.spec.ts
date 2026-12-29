@@ -550,3 +550,115 @@ test('tiles, lines and details of a guest are accessible and fit a phone', async
   await expect(guest.getByText('Your pledge')).toBeVisible()
   await expectViewsFitPhone(guest, 'Espresso machine')
 })
+
+for (const [view, outage] of [
+  ['List', 'disconnect'],
+  ['Tiles', 'disconnect'],
+  ['List', 'HTTP 503'],
+  ['Tiles', 'HTTP 503'],
+] as const) {
+  test(`failed pledge keeps the draft in ${view} during ${outage}`, async ({ page, browser }) => {
+    await signUp(page)
+    const link = await listWithWish(page)
+    const guest = await browser.newPage()
+    await guest.goto(link)
+    if (view === 'Tiles') {
+      await chooseView(guest, view)
+      await openDetails(guest, 'Espresso machine')
+    }
+    await button(guest, 'Chip in: Espresso machine').click()
+    const amount = guest.getByLabel('Your amount')
+    const name = guest.getByLabel('Your name')
+    await amount.fill('49.90')
+    await name.fill('Sam')
+    let attempts = 0
+    const retry = Promise.withResolvers<undefined>()
+    let offline = true
+    await guest.route('**/api/**', async (route) => {
+      const request = route.request()
+      const pledge = request.method() === 'PUT' && request.url().endsWith('/pledge')
+      if (pledge) attempts++
+      if (offline) {
+        if (outage === 'disconnect') return route.abort('internetdisconnected')
+        return route.fulfill({
+          status: 503,
+          contentType: 'text/html',
+          body: '<h1>Service Unavailable</h1>',
+        })
+      }
+      if (!pledge) return route.continue()
+      await retry.promise
+      await route.continue()
+    })
+    const save = button(guest, 'Save pledge')
+    await save.click()
+    const message =
+      outage === 'disconnect' ? /server could not be reached/ : /Something went wrong on the server/
+    await expect(guest.getByRole('alert').filter({ hasText: message })).toBeVisible()
+    await expect(amount).toHaveValue('49.90')
+    await expect(name).toHaveValue('Sam')
+    offline = false
+    await amount.press('Enter')
+    await expect(save).toBeDisabled()
+    await guest.keyboard.press('Enter')
+    retry.resolve(undefined)
+    await expect(save).toHaveCount(0)
+    const item = view === 'Tiles' ? details(guest) : guest
+    await expect(item.getByText('€49.90 of €149.90 pledged')).toBeVisible()
+    await expect(item.getByText('Your pledge')).toHaveCount(1)
+    await expect(item.getByRole('button', { name: /Take this wish/ })).toHaveCount(0)
+    expect(attempts).toBe(2)
+    await guest.close()
+  })
+}
+
+test('whole quantities only when taking pieces', async ({ page, browser }) => {
+  await signUp(page)
+  const link = await listWithWish(page, 'Cups', 3)
+  await addWish(page, 'Plate')
+  const guest = await browser.newPage()
+  await guest.goto(link)
+  const sent: number[] = []
+  guest.on('request', (r) => {
+    if (r.method() === 'PUT' && r.url().endsWith('/reservation')) sent.push(r.postDataJSON().quantity)
+  })
+  await button(guest, 'Take this wish: Cups').click()
+  const input = guest.getByLabel('How many do you take?')
+  for (const value of ['2.5', '', '0', '4']) {
+    await input.fill(value)
+    await button(guest, 'Take this wish').click()
+    await expect(input).toHaveAttribute('aria-invalid', 'true')
+    await expect(input).toHaveValue(value)
+    expect(sent).toEqual([])
+  }
+  await input.fill('2')
+  await button(guest, 'Take this wish').click()
+  await expect(guest.getByText('You took 2 of this wish')).toBeVisible()
+  await button(guest, 'Change how many: Cups').click()
+  await input.fill('3')
+  await button(guest, 'Save').click()
+  await expect(guest.getByText('You took 3 of this wish')).toBeVisible()
+  await button(guest, 'Take this wish: Plate').click()
+  await expect(input).toHaveCount(0)
+  await button(guest, 'Take this wish').click()
+  await expect(guest.getByText('You took 1 of this wish')).toBeVisible()
+  expect(sent).toEqual([2, 3, 1])
+  await guest.close()
+})
+
+test('long title fits a guest phone', async ({ page, browser }) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+  const title = 'W'.repeat(200)
+  await page.getByRole('link', { name: 'Edit list' }).click()
+  await page.getByLabel('Title').fill(title)
+  await button(page, 'Save').click()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  const guest = await browser.newPage({ viewport: { width: 360, height: 740 } })
+  await guest.goto(link)
+  await expect(guest.getByRole('heading', { name: title })).toBeVisible()
+  await expectNoSidewaysScroll(guest)
+  await button(guest, 'Take this wish: Espresso machine').click()
+  await expect(button(guest, 'Take this wish')).toBeVisible()
+  await guest.close()
+})

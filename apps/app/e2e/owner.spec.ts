@@ -199,7 +199,9 @@ test.describe('fill from a link', () => {
     // The picture can be removed on edit.
     await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
     await page.getByRole('button', { name: 'Remove picture' }).click()
+    const removal = page.waitForRequest((r) => r.method() === 'PATCH')
     await page.getByRole('button', { name: 'Save' }).click()
+    expect((await removal).postDataJSON()).toEqual({ clear_image: true })
     await expect(page.getByRole('heading', { name: 'Espresso machine' })).toBeVisible()
     await expect(page.locator('img[src*="/api/images/"]')).toHaveCount(0)
 
@@ -593,6 +595,38 @@ test('a wish takes its picture from a link, on a new wish and on edit', async ({
 test.describe('a failed picture link', () => {
   test.use({ allowStatuses: [422] })
 
+  for (const restore of [true, false]) {
+    test(`retry a picture after a rename and ${restore ? 'restore the original title' : 'keep the new title'}`, async ({
+      page,
+    }) => {
+      await signUp(page)
+      await listWithWish(page)
+      await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+      const patches: unknown[] = []
+      page.on('request', (request) => {
+        if (request.method() === 'PATCH') patches.push(request.postDataJSON())
+      })
+      const title = page.getByLabel('Title')
+      const link = page.getByLabel('Or a link to a picture')
+      const save = page.getByRole('button', { name: 'Save' })
+      await title.fill('Grinder')
+      await link.fill('https://other.example/grinder.png')
+      await save.click()
+      await expect(page.getByRole('alert')).toContainText('could not be loaded')
+      expect(patches).toEqual([{ title: 'Grinder' }])
+
+      if (restore) await title.fill('Espresso machine')
+      await link.fill('https://shop.example/grinder.png')
+      await save.click()
+      await expect(page.getByRole('link', { name: 'Add wish' })).toBeVisible()
+      await page.reload()
+      await expectPicture(page, restore ? 'Espresso machine' : 'Grinder')
+      expect(patches).toEqual(
+        restore ? [{ title: 'Grinder' }, { title: 'Espresso machine' }] : [{ title: 'Grinder' }],
+      )
+    })
+  }
+
   test('keeps the wish and shows why', async ({ page }) => {
     const foreign: string[] = []
     page.on('request', (request) => {
@@ -977,4 +1011,147 @@ test('tiles, lines and details of the owner are accessible and fit a phone', asy
   await commentAsGuest(browser, link, 'Does it come in red?', 'Ottilie')
   await addWish(page, 'A wish with a title that is much too long for one line of a narrow phone')
   await expectViewsFitPhone(page, 'Espresso machine')
+})
+
+for (const kind of ['list', 'wish']) {
+  test(`independent edits survive a reload of the ${kind}`, async ({ page, context }) => {
+    await signUp(page)
+    await listWithWish(page)
+    const list = kind === 'list'
+    await page.getByRole('link', { name: list ? 'Edit list' : 'Edit: Espresso machine' }).click()
+    await expect(page.getByLabel('Title')).toBeVisible()
+    const second = await context.newPage()
+    await second.goto(page.url())
+    await expect(second.getByLabel('Title')).toHaveValue(list ? 'Birthday' : 'Espresso machine')
+    const patches: unknown[] = []
+    for (const tab of [page, second])
+      tab.on('request', (r) => {
+        if (r.method() === 'PATCH') patches.push(r.postDataJSON())
+      })
+    await page.getByLabel('Title').fill('New title')
+    await button(page, 'Save').click()
+    await expect(page.getByRole('heading', { name: 'New title' })).toBeVisible()
+    await second.getByLabel(list ? 'Occasion' : 'Price').fill(list ? 'Party' : '50')
+    await button(second, 'Save').click()
+    const changed = second.getByText(list ? 'Party' : '€50.00')
+    await expect(changed).toBeVisible()
+    await second.reload()
+    await expect(changed).toBeVisible()
+    await expect(second.getByRole('heading', { name: 'New title' })).toBeVisible()
+    expect(patches).toEqual([{ title: 'New title' }, list ? { occasion: 'Party' } : { price_cents: 5000 }])
+  })
+}
+
+test('explicit clears leave unrelated wish fields alone', async ({ page }) => {
+  await signUp(page)
+  await listWithWish(page)
+  const patches: unknown[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') patches.push(r.postDataJSON())
+  })
+  for (const date of ['2030-01-02', '']) {
+    await page.getByRole('link', { name: 'Edit list' }).click()
+    await page.getByLabel('Date (optional)').fill(date)
+    await button(page, 'Save').click()
+    await expect(page.getByRole('heading', { name: 'Birthday' })).toBeVisible()
+  }
+  await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+  await page.getByLabel('Price').fill('')
+  await button(page, 'Save').click()
+  await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+  await page.getByLabel('Title').fill('Grinder')
+  await button(page, 'Save').click()
+  await expect(page.getByRole('heading', { name: 'Grinder' })).toBeVisible()
+  expect(patches).toEqual([
+    { event_date: '2030-01-02' },
+    { event_date: '' },
+    { clear_price: true },
+    { title: 'Grinder' },
+  ])
+})
+
+test('rotated link is ready to copy before refresh', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await signUp(page)
+  const old = await listWithWish(page)
+  const field = page.getByLabel('Guest link', { exact: true })
+  const gate = Promise.withResolvers<undefined>()
+  const post = Promise.withResolvers<undefined>()
+  await page.route('**/api/lists/*/share', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    const response = await route.fetch()
+    await post.promise
+    await route.fulfill({ response, json: { ...(await response.json()), wish_count: 0 } })
+  })
+  await page.route('**/api/lists/*', async (route) => {
+    if (route.request().method() === 'GET') await gate.promise
+    await route.continue()
+  })
+  const rotation = page.waitForResponse((r) => r.url().endsWith('/share') && r.request().method() === 'POST')
+  const refresh = page.waitForResponse(
+    (r) => /\/api\/lists\/[^/]+$/.test(r.url()) && r.request().method() === 'GET',
+  )
+  await button(page, 'Create a new link').click()
+  await expect(button(page, 'Copy link')).toBeDisabled()
+  post.resolve(undefined)
+  const current = new URL('/s/' + (await (await rotation).json()).share_token, old).href
+  expect(current).not.toBe(old)
+  try {
+    await expect(page.getByText(/New guest link created/).first()).toBeVisible()
+    await button(page, 'Copy link').click()
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(current)
+    await expect(field).toHaveValue(current)
+    await expect(page.getByRole('heading', { name: 'Espresso machine' })).toHaveCount(1)
+  } finally {
+    gate.resolve(undefined)
+  }
+  expect((await (await refresh).json()).list.wish_count).toBe(1)
+  await expect(field).toHaveValue(current)
+  await button(page, 'Revoke link').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke link' }).click()
+  await expect(button(page, 'Create guest link')).toBeVisible()
+  await expect(button(page, 'Copy link')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Your lists', exact: true }).first().click()
+  await expect(page.getByText('1 wish', { exact: true })).toBeVisible()
+})
+
+test('whole quantities only when adding a wish', async ({ page }) => {
+  await signUp(page)
+  await listWithWish(page)
+  await page.getByRole('link', { name: 'Add wish' }).click()
+  await page.getByLabel('Title').fill('Cups')
+  const input = page.getByLabel('How many')
+  const sent: number[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/wishes')) sent.push(r.postDataJSON().quantity)
+  })
+  for (const value of ['2.5', '', '0', '1000']) {
+    await input.fill(value)
+    await button(page, 'Save').click()
+    await expect(input).toHaveAttribute('aria-invalid', 'true')
+    await expect(input).toHaveValue(value)
+    expect(sent).toEqual([])
+  }
+  await input.fill('2')
+  await button(page, 'Save').click()
+  await expect(page.getByRole('heading', { name: 'Cups' })).toBeVisible()
+  expect(sent).toEqual([2])
+})
+
+test('long title fits owner pages on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await signUp(page)
+  const title = 'W'.repeat(200)
+  await page.getByRole('link', { name: 'New list' }).click()
+  await page.getByLabel('Title').fill(title)
+  await button(page, 'Save').click()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await page.getByRole('link', { name: 'Add wish' }).click({ trial: true })
+  await page.getByRole('link', { name: 'Your lists', exact: true }).first().click()
+  const link = page.getByRole('link', { name: title })
+  await expect(link).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await link.click()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
 })

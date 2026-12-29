@@ -11,31 +11,13 @@ const { data, status, error, refetch } = useWishQuery(() => id.value)
 const failure = ref<Failure | null>(null)
 const { update, setPicture, setPictureFromLink, removePicture } = useWishMutations()
 
-async function save(
-  values: {
-    title: string
-    description: string
-    url: string
-    shop: string
-    price_cents: number | null
-    currency: string
-    priority: number
-    quantity: number
-    image_id: string | null
-  },
-  picture: PictureChange,
-) {
+async function save(body: Schemas['WishUpdate'], picture: PictureChange, metadataSaved: () => void) {
   failure.value = null
-  const { price_cents: price, image_id: image, ...rest } = values
   try {
-    await update.mutateAsync({
-      id: id.value,
-      body: {
-        ...rest,
-        ...(price === null ? { clear_price: true } : { price_cents: price }),
-        ...imageChange(data.value?.image_id ?? null, image),
-      },
-    })
+    if (Object.keys(body).length) {
+      await update.mutateAsync({ id: id.value, body })
+      metadataSaved()
+    }
     if (picture.file) await setPicture.mutateAsync({ id: id.value, file: picture.file })
     else if (picture.url) await setPictureFromLink.mutateAsync({ id: id.value, url: picture.url })
     else if (picture.remove && data.value?.has_picture) await removePicture.mutateAsync(id.value)
@@ -62,7 +44,7 @@ async function save(
           removePicture.isLoading.value
         "
         :failure="failure"
-        @submit="save"
+        @update="save"
       />
     </PageState>
   </section>
