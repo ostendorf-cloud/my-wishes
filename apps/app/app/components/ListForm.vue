@@ -7,9 +7,8 @@ const props = defineProps<{
   failure: Failure | null
 }>()
 const emit = defineEmits<{
-  submit: [
-    values: { title: string; occasion: string; event_date: string; greeting: string; reserve_open: boolean },
-  ]
+  submit: [values: ReturnType<typeof values>]
+  update: [changes: Schemas['ListUpdate']]
 }>()
 const { t } = useI18n()
 
@@ -20,14 +19,19 @@ const greeting = ref(props.list?.greeting ?? '')
 const reserveOpen = ref(props.list?.reserve_open ?? true)
 const switchId = useId()
 
-function submit() {
-  emit('submit', {
+function values() {
+  return {
     title: title.value.trim(),
     occasion: occasion.value.trim(),
     event_date: eventDate.value,
     greeting: greeting.value.trim(),
     reserve_open: reserveOpen.value,
-  })
+  }
+}
+const initial = values()
+function submit() {
+  if (props.list) emit('update', changedFields(initial, values()))
+  else emit('submit', values())
 }
 </script>
 

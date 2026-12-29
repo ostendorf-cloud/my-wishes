@@ -199,7 +199,9 @@ test.describe('fill from a link', () => {
     // The picture can be removed on edit.
     await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
     await page.getByRole('button', { name: 'Remove picture' }).click()
+    const removal = page.waitForRequest((r) => r.method() === 'PATCH')
     await page.getByRole('button', { name: 'Save' }).click()
+    expect((await removal).postDataJSON()).toEqual({ clear_image: true })
     await expect(page.getByRole('heading', { name: 'Espresso machine' })).toBeVisible()
     await expect(page.locator('img[src*="/api/images/"]')).toHaveCount(0)
 
@@ -977,4 +979,61 @@ test('tiles, lines and details of the owner are accessible and fit a phone', asy
   await commentAsGuest(browser, link, 'Does it come in red?', 'Ottilie')
   await addWish(page, 'A wish with a title that is much too long for one line of a narrow phone')
   await expectViewsFitPhone(page, 'Espresso machine')
+})
+
+for (const kind of ['list', 'wish']) {
+  test(`independent edits survive a reload of the ${kind}`, async ({ page, context }) => {
+    await signUp(page)
+    await listWithWish(page)
+    const list = kind === 'list'
+    await page.getByRole('link', { name: list ? 'Edit list' : 'Edit: Espresso machine' }).click()
+    await expect(page.getByLabel('Title')).toBeVisible()
+    const second = await context.newPage()
+    await second.goto(page.url())
+    await expect(second.getByLabel('Title')).toHaveValue(list ? 'Birthday' : 'Espresso machine')
+    const patches: unknown[] = []
+    for (const tab of [page, second])
+      tab.on('request', (r) => {
+        if (r.method() === 'PATCH') patches.push(r.postDataJSON())
+      })
+    await page.getByLabel('Title').fill('New title')
+    await button(page, 'Save').click()
+    await expect(page.getByRole('heading', { name: 'New title' })).toBeVisible()
+    await second.getByLabel(list ? 'Occasion' : 'Price').fill(list ? 'Party' : '50')
+    await button(second, 'Save').click()
+    const changed = second.getByText(list ? 'Party' : '€50.00')
+    await expect(changed).toBeVisible()
+    await second.reload()
+    await expect(changed).toBeVisible()
+    await expect(second.getByRole('heading', { name: 'New title' })).toBeVisible()
+    expect(patches).toEqual([{ title: 'New title' }, list ? { occasion: 'Party' } : { price_cents: 5000 }])
+  })
+}
+
+test('explicit clears leave unrelated wish fields alone', async ({ page }) => {
+  await signUp(page)
+  await listWithWish(page)
+  const patches: unknown[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') patches.push(r.postDataJSON())
+  })
+  for (const date of ['2030-01-02', '']) {
+    await page.getByRole('link', { name: 'Edit list' }).click()
+    await page.getByLabel('Date (optional)').fill(date)
+    await button(page, 'Save').click()
+    await expect(page.getByRole('heading', { name: 'Birthday' })).toBeVisible()
+  }
+  await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+  await page.getByLabel('Price').fill('')
+  await button(page, 'Save').click()
+  await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+  await page.getByLabel('Title').fill('Grinder')
+  await button(page, 'Save').click()
+  await expect(page.getByRole('heading', { name: 'Grinder' })).toBeVisible()
+  expect(patches).toEqual([
+    { event_date: '2030-01-02' },
+    { event_date: '' },
+    { clear_price: true },
+    { title: 'Grinder' },
+  ])
 })
