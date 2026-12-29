@@ -263,6 +263,10 @@ func TestProfileAuthorization(t *testing.T) {
 	user := e.client()
 	user.signup(totpEmail)
 	profileRefusal(t, e.client().get(profilePath), 401, "unauthorized")
+	other := e.client()
+	other.signup("other@example.com")
+	wrong := user.copy()
+	wrong.cookies["wishlist_csrf"] = other.cookies["wishlist_csrf"]
 	for _, write := range []func(*client) response{
 		func(c *client) response { return c.put(profilePath, map[string]string{"display_name": "Ada"}) },
 		func(c *client) response { return c.putRaw(avatarPath, "image/jpeg", nil) },
@@ -274,5 +278,6 @@ func TestProfileAuthorization(t *testing.T) {
 		missing.noCSRF = true
 		profileRefusal(t, write(foreign), 403, "forbidden")
 		profileRefusal(t, write(missing), 403, "forbidden")
+		profileRefusal(t, write(wrong), 403, "forbidden")
 	}
 }

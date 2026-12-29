@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
   tinyPng,
+  signOutOwner,
   button,
   submit,
   enableFactor,
@@ -196,4 +197,20 @@ test.describe('profile retry', () => {
     await button(page, 'Save name').click()
     await expect(button(page, 'Account menu New name')).toBeVisible()
   })
+})
+
+test('signing out clears the edited identity before another owner signs in', async ({ page }) => {
+  await signUp(page)
+  await page.goto('/en-US/settings?tab=general')
+  await page.getByLabel('Display name').fill('First owner')
+  await button(page, 'Save name').click()
+  await expect(button(page, 'Account menu First owner')).toBeVisible()
+  await signOutOwner(page)
+  await page.getByRole('link', { name: 'Create account' }).click()
+  await button(page, 'Create account').click()
+  await page.getByLabel('Email address').fill('next@example.com')
+  await page.getByLabel('New password').fill('correct horse battery')
+  await submit(page, 'Create account')
+  await expect(button(page, 'Account menu next@example.com')).toBeVisible()
+  await expect(page.getByText('First owner')).toHaveCount(0)
 })

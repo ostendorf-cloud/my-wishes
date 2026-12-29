@@ -176,8 +176,8 @@ function rememberTrigger(event: MouseEvent) {
         />
       </div>
       <CustomAccountDeletion
-        id="delete"
         v-if="mode === 'security' || (mode === 'return' && state.selected?.action === 'deletion')"
+        id="delete"
         :labels="labels"
         :locale="locale"
         :state="state"
