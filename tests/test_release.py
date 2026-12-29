@@ -34,7 +34,12 @@ class Recorder:
         self.fail = fail or {}
 
     def __call__(
-        self, command: Sequence[str], env: Mapping[str, str] | None, stdin: str | None
+        self,
+        command: Sequence[str],
+        env: Mapping[str, str] | None,
+        stdin: str | None,
+        *,
+        cwd: Path | None = None,
     ) -> str:
         command = list(command)
         line = " ".join(command)
@@ -364,9 +369,62 @@ class VerifyTagTest(unittest.TestCase):
 
 class PublishTest(unittest.TestCase):
     def test_the_draft_becomes_public(self) -> None:
-        run = Recorder()
+        names = [*release.ARCHIVES, "my-wishes_1.0.0_checksums.txt"]
+        query = "gh release view v1.0.0 --json "
+        run = Recorder({query + "isDraft": "true", query + "assets": "\n".join(names)})
+        with self.assertRaises(ValueError):
+            release.publish_release(run, "v1.0.0")
+        run.answers[query + "assets"] += "\n" + names[-1] + ".sigstore.json"
         release.publish_release(run, "v1.0.0")
-        self.assertEqual(run.lines(), ["gh release edit v1.0.0 --draft=false"])
+        self.assertEqual(run.lines()[-1], "gh release edit v1.0.0 --draft=false")
+
+    def test_only_highest_stable(self) -> None:
+        run = Recorder({"gh api": "v1.10.0\nv1.9.9\nv2.0.0-beta"})
+        self.assertTrue(release.highest(run, "v1.10.0"))
+        self.assertFalse(release.highest(run, "v1.9.9"))
+        self.assertFalse(release.highest(run, "v2.0.0-beta"))
+
+    def test_incomplete_build_then_retry(self) -> None:
+        checksums = "my-wishes_1.0.0_checksums.txt"
+        files = [*release.ARCHIVES, checksums]
+        commands = Recorder({"gh release view": "true"})
+
+        def run(
+            command: Sequence[str],
+            env: Mapping[str, str] | None,
+            stdin: str | None,
+            *,
+            cwd: Path | None = None,
+        ) -> str:
+            if command[0] == "goreleaser":
+                if env is None or cwd is None:
+                    self.fail("missing build environment or worktree")
+                self.assertEqual(str(cwd), commands.commands[-1][4])
+                self.assertEqual(env["GORELEASER_CURRENT_TAG"], "v1.0.0")
+                dist = cwd / "dist"
+                dist.mkdir(parents=True)
+                for name in files:
+                    (dist / name).write_text("test")
+            return commands(command, env, stdin)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            attest = Path(tmp) / "attest"
+            with self.assertRaisesRegex(ValueError, "sigstore"):
+                release.release_assets(run, "v1.0.0", attest)
+            self.assertFalse(any("upload" in c for c in commands.commands))
+            self.assertFalse(attest.exists())
+            files.append(checksums + ".sigstore.json")
+            self.assertTrue(release.release_assets(run, "v1.0.0", attest))
+            self.assertEqual({p.name for p in attest.iterdir()}, set(files[:-1]))
+            upload = next(c for c in commands.commands if "upload" in c)
+            self.assertEqual(upload[-1], "--clobber")
+            self.assertEqual([Path(arg).name for arg in upload[4:-1]], files)
+            self.assertEqual(commands.commands[-1][:3], ["git", "worktree", "remove"])
+
+    def test_public_retry(self) -> None:
+        run = Recorder({"gh release view": "false"})
+        self.assertFalse(release.release_assets(run, "v1.0.0", Path(".")))
+        self.assertEqual(len(run.lines()), 1)
 
 
 class FailingPushes(Recorder):
@@ -378,7 +436,12 @@ class FailingPushes(Recorder):
         self.refusals = count
 
     def __call__(
-        self, command: Sequence[str], env: Mapping[str, str] | None, stdin: str | None
+        self,
+        command: Sequence[str],
+        env: Mapping[str, str] | None,
+        stdin: str | None,
+        *,
+        cwd: Path | None = None,
     ) -> str:
         if list(command)[:2] == ["helm", "push"] and self.refusals > 0:
             self.refusals -= 1

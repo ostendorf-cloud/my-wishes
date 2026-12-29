@@ -27,3 +27,15 @@ func (q *Queries) ActiveKeyName(ctx context.Context, arg ActiveKeyNameParams) (s
 	err := row.Scan(&name)
 	return name, err
 }
+
+const keyOwnerHasPassword = `-- name: KeyOwnerHasPassword :one
+SELECT (password_hash IS NOT NULL)::boolean AS has_password FROM accounts
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) KeyOwnerHasPassword(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, keyOwnerHasPassword, id)
+	var has_password bool
+	err := row.Scan(&has_password)
+	return has_password, err
+}

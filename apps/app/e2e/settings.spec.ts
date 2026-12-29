@@ -297,3 +297,41 @@ test('signing out clears the edited identity before another owner signs in', asy
   await expect(button(page, 'Account menu next@example.com')).toBeVisible()
   await expect(page.getByText('First owner')).toHaveCount(0)
 })
+
+test('command line setup uses the configured instance and localized reference', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await page.route('**/config.json', (route) =>
+    route.fulfill({ json: { api_url: apiOrigin, docs_url: 'https://example.com/docs/' } }),
+  )
+  for (const locale of ['en-US', 'de-DE']) {
+    await page.goto(`/${locale}/login`)
+    await page.locator('footer a[href$="/cli"]').click()
+    await expect(page.locator('pre')).toContainText(apiOrigin)
+    await expect(page.locator('main a[href*="/reference/"]')).toHaveAttribute(
+      'href',
+      `https://example.com/docs/${locale}/reference/command-line`,
+    )
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+  }
+  await page.route('**/config.json', (route) => route.fulfill({ json: { api_url: apiOrigin } }))
+  await page.goto('/en-US/cli')
+  await expect(page.locator('pre')).toBeVisible()
+  await expect(page.locator('main a[href*="/reference/"]')).toHaveCount(0)
+})
+
+test('the API key card links to setup and supports full keys', async ({ page }) => {
+  await signUp(page)
+  await page.goto('/en-US/account/api-keys')
+  await page.locator('#api-tokens a[href$="/cli"]').click()
+  await page.getByRole('link', { name: 'Open API keys.' }).click()
+  await button(page, 'Create API token').click()
+  await page.getByLabel('Token name').fill('Terminal')
+  await page.getByLabel('Scope').fill('full')
+  await submit(page, 'Create API token')
+  await expect(button(page, 'Copy token')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /Revoke.*Terminal/ }).click()
+  await submit(page, 'Revoke')
+  await expect(page.getByText('You have no active API tokens.')).toBeVisible()
+})

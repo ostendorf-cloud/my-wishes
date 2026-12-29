@@ -229,9 +229,9 @@
   },
   "tokens": {
     "title": "API-Token",
-    "lead": "Mit einem API-Token kann ein KI-Assistent oder ein Skript auf deine Listen und Wünsche zugreifen. Was Gäste übernommen haben, bleibt auch dort verborgen.",
+    "lead": "Für MCP liest read deine Listen und Wünsche. Mit write kann ein Assistent sie auch bearbeiten. Nur full öffnet die REST-API für die Kommandozeile und erlaubt auch das Teilen und Löschen von Listen.",
     "refusedHeading": "Abgelehnte Aufrufe",
-    "refusedText": "Hier stehen Aufrufe mit deinen Token, die der Server abgelehnt hat. Gespeichert werden nur das Werkzeug und der Grund, und zwar 90 Tage lang.",
+    "refusedText": "Abgelehnte MCP-Aufrufe bleiben 90 Tage sichtbar. Du siehst das Werkzeug und den Grund.",
     "refusedEmptyTitle": "Keine abgelehnten Aufrufe",
     "refusedEmptyText": "Hier erscheinen Aufrufe, die der Server abgelehnt hat.",
     "refusedWith": "mit {name}",
@@ -340,7 +340,7 @@
     "newPassword": "Neues Passwort",
     "currentPassword": "Aktuelles Passwort",
     "name": "Name des Tokens",
-    "scope": "Berechtigung (read oder write)",
+    "scope": "Berechtigung (read, write oder full)",
     "otp": "Authenticator-Code",
     "recovery": "Wiederherstellungscode",
     "retry": "Erneut versuchen",
@@ -425,5 +425,15 @@
     "invalidName": "Gib einen Namen mit höchstens 100 Zeichen ohne Steuerzeichen ein.",
     "invalidPicture": "Wähle ein gültiges Bild im Format JPEG, PNG oder WebP.",
     "large": "Wähle ein kleineres Bild."
+  },
+  "cli": {
+    "title": "Kommandozeile",
+    "install": "Mit Homebrew installieren",
+    "download": "Archiv für dein System herunterladen",
+    "unpack": "und entpacken. Verschiebe die ausführbare Datei in einen Ordner im PATH.",
+    "connect": "Mit diesem Server verbinden",
+    "keys": "API-Schlüssel öffnen.",
+    "prompt": "Erstelle einen Schlüssel mit der Berechtigung full. Damit kannst du auch Listen teilen und löschen. Gib ihn erst auf Nachfrage ein.",
+    "reference": "Alle Befehle und Optionen"
   }
 }

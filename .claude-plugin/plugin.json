@@ -1,0 +1,7 @@
+{
+  "name": "my-wishes",
+  "description": "Manage wish lists with the command line or MCP",
+  "author": { "name": "ostendorf-cloud" },
+  "repository": "https://github.com/ostendorf-cloud/my-wishes",
+  "license": "Apache-2.0"
+}

@@ -755,7 +755,7 @@ function handle(
     const name = String(body.name ?? '').trim()
     const errors: { field: string; code: string }[] = []
     if (!name) errors.push({ field: 'name', code: 'required' })
-    if (body.scope !== 'read' && body.scope !== 'write')
+    if (body.scope !== 'read' && body.scope !== 'write' && body.scope !== 'full')
       errors.push({ field: 'scope', code: 'invalid_format' })
     if (errors.length > 0) return problem(400, 'validation_failed', errors)
     const token: ApiToken = {

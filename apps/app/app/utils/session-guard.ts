@@ -40,6 +40,7 @@ function isPublic(below: string): boolean {
   return (
     below === '/account-deletion' ||
     below === '/confirm-email' ||
+    below === '/cli' ||
     below === '/login' ||
     below === '/signup' ||
     below.startsWith('/s/')
@@ -84,7 +85,13 @@ export async function guardSession(
   // A path outside the locales is the bare share link or a missing page. Neither needs a session.
   if (below === null) return null
   // A guest page never asks the API who the visitor is.
-  if (below === '/account-deletion' || below === '/confirm-email' || below.startsWith('/s/')) return null
+  if (
+    below === '/cli' ||
+    below === '/account-deletion' ||
+    below === '/confirm-email' ||
+    below.startsWith('/s/')
+  )
+    return null
   let owner: Owner | null
   try {
     owner = await deps.loadSession()

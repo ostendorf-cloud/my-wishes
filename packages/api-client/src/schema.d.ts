@@ -316,7 +316,7 @@ export interface paths {
         put?: never;
         /**
          * Create an API key
-         * @description Supply a nonblank name and read or write scope. Expiry is forbidden.
+         * @description Supply a nonblank name and read, write or full scope. Expiry is forbidden.
          *     Policy refusal returns 403. The limit of 20 counts all unrevoked keys and returns 409 when full.
          *     Supply the trusted Origin and session CSRF proof. Copy the secret once.
          */
@@ -1388,7 +1388,7 @@ export interface components {
              * @example read
              * @enum {string}
              */
-            scope: "read" | "write";
+            scope: "read" | "write" | "full";
             /**
              * Format: date-time
              * @example 2031-01-01T00:00:00Z
@@ -1431,7 +1431,7 @@ export interface components {
              * @example read
              * @enum {string}
              */
-            scope: "read" | "write";
+            scope: "read" | "write" | "full";
         };
         SharedAccountAPIKeyGrant: {
             key: components["schemas"]["SharedAccountAPIKey"];

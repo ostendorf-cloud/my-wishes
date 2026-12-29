@@ -3,6 +3,7 @@
 const links = useAccountLinks()
 const route = useRoute()
 const session = useSessionStore()
+const localePath = useLocalePath()
 const { t } = useI18n()
 const current = computed(() => route.path.replace(/\/+$/, ''))
 const title = computed(
@@ -38,6 +39,9 @@ const endpoint = new URL('/api/mcp', location.origin).href
         <p class="break-all">
           {{ t('tokens.endpoint') }} <code>{{ endpoint }}</code>
         </p>
+        <NuxtLink :to="localePath('/cli')" class="underline underline-offset-4">{{
+          t('cli.title')
+        }}</NuxtLink>
         <AccountPanel ref="panel" mode="tokens" :active="keys" />
       </CustomSettingsCard>
       <slot />

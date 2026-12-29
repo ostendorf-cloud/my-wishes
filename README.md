@@ -67,9 +67,29 @@ By default Compose binds these ports to 127.0.0.1: PostgreSQL 5432, the object s
 
 ## 🔌 API tokens and MCP
 
-An AI assistant or a script can read your lists and wishes through the Model Context Protocol. Open "API tokens" in Settings, choose "Create API token" and enter a name. Enter `read` or `write` for the scope. Confirm your identity when asked. The app shows the token once, with the endpoint. Connect the client to `https://<your host>/api/mcp` and send the token as `Authorization: Bearer <token>`.
+An AI assistant or a script can read your lists and wishes through the Model Context Protocol. Open "API keys" in the account menu, choose "Create API token" and enter a name. Enter `read` or `write` for the scope. Confirm your identity when asked. The app shows the token once, with the endpoint. Connect the client to `https://<your host>/api/mcp` and send the token as `Authorization: Bearer <token>`.
 
-A read token lists lists and reads a list with its wishes. A read and write token also creates and changes lists and wishes and deletes wishes. No token deletes a list, shares it or shows what guests took. Calls the server refuses for a valid token show under "Refused calls" for 90 days. [`skills/my-wishes-mcp`](skills/my-wishes-mcp/SKILL.md) tells an agent how to connect, and [the decision record](decisions/0001-mcp-endpoint-behind-api-tokens.md) gives the reasons.
+A read token lists lists and reads a list with its wishes. A read and write token also creates and changes lists and wishes and deletes wishes. No MCP token deletes a list, shares it or shows what guests took. Calls the server refuses for a valid token show under "Refused calls" for 90 days. [`skills/my-wishes-mcp`](skills/my-wishes-mcp/SKILL.md) tells an agent how to connect, and [the decision record](decisions/0003-full-api-keys-for-owner-rest.md) gives the reasons.
+
+## 💻 Command line
+
+Install with `brew install ostendorf-cloud/tap/my-wishes` or download an archive from [Releases](https://github.com/ostendorf-cloud/my-wishes/releases). Choose Linux, macOS (darwin) or Windows and amd64 or arm64. Windows uses zip, the other systems use tar.gz.
+
+For Linux amd64, set `version` to the release number without the leading `v`. Run each step in an empty directory with GitHub CLI and cosign 3. Check that the signature succeeds and the selected archive reports `OK` before unpacking it into your PATH. The last command checks provenance when available. A failed attestation does not stop publication.
+
+```sh
+repo=ostendorf-cloud/my-wishes
+archive=my-wishes_linux_amd64.tar.gz
+sums="my-wishes_${version}_checksums.txt"
+gh release download "v$version" --repo "$repo" -p "$archive" -p "$sums" -p "$sums.sigstore.json"
+cosign verify-blob "$sums" --bundle "$sums.sigstore.json" \
+  --certificate-identity "https://github.com/$repo/.github/workflows/release.yaml@refs/heads/main" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum --ignore-missing -c "$sums"
+gh attestation verify "$archive" --repo "$repo"
+```
+
+Create a `full` key under API keys in the browser. It can share and delete lists. Run `my-wishes context create home` and paste the key at the prompt. For your own server add `--server https://wishes.example.com`. See the [command line reference](https://docs.my-wishes.de/en-US/reference/command-line).
 
 ## ⚙️ Configuration
 

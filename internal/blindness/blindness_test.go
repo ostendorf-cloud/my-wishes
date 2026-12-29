@@ -41,7 +41,7 @@ func TestOnlyTheGuestQueriesNameTheTable(t *testing.T) {
 
 	// The Go files that talk to the database: the owner, the sign-in, the MCP endpoint and the database package. The
 	// generated code of the guest queries is the one place that carries the table in a string.
-	for _, dir := range []string{"internal/owner", "internal/auth", "internal/db", "internal/picture", "internal/objectstore", "internal/mcp"} {
+	for _, dir := range []string{"internal/owner", "internal/auth", "internal/db", "internal/picture", "internal/objectstore", "internal/mcp", "internal/cli"} {
 		vs, err := blindness.GoStrings(root, dir, "sqlcgen/guest.sql.go")
 		if err != nil {
 			t.Fatal(err)
@@ -102,7 +102,7 @@ func TestTheOwnerSideDoesNotReachTheGuestSide(t *testing.T) {
 			t.Errorf("the guest names miss %s: %v", want, names)
 		}
 	}
-	for _, dir := range []string{"internal/owner", "internal/auth", "internal/picture", "internal/objectstore", "internal/mcp"} {
+	for _, dir := range []string{"internal/owner", "internal/auth", "internal/picture", "internal/objectstore", "internal/mcp", "internal/cli"} {
 		vs, err := blindness.Imports(root, dir, names)
 		if err != nil {
 			t.Fatal(err)

@@ -715,3 +715,47 @@ func TestSharedProviderSecondFactor(t *testing.T) {
 		}
 	}
 }
+
+func TestFullKeyREST(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	c := e.client()
+	c.signup("ada@example.com")
+	full := c.createToken("CLI", "full")
+	bearer := func(key string) http.Header { return http.Header{"Authorization": {"Bearer " + key}} }
+	read := func(header http.Header) int { return c.send("GET", "/me", nil, "", header).Status }
+	for _, header := range []http.Header{bearer(c.createToken("reader", "read").Token), bearer(c.createToken("editor", "write").Token), {"Authorization": {""}}, {"Authorization": {"Bearer " + full.Token, "bad"}}, bearer("invalid")} {
+		if read(header) != http.StatusUnauthorized {
+			t.Fatal("invalid key fell back to cookie")
+		}
+	}
+	other := e.client()
+	header := bearer(full.Token)
+	checkOwner := func(enrolled bool) {
+		t.Helper()
+		session := c.get("/me")
+		key := other.send("GET", "/me", nil, "", header)
+		if session.Status != 200 || key.Status != 200 {
+			t.Fatalf("session and key identity status = %d, %d", session.Status, key.Status)
+		}
+		var want, got gen.Owner
+		session.decode(t, &want)
+		key.decode(t, &got)
+		if want.Email != "ada@example.com" || !want.HasPassword || want.TotpEnabled != enrolled ||
+			got.Id != want.Id || got.Email != want.Email || got.HasPassword != want.HasPassword || got.TotpEnabled != want.TotpEnabled {
+			t.Fatalf("inconsistent owner identity or factors with enrollment = %t", enrolled)
+		}
+	}
+	checkOwner(false)
+	factor := beginSharedSetup(t, c)
+	if res := c.post(enroll+"/confirm", map[string]string{"totp_code": factor.code(e)}); res.Status != 200 {
+		t.Fatalf("confirmation = %d", res.Status)
+	}
+	checkOwner(true)
+	if other.send("GET", "/mcp/refusals", nil, "", header).Status != 401 {
+		t.Fatal("key opened refusal history")
+	}
+	if c.delete("/v1/accounts/current/api-keys/"+full.Id.String()).Status != 204 || read(header) != 401 {
+		t.Fatal("revocation failed")
+	}
+}

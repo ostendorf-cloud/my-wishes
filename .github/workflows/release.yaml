@@ -2,7 +2,7 @@
 #
 # release-me opens and updates the release pull request. The merge of that pull request is the
 # approval: this workflow then tags the commit and creates the release as a draft. It builds, signs
-# and publishes the api, app, docs and landing images and the Helm chart. Only when all of them are
+# and publishes the api, app, docs and landing images, the CLI archives and the Helm chart. Only when all of them are
 # there does it make the release public. Nobody runs a release by hand.
 #
 # A manual run with a tag repeats the publish for that existing tag, for example after a failure.
@@ -211,13 +211,58 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # The release becomes public only when the images and the chart are pushed and signed.
+  # Build signed archives in parallel with the images.
+  assets:
+    needs: [release, preflight, release-exists]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' &&
+      needs.preflight.result == 'success' &&
+      (needs.release-exists.result == 'success' || needs.release-exists.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      id-token: write
+      attestations: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+    steps:
+      - name: Mint an app token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.GH_APP_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_RELEASE_PRIVATE_KEY }}
+          permission-contents: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          install_args: python task go goreleaser cosign gh
+      - id: assets
+        run: task release:assets
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          ATTEST_DIR: ${{ runner.temp }}/release-assets
+      # A failed attestation does not stop the release.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: steps.assets.outputs.attest == 'true'
+        continue-on-error: true
+        with:
+          subject-path: |
+            ${{ runner.temp }}/release-assets/*.tar.gz
+            ${{ runner.temp }}/release-assets/*.zip
+            ${{ runner.temp }}/release-assets/*_checksums.txt
+
   publish:
-    needs: [release, images, chart]
+    needs: [release, images, chart, assets]
     if: >-
       !cancelled() && github.event_name != 'pull_request' &&
       needs.images.result == 'success' &&
-      needs.chart.result == 'success'
+      needs.chart.result == 'success' && needs.assets.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -235,3 +280,66 @@ jobs:
       - run: task release:publish
         env:
           GH_TOKEN: ${{ github.token }}
+
+  homebrew:
+    needs: [release, publish]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' &&
+      needs.publish.result == 'success' &&
+      !contains(inputs.tag || needs.release.outputs.tag, '-')
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+    steps:
+      # The commit of the run, not the tag: its scripts know the question.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          install_args: python task gh
+      - name: Ask whether the tag is the highest release
+        id: highest
+        run: task release:highest
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Mint a token for the tap
+        id: tap-token
+        if: steps.highest.outputs.highest == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.GH_APP_RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_RELEASE_PRIVATE_KEY }}
+          owner: ostendorf-cloud
+          repositories: homebrew-tap
+          permission-contents: write
+      # The script of the tap, at a pinned commit. Move the pin to the newest commit of the tap
+      # that changed scripts/render_formula.py.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.highest.outputs.highest == 'true'
+        with:
+          repository: ostendorf-cloud/homebrew-tap
+          ref: 812220b6bea3ac9174261f253b2ff35e6e0b936c
+          path: tap-script
+          persist-credentials: false
+      # The script reads the token from GH_TOKEN and writes the formula to the main branch of
+      # the tap through the GitHub Contents API. GitHub signs that commit.
+      - name: Publish the formula of the command line tool
+        if: steps.highest.outputs.highest == 'true'
+        env:
+          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          python3 tap-script/scripts/render_formula.py publish \
+            --signoff "release bot <release@ostendorf.cloud>" \
+            --repository "${GITHUB_REPOSITORY}" --tag "${RELEASE_TAG}" --version "${version}" \
+            --checksums-name "my-wishes_${version}_checksums.txt" \
+            --name my-wishes --binary my-wishes --test-command "my-wishes --version" \
+            --description "Manage wish lists, pictures and comments from the command line" \
+            --homepage "https://github.com/${GITHUB_REPOSITORY}" --license Apache-2.0 \
+            --darwin-arm64 "my-wishes_darwin_arm64.tar.gz" --darwin-amd64 "my-wishes_darwin_amd64.tar.gz" \
+            --linux-arm64 "my-wishes_linux_arm64.tar.gz" --linux-amd64 "my-wishes_linux_amd64.tar.gz"
