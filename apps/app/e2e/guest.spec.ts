@@ -568,10 +568,13 @@ for (const view of ['List', 'Tiles'] as const) {
     await name.fill('Sam')
     let attempts = 0
     const retry = Promise.withResolvers<undefined>()
-    await guest.route('**/pledge', async (route) => {
-      if (route.request().method() !== 'PUT') return route.continue()
-      attempts++
-      if (attempts === 1) return route.abort()
+    let offline = true
+    await guest.route('**/api/**', async (route) => {
+      const request = route.request()
+      const pledge = request.method() === 'PUT' && request.url().endsWith('/pledge')
+      if (pledge) attempts++
+      if (offline) return route.abort('internetdisconnected')
+      if (!pledge) return route.continue()
       await retry.promise
       await route.continue()
     })
@@ -580,6 +583,7 @@ for (const view of ['List', 'Tiles'] as const) {
     await expect(guest.getByText(/server could not be reached/).first()).toBeVisible()
     await expect(amount).toHaveValue('49.90')
     await expect(name).toHaveValue('Sam')
+    offline = false
     await amount.press('Enter')
     await expect(save).toBeDisabled()
     await guest.keyboard.press('Enter')

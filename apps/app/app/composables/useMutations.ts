@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { ApiError } from '@my-wishes/api-client'
 import { useMutation, useQueryCache } from '@pinia/colada'
 
 type ListCreate = Schemas['ListCreate']
@@ -224,7 +225,10 @@ export function useGuestMutations(token: () => string) {
       })
       return data
     },
-    onSettled: refresh,
+    onSettled: (_, error) => {
+      // A failed refresh would replace the open draft with the page error during an outage.
+      if (!error || error instanceof ApiError) return refresh()
+    },
   })
   const removeComment = useMutation({
     mutation: async (vars: { wishId: string; commentId: string }) => {
