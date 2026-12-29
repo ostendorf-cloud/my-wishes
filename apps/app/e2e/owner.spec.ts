@@ -595,6 +595,38 @@ test('a wish takes its picture from a link, on a new wish and on edit', async ({
 test.describe('a failed picture link', () => {
   test.use({ allowStatuses: [422] })
 
+  for (const restore of [true, false]) {
+    test(`retry a picture after a rename and ${restore ? 'restore the original title' : 'keep the new title'}`, async ({
+      page,
+    }) => {
+      await signUp(page)
+      await listWithWish(page)
+      await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
+      const patches: unknown[] = []
+      page.on('request', (request) => {
+        if (request.method() === 'PATCH') patches.push(request.postDataJSON())
+      })
+      const title = page.getByLabel('Title')
+      const link = page.getByLabel('Or a link to a picture')
+      const save = page.getByRole('button', { name: 'Save' })
+      await title.fill('Grinder')
+      await link.fill('https://other.example/grinder.png')
+      await save.click()
+      await expect(page.getByRole('alert')).toContainText('could not be loaded')
+      expect(patches).toEqual([{ title: 'Grinder' }])
+
+      if (restore) await title.fill('Espresso machine')
+      await link.fill('https://shop.example/grinder.png')
+      await save.click()
+      await expect(page.getByRole('link', { name: 'Add wish' })).toBeVisible()
+      await page.reload()
+      await expectPicture(page, restore ? 'Espresso machine' : 'Grinder')
+      expect(patches).toEqual(
+        restore ? [{ title: 'Grinder' }, { title: 'Espresso machine' }] : [{ title: 'Grinder' }],
+      )
+    })
+  }
+
   test('keeps the wish and shows why', async ({ page }) => {
     const foreign: string[] = []
     page.on('request', (request) => {

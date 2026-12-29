@@ -9,7 +9,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   submit: [values: ReturnType<typeof values>, picture: PictureChange]
-  update: [changes: Schemas['WishUpdate'], picture: PictureChange]
+  update: [changes: Schemas['WishUpdate'], picture: PictureChange, metadataSaved: () => void]
 }>()
 const { t, locale } = useI18n()
 const { $settings } = useNuxtApp()
@@ -154,7 +154,7 @@ function values(cents: number | null) {
     image_id: imageId.value,
   }
 }
-const initial = values(inputToCents(price.value) ?? null)
+let baseline = values(inputToCents(price.value) ?? null)
 
 function submit() {
   const cents = inputToCents(price.value)
@@ -167,15 +167,18 @@ function submit() {
     emit('submit', current, picture)
     return
   }
-  const { price_cents, image_id, ...changes } = changedFields(initial, current)
+  const { price_cents, image_id, ...changes } = changedFields(baseline, current)
   emit(
     'update',
     {
       ...changes,
       ...(price_cents === null ? { clear_price: true } : price_cents === undefined ? {} : { price_cents }),
-      ...(image_id === undefined ? {} : imageChange(initial.image_id, image_id)),
+      ...(image_id === undefined ? {} : imageChange(baseline.image_id, image_id)),
     },
     picture,
+    () => {
+      baseline = current
+    },
   )
 }
 const priceError = computed(() =>
