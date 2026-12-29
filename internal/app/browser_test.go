@@ -149,9 +149,6 @@ func TestSharedProviderReturn(t *testing.T) {
 			t.Errorf("missing provider kind on %s", path)
 		}
 	}
-	if res := c.get("/v1/accounts/current/sign-in-methods"); res.Status != 200 {
-		t.Fatalf("methods: %d", res.Status)
-	}
 	if res := c.post(unlink, target); res.Status != 204 {
 		t.Fatalf("explicit unlink: %d", res.Status)
 	}

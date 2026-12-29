@@ -80,7 +80,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'mail-and-address',
       title: 'E-Mails und IP-Adresse',
       paragraphs: [
-        'Bei eingerichtetem Mailversand erhält der Mailserver Ihre Adresse und den Nachrichtentext. Auf Ihren Wunsch senden wir einen Link zur Bestätigung Ihrer Adresse (24 Stunden gültig) oder zur Kontolöschung (30 Minuten gültig). Nach der Löschung senden wir eine Nachricht ohne Link. Gäste erhalten keine E-Mails.',
+        'Bei eingerichtetem Mailversand erhält der Mailserver Ihre Adresse und den Nachrichtentext. Auf Ihren Wunsch senden wir einen Link zur Bestätigung Ihrer Adresse (24 Stunden gültig) oder zur Kontolöschung (30 Minuten gültig). Nach der Löschung senden wir eine Nachricht ohne Link an Ihre bestätigte Adresse. Gäste erhalten keine E-Mails.',
         'Um Anmeldungen, Einträge von Gästen und Aufrufe mit einem ungültigen API-Token zu begrenzen, zählt der Server sie je IP-Adresse. Die Adresse steht dafür nur im Arbeitsspeicher und nicht in der Datenbank. Grundlage ist unser berechtigtes Interesse am Schutz vor Missbrauch nach Art. 6 Abs. 1 lit. f DSGVO.',
       ],
     },
@@ -160,7 +160,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'mail-and-address',
       title: 'Emails and IP address',
       paragraphs: [
-        'When mail is enabled, the mail server receives your address and the message text. At your request we send a link to verify your address (valid for 24 hours) or confirm deletion (valid for 30 minutes). We send a notice without a link after deletion. Guests receive no email.',
+        'When mail is enabled, the mail server receives your address and the message text. At your request we send a link to verify your address (valid for 24 hours) or confirm deletion (valid for 30 minutes). After deletion we send a notice without a link to your verified address. Guests receive no email.',
         'To limit sign-ins, entries of guests and calls with an invalid API token, the server counts them per IP address. For this the address is only in the working memory and not in the database. The basis is our legitimate interest in protection against abuse under Art. 6(1)(f) GDPR.',
       ],
     },

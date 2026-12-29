@@ -677,6 +677,11 @@ func TestSharedDeletionByMail(t *testing.T) {
 	if hostile.post(deletion, proof).Status < 400 {
 		t.Fatal("missing CSRF accepted")
 	}
+	var profile gen.Owner
+	c.get("/me").decode(t, &profile)
+	if profile.EmailConfirmationAvailable == nil || !*profile.EmailConfirmationAvailable {
+		t.Fatal("mail option missing")
+	}
 	check(c.post(verify, nil), 202)
 	verification := inbox.next(t, accounts.Confirmation)
 	check(device.post("/v1/email-confirmations/confirm", map[string]string{"token": verification.Token}), 204)
@@ -720,6 +725,11 @@ func TestSharedDeletionByMail(t *testing.T) {
 	check(device.post(confirm, link), 400)
 	check(c.get("/me"), 401)
 	check(e.rpc(key.Token, "tools/list", nil), 401)
+	store.DeleteErr = errors.New("store offline")
+	if err := service.RunPendingDeletions(t.Context()); err == nil || len(inbox) != 0 || len(store.Keys()) <= len(files) {
+		t.Fatal("failed cleanup must retain pictures and defer the receipt")
+	}
+	store.DeleteErr = nil
 	for range 2 {
 		if err := service.RunPendingDeletions(t.Context()); err != nil {
 			t.Fatal(err)
