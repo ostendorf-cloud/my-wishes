@@ -46,6 +46,7 @@ type document struct {
 	width, bottom, y float64
 	german           bool
 	remaining        int
+	layoutBudget     int
 }
 
 // Render accepts the optional guest destination separately so it never enters the list model.
@@ -57,7 +58,7 @@ func Render(ctx context.Context, list List, locale, shareURL string) ([]byte, er
 	if locale == "de-DE" {
 		paper = gopdf.Rect{W: 595.28, H: 841.89}
 	}
-	d := document{width: paper.W - 2*margin, bottom: paper.H - margin, german: locale == "de-DE", remaining: maxBytes}
+	d := document{width: paper.W - 2*margin, bottom: paper.H - margin, german: locale == "de-DE", remaining: maxBytes, layoutBudget: 32 << 20}
 	d.Start(gopdf.Config{PageSize: paper})
 	if err := d.AddTTFFontData("Go", goregular.TTF); err != nil {
 		return nil, fmt.Errorf("embed font: %w", err)
@@ -222,7 +223,7 @@ func (d *document) block(ctx context.Context, title, meta, note, link string, lo
 		address = link
 	}
 	// Bound retained images and text before gopdf builds the final streams.
-	d.remaining -= len(photo.data) + len(code.data) + len(title) + len(meta) + len(note) + len(link) + 512
+	d.remaining -= len(photo.data) + len(code.data) + len(title) + len(meta) + len(note) + len(link)
 	if d.remaining < 0 {
 		return ErrLimit
 	}
@@ -262,6 +263,13 @@ func (d *document) block(ctx context.Context, title, meta, note, link string, lo
 		}
 	}
 	if l.height > d.bottom-top {
+		return ErrLimit
+	}
+	// gopdf keeps drawing commands until WriteTo. Budget 2 KiB per wrapped
+	// row, 4 KiB for block and page furniture, and copies of image streams.
+	// The source and repeated annotation bytes have a separate 8 MiB cap.
+	d.layoutBudget -= 4096 + 2048*len(l.rows) + 3*(len(photo.data)+len(code.data))
+	if d.layoutBudget < 0 {
 		return ErrLimit
 	}
 	if d.y+l.height > d.bottom {

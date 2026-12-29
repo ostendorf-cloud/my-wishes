@@ -98,11 +98,13 @@ func TestExportLimits(t *testing.T) {
 		t.Fatal("ignored cancellation")
 	}
 	list := List{Title: "Large", Wishes: make([]Wish, 1000)}
-	for i := range list.Wishes {
-		list.Wishes[i].Note = strings.Repeat("€", 4000)
-	}
-	if data, err := Render(t.Context(), list, "en-US", ""); data != nil || !errors.Is(err, ErrLimit) {
-		t.Fatalf("large list: %v", err)
+	for _, char := range []string{"€", "W"} {
+		for i := range list.Wishes {
+			list.Wishes[i].Note = strings.Repeat(char, 4000)
+		}
+		if data, err := Render(t.Context(), list, "en-US", ""); data != nil || !errors.Is(err, ErrLimit) {
+			t.Fatalf("large list: %v", err)
+		}
 	}
 	out := output{ctx: t.Context()}
 	if _, err := out.Write(make([]byte, maxBytes+1)); !errors.Is(err, ErrLimit) || out.buf.Len() != 0 {

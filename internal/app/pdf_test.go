@@ -161,3 +161,38 @@ func TestPDFAccess(t *testing.T) {
 		t.Fatal("full key opened MCP")
 	}
 }
+
+func TestPDFSizeLimits(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	c := e.client()
+	c.signup("owner@example.com")
+	list := c.createList("Gifts")
+	id := list.Id.String()
+	path := "/lists/" + id + "/export-pdf"
+	// A long printed address adds a separate PDF annotation for each line.
+	item := map[string]any{"title": "Book", "url": "https://example.com/" + strings.Repeat("W", 1980)}
+	for range 85 {
+		c.createWish(list, item)
+	}
+	data := pdfBytes(t, c.post(path, struct{}{}))
+	if len(data) <= 6<<20 || len(data) > 8<<20 {
+		t.Fatalf("expected a PDF that fits only before base64 encoding, got %d bytes", len(data))
+	}
+	reader := c.createToken("Reader", "read")
+	bad := e.call(reader.Token, "export_list_pdf", map[string]any{"list_id": id})
+	if bad.Error != nil || !bad.Result.IsError || len(bad.Result.Content) != 1 || bad.Result.Content[0].Text != "The PDF is too large for MCP" || bytes.Contains(bad.raw, []byte(`"resource"`)) {
+		t.Fatal("expected only the MCP size error")
+	}
+	if got := c.refusals(); len(got) != 1 || got[0].Tool != "export_list_pdf" || got[0].Reason != "limit" {
+		t.Fatal("expected one size refusal")
+	}
+	for range 20 {
+		c.createWish(list, item)
+	}
+	res := c.post(path, struct{}{})
+	wantCode(t, res, http.StatusRequestEntityTooLarge, gen.PayloadTooLarge)
+	if res.Header.Get("Content-Disposition") != "" || bytes.Contains(res.Body, []byte("%PDF-")) {
+		t.Fatal("sent a partial PDF")
+	}
+}
