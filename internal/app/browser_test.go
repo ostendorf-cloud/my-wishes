@@ -731,9 +731,27 @@ func TestFullKeyREST(t *testing.T) {
 	}
 	other := e.client()
 	header := bearer(full.Token)
-	if res := other.send("GET", "/me", nil, "", header); res.Status != 200 || !strings.Contains(string(res.Body), "ada@example.com") {
-		t.Fatal("missing owner")
+	checkOwner := func(enrolled bool) {
+		t.Helper()
+		session := c.get("/me")
+		key := other.send("GET", "/me", nil, "", header)
+		if session.Status != 200 || key.Status != 200 {
+			t.Fatalf("session and key identity status = %d, %d", session.Status, key.Status)
+		}
+		var want, got gen.Owner
+		session.decode(t, &want)
+		key.decode(t, &got)
+		if want.Email != "ada@example.com" || !want.HasPassword || want.TotpEnabled != enrolled ||
+			got.Id != want.Id || got.Email != want.Email || got.HasPassword != want.HasPassword || got.TotpEnabled != want.TotpEnabled {
+			t.Fatalf("inconsistent owner identity or factors with enrollment = %t", enrolled)
+		}
 	}
+	checkOwner(false)
+	factor := beginSharedSetup(t, c)
+	if res := c.post(enroll+"/confirm", map[string]string{"totp_code": factor.code(e)}); res.Status != 200 {
+		t.Fatalf("confirmation = %d", res.Status)
+	}
+	checkOwner(true)
 	if other.send("GET", "/mcp/refusals", nil, "", header).Status != 401 {
 		t.Fatal("key opened refusal history")
 	}
