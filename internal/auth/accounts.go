@@ -29,7 +29,16 @@ type accountBackend interface {
 
 type ownerStore struct {
 	accountBackend
-	created prometheus.Counter
+	created     prometheus.Counter
+	keysCreated prometheus.Counter
+}
+
+func (s ownerStore) SaveAPIKey(ctx context.Context, c accounts.Credential, session [32]byte, clock accounts.Clock, key accounts.APIKey, digest [32]byte, limit int, proof accounts.Authorization) error {
+	err := s.accountBackend.SaveAPIKey(ctx, c, session, clock, key, digest, limit, proof)
+	if err == nil && s.keysCreated != nil {
+		s.keysCreated.Inc()
+	}
+	return err
 }
 
 func (s ownerStore) Create(ctx context.Context, c accounts.Credential, session accounts.Session) error {
@@ -64,7 +73,12 @@ func NewAccounts(opts Options, clock accounts.Clock, allow func(context.Context,
 		return nil, fmt.Errorf("incomplete account storage")
 	}
 	svc, err := accounts.NewWithTOTP(accounts.Config{
-		Store: ownerStore{backend, opts.AccountsCreated}, Clock: clock, Lifetime: opts.Cookies.SessionTTL, Allow: allow,
+		Store: ownerStore{
+			accountBackend: backend,
+			created:        opts.AccountsCreated,
+			keysCreated:    opts.APIKeysCreated,
+		},
+		Clock: clock, Lifetime: opts.Cookies.SessionTTL, Allow: allow,
 		Admit: func(context.Context, accounts.Account) bool { return true },
 	}, accounts.TOTPConfig{Issuer: "My Wishes", CurrentVersion: "initial", Key: func(version string) []byte {
 		if version != "initial" {

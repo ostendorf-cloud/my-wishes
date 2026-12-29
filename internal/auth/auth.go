@@ -52,6 +52,8 @@ type Options struct {
 	ClientIPHeader string
 	// AccountsCreated counts signups. Nil counts nothing.
 	AccountsCreated prometheus.Counter
+	// APIKeysCreated counts persisted API keys. Nil counts nothing.
+	APIKeysCreated prometheus.Counter
 	// TOTPKey is the key of 32 bytes that encrypts the TOTP secrets.
 	TOTPKey []byte
 	// TokenFailures counts the requests with a bad API token. Nil counts nothing.
