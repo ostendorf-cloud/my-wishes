@@ -77,10 +77,10 @@ func (s *Server) auditPDFInput(next sdk.MethodHandler) sdk.MethodHandler {
 		}
 		result, ok := res.(*sdk.CallToolResult)
 		if ok && result.IsError {
-			if _, handled := result.GetError().(pdfCallError); !handled {
+			if _, handled := errors.AsType[pdfCallError](result.GetError()); !handled {
 				s.refuse(ctx, pdfTool, reasonInvalidInput)
 				var invalid sdk.CallToolResult
-				invalid.SetError(errors.New("Invalid PDF arguments. Supply list_id and optionally locale."))
+				invalid.SetError(errors.New("invalid PDF arguments, expected list_id and optional locale"))
 				return &invalid, nil
 			}
 		}

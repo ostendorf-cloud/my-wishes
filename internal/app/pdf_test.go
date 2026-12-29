@@ -60,7 +60,7 @@ func TestPDFBlindness(t *testing.T) {
 	}
 	check(reader.Token)
 	bad := f.env.call(reader.Token, "export_list_pdf", map[string]any{"list_id": id, "include_share_qr": true})
-	if bad.Error != nil || !bad.Result.IsError || len(bad.Result.Content) != 1 || bad.Result.Content[0].Text != "Invalid PDF arguments. Supply list_id and optionally locale." || bytes.Contains(bad.raw, []byte(`"resource"`)) {
+	if bad.Error != nil || !bad.Result.IsError || len(bad.Result.Content) != 1 || bad.Result.Content[0].Text != "invalid PDF arguments, expected list_id and optional locale" || bytes.Contains(bad.raw, []byte(`"resource"`)) {
 		t.Fatal("expected only a PDF input error")
 	}
 	if got := f.owner.refusals(); len(got) != 1 || got[0].Tool != "export_list_pdf" || got[0].Reason != "invalid_input" || got[0].TokenId == nil || *got[0].TokenId != reader.Id {
