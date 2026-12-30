@@ -26,7 +26,7 @@ const back =
     locales.value.map((l) => l.code),
   ) ?? localePath('/')
 const config = signIn
-  ? { ...$accounts, returnTo: useRouter().resolve(back).href }
+  ? { ...$accounts, returnTo: new URL(useRouter().resolve(back).href, location.origin).pathname }
   : props.mode === 'tokens' || props.mode === 'security'
     ? {
         ...$accounts,

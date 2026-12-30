@@ -1250,11 +1250,50 @@ for (const colorScheme of ['light', 'dark'] as const) {
   })
 }
 
+const profileLogin =
+  '/en-US/login?return_to=' + encodeURIComponent('/en-US/account/profile/?filter=a%2Fb#name')
+
+test('password sign-in preserves an encoded query and fragment', async ({ page }) => {
+  await signUp(page)
+  await signOutOwner(page)
+  await expect(page).toHaveURL(/login/)
+  await page.goto(profileLogin)
+  await page.getByLabel('Email address').fill('ada@example.com')
+  await page.getByLabel('Password', { exact: true }).fill('correct horse battery')
+  await button(page, 'Sign in').click()
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === '/en-US/account/profile/' &&
+      url.searchParams.get('filter') === 'a/b' &&
+      url.hash === '#name',
+  )
+  await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible()
+})
+
 test('a provider ignores an external return destination', async ({ page, request }) => {
   await request.post(apiOrigin + '/__mock/oidc')
   await page.goto('/en-US/login?return_to=//example.com/')
   await button(page, 'Sign in with Example ID').click()
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+})
+
+test('provider sign-in returns once to the profile path despite an encoded query', async ({
+  page,
+  request,
+}) => {
+  await request.post(apiOrigin + '/__mock/oidc')
+  let starts = 0
+  let exchanges = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/oidc/start')) starts++
+    if (request.url().endsWith('/oidc/results')) exchanges++
+  })
+  await page.goto(profileLogin)
+  await button(page, 'Sign in with Example ID').click()
+  await expect(page).toHaveURL(/\/en-US\/account\/profile\/$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible()
+  expect(starts).toBe(1)
+  expect(exchanges).toBe(1)
 })
 
 test('a directory return asks for the factor inline and redeems only once', async ({ page, request }) => {
@@ -1270,7 +1309,7 @@ test('a directory return asks for the factor inline and redeems only once', asyn
   page.on('request', (request) => {
     if (request.url().endsWith('/oidc/results')) exchanges++
   })
-  await page.goto('/en-US/account/profile/?view=details#name')
+  await page.goto('/en-US/account/profile/?filter=a%2Fb#name')
   await button(page, 'Sign in with Example ID').click()
   await expect(page.getByRole('heading', { name: 'Confirm sign-in' })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
