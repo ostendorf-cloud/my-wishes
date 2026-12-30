@@ -8,6 +8,7 @@ const props = defineProps<{
   wish: Schemas['Wish']
   busy: boolean
   comments: Schemas['Comment'][] | undefined
+  showEmptyComments: boolean
   sendAnswer: (commentId: string, body: string) => Promise<boolean>
 }>()
 const emit = defineEmits<{ archive: []; unarchive: []; remove: []; removeComment: [commentId: string] }>()
@@ -108,9 +109,11 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
           {{ t('common.delete') }}
         </UiButton>
       </div>
+      <slot />
       <WishComments
         v-if="comments"
         :comments="comments"
+        :show-empty="showEmptyComments"
         :wish-title="wish.title"
         :busy="busy"
         :send-answer="sendAnswer"

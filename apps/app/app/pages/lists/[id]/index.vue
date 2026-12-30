@@ -194,21 +194,11 @@ async function removeComment(commentId: string) {
         </div>
       </template>
       <div class="flex flex-col gap-6">
-        <UiAlert v-if="commentsStatus === 'error'" variant="destructive" role="alert">
-          <MessageSquareWarning aria-hidden="true" />
-          <UiAlertDescription>
-            <p>{{ t('comments.loadFailed') }}</p>
-            <UiButton
-              class="mt-3 min-h-11 md:min-h-8"
-              variant="outline"
-              size="sm"
-              :disabled="commentsLoading"
-              @click="refetchComments()"
-            >
-              {{ t('common.retry') }}
-            </UiButton>
-          </UiAlertDescription>
-        </UiAlert>
+        <CommentsLoadError
+          v-if="commentsStatus === 'error'"
+          :loading="commentsLoading"
+          @retry="refetchComments()"
+        />
         <UiAlert v-else-if="comments?.truncated" role="status">
           <MessageSquareWarning aria-hidden="true" />
           <UiAlertDescription>{{ t('comments.truncated') }}</UiAlertDescription>
@@ -252,12 +242,19 @@ async function removeComment(commentId: string) {
                   commentMutations.deleteComment.isLoading.value
                 "
                 :comments="comments ? (commentsByWish.get(wish.id) ?? []) : undefined"
+                :show-empty-comments="commentsStatus === 'success'"
                 :send-answer="answer"
                 @remove-comment="removeComment"
                 @archive="setWishArchived(wish.id, true)"
                 @unarchive="setWishArchived(wish.id, false)"
                 @remove="removeWish(wish.id)"
-              />
+              >
+                <CommentsLoadError
+                  v-if="view !== 'list' && commentsStatus === 'error'"
+                  :loading="commentsLoading"
+                  @retry="refetchComments()"
+                />
+              </WishItem>
             </template>
           </WishViews>
         </div>

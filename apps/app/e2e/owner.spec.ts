@@ -1186,6 +1186,18 @@ test('archive filters explain where the only wish and list went', async ({ page 
 test.describe('when owner comments fail to load', () => {
   test.use({ allowStatuses: [500] })
 
+  const commentsPath = /\/api\/lists\/[^/]+\/comments$/
+  const failure = {
+    status: 500,
+    contentType: 'application/problem+json',
+    json: {
+      type: 'about:blank',
+      title: 'The server failed to handle the request',
+      status: 500,
+      code: 'internal',
+    },
+  }
+
   test('the owner can retry without losing the list', async ({ page, browser }) => {
     await signUp(page)
     const link = await listWithWish(page)
@@ -1193,26 +1205,55 @@ test.describe('when owner comments fail to load', () => {
     const guest = await commentAsGuest(browser, link, question)
     await guest.context().close()
 
-    const commentsPath = /\/api\/lists\/[^/]+\/comments$/
-    await page.route(
-      commentsPath,
-      (route) =>
-        route.fulfill({
-          status: 500,
-          contentType: 'application/problem+json',
-          json: { type: 'about:blank', title: 'internal', status: 500, code: 'internal' },
-        }),
-      { times: 1 },
-    )
-
+    await page.route(commentsPath, (route) => route.fulfill(failure), { times: 1 })
     await page.reload()
     await expect(page.getByRole('heading', { name: 'Espresso machine' })).toBeVisible()
-    await expect.soft(page.getByText('No comments yet')).toHaveCount(0, { timeout: 1000 })
+    await expect(page.getByText('No comments yet')).toHaveCount(0)
     await expect(page.getByText('Comments could not be loaded.')).toBeVisible()
     await button(page, 'Try again').press('Enter')
     await expect(page.getByText(question)).toBeVisible()
     await expect(page.getByText('Comments could not be loaded.')).toHaveCount(0)
   })
+
+  for (const view of ['Tiles', 'Compact'] as const) {
+    test(`the owner can retry a stale comments refresh in ${view} details and keep a draft`, async ({
+      page,
+      browser,
+    }) => {
+      await page.clock.install()
+      await signUp(page)
+      const link = await listWithWish(page)
+      await chooseView(page, view)
+      await openDetails(page, 'Espresso machine')
+      const wish = details(page)
+      await expect(wish.getByText('No comments yet')).toBeVisible()
+
+      const refreshFails = async () => {
+        await page.route(commentsPath, (route) => route.fulfill(failure), { times: 1 })
+        await page.clock.fastForward(11_000)
+        await page.bringToFront()
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+        await expect(wish.getByText('Comments could not be loaded.')).toBeVisible()
+      }
+      const question = 'Would a refurbished machine be OK?'
+      const guest = await commentAsGuest(browser, link, question)
+      await guest.context().close()
+      await refreshFails()
+      await expect(wish.getByText('No comments yet')).toHaveCount(0)
+      const retry = wish.getByRole('button', { name: 'Try again' })
+      await retry.press('Enter')
+      await expect(wish.getByText(question)).toBeVisible()
+      await expect(retry).toHaveCount(0)
+
+      const draft = wish.getByRole('textbox', { name: /^Your answer to/ })
+      await draft.fill('Yes, that would be great.')
+      await refreshFails()
+      await expect(draft).toHaveValue('Yes, that would be great.')
+      await retry.press('Enter')
+      await expect(retry).toHaveCount(0)
+      await expect(draft).toHaveValue('Yes, that would be great.')
+    })
+  }
 })
 
 test.describe('PDF download', () => {
