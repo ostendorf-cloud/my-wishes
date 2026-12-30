@@ -731,6 +731,8 @@ export interface paths {
          *     validation_failed for pdf_text.
          *     A document over the rendering limits (including 8 MiB of PDF data)
          *     returns payload_too_large.
+         *     Exports share a per-owner limit across REST and MCP. A busy picture
+         *     decoder or an exceeded request limit returns rate_limited.
          */
         post: operations["exportListPdf"];
         delete?: never;
@@ -3491,6 +3493,7 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
         };
     };

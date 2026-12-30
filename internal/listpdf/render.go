@@ -13,6 +13,8 @@ import (
 
 	"github.com/signintech/gopdf"
 	"golang.org/x/image/font/gofont/goregular"
+
+	"github.com/ostendorf-cloud/my-wishes/internal/picture"
 )
 
 // List contains only printable fields and active wishes in saved order.
@@ -206,7 +208,21 @@ type (
 func (d *document) block(ctx context.Context, title, meta, note, link string, load func(context.Context) []byte, share string, heading bool) error {
 	var photo, code graphic
 	if load != nil {
-		photo = thumbnail(load(ctx))
+		data := load(ctx)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if len(data) > 0 {
+			release, err := picture.AcquireDecodeTurn(ctx)
+			if err != nil {
+				return err
+			}
+			photo = thumbnail(data)
+			release()
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
 	}
 	caption := ""
 	if share != "" {

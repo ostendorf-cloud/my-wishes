@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -15,6 +16,8 @@ import (
 	"github.com/ostendorf-cloud/my-wishes/internal/picture"
 	"github.com/ostendorf-cloud/my-wishes/internal/problem"
 )
+
+var errPDFLimit = &problem.Error{Code: gen.PayloadTooLarge, Title: "The list is too large to print"}
 
 // ExportListPdf is the only export path that can include the current guest link.
 func (s *Service) ExportListPdf(ctx context.Context, req gen.ExportListPdfRequestObject) (gen.ExportListPdfResponseObject, error) {
@@ -43,7 +46,19 @@ func (s *Service) export(ctx context.Context, id uuid.UUID, locale string, inclu
 	if locale != "en-US" && locale != "de-DE" {
 		return nil, problem.Invalid(problem.Field("locale", gen.InvalidFormat))
 	}
+	owner, err := ownerID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if ok, wait := s.exports.Allow(owner.String()); !ok {
+		return nil, problem.RateLimited(wait)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
 	detail, err := s.readList(ctx, id)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil, errPDFLimit
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -70,13 +85,16 @@ func (s *Service) export(ctx context.Context, id uuid.UUID, locale string, inclu
 		list.Wishes = append(list.Wishes, item)
 	}
 	data, err := listpdf.Render(ctx, list, locale, share)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, listpdf.ErrLimit) {
+		return nil, errPDFLimit
+	}
+	if errors.Is(err, picture.ErrBusy) {
+		return nil, problem.RateLimited(busyRetry)
+	}
 	if errors.Is(err, listpdf.ErrGlyph) {
 		p := problem.Invalid(problem.Field("pdf_text", gen.InvalidFormat))
 		p.Detail = "The PDF font cannot display all characters in this list."
 		return nil, p
-	}
-	if errors.Is(err, listpdf.ErrLimit) {
-		return nil, &problem.Error{Code: gen.PayloadTooLarge, Title: "The list is too large to print"}
 	}
 	if err != nil {
 		return nil, internal("render list", err)

@@ -9,12 +9,15 @@ import (
 	"image"
 	"image/png"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/makiuchi-d/gozxing"
 	"github.com/makiuchi-d/gozxing/qrcode"
 	"golang.org/x/image/draw"
 
+	"github.com/ostendorf-cloud/my-wishes/internal/picture"
 	"github.com/ostendorf-cloud/my-wishes/internal/picture/picturetest"
 )
 
@@ -127,5 +130,69 @@ func TestMissingGlyph(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Signal when the decoder starts selecting on cancellation.
+type waitingContext struct {
+	context.Context
+	waiting chan struct{}
+}
+
+func (c waitingContext) Done() <-chan struct{} {
+	select {
+	case c.waiting <- struct{}{}:
+	default:
+	}
+	return c.Context.Done()
+}
+
+func TestParallelExportsWaitForDecode(t *testing.T) {
+	release, err := picture.AcquireDecodeTurn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	release = sync.OnceFunc(release)
+	t.Cleanup(release)
+	data := picturetest.JPEG(32, 16)
+	wish := Wish{Title: "Book", Picture: func(context.Context) []byte { return data }}
+	list := List{Title: "Gifts", Wishes: []Wish{wish, wish}}
+	type result struct {
+		data []byte
+		err  error
+	}
+	start := func(ctx context.Context) <-chan result {
+		t.Helper()
+		done := make(chan result, 1)
+		wait := make(chan struct{}, 1)
+		go func() {
+			pdf, err := Render(waitingContext{ctx, wait}, list, "en-US", "")
+			done <- result{pdf, err}
+		}()
+		select {
+		case <-wait:
+		case <-done:
+			t.Fatal("export bypassed the held decoder")
+		case <-time.After(5 * time.Second):
+			t.Fatal("export did not reach decoder")
+		}
+		return done
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	first := start(ctx)
+	second := start(t.Context())
+	cancel()
+	select {
+	case r := <-first:
+		if len(r.data) != 0 || !errors.Is(r.err, context.Canceled) || !errors.Is(r.err, picture.ErrBusy) {
+			t.Fatalf("waiting export returned %d bytes, %v", len(r.data), r.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("canceled export still waiting")
+	}
+	release()
+	if r := <-second; r.err != nil || !bytes.HasPrefix(r.data, []byte("%PDF-")) {
+		t.Fatalf("second export failed: %v", r.err)
 	}
 }

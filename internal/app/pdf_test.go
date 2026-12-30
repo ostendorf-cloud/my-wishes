@@ -196,3 +196,35 @@ func TestPDFSizeLimits(t *testing.T) {
 		t.Fatal("sent a partial PDF")
 	}
 }
+
+func TestPDFRateLimit(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	c := e.client()
+	c.signup("owner@example.com")
+	id := c.createList("Gifts").Id.String()
+	path := "/lists/" + id + "/export-pdf"
+	reader := c.createToken("Reader", "read")
+	args := map[string]any{"list_id": id}
+	for range 9 {
+		pdfBytes(t, c.post(path, struct{}{}))
+	}
+	if call := e.call(reader.Token, "export_list_pdf", args); call.Error != nil || call.Result.IsError || !bytes.Contains(call.raw, []byte(`"resource"`)) {
+		t.Fatal("expected the last available export to succeed")
+	}
+	res := c.post(path, struct{}{})
+	wantCode(t, res, http.StatusTooManyRequests, gen.RateLimited)
+	if res.Header.Get("Retry-After") == "" || bytes.Contains(res.Body, []byte("%PDF-")) {
+		t.Fatal("expected a retry time without a PDF")
+	}
+	bad := e.call(reader.Token, "export_list_pdf", args)
+	if bad.Error != nil || !bad.Result.IsError || len(bad.Result.Content) != 1 || bad.Result.Content[0].Text != "Too many attempts, try again later" || bytes.Contains(bad.raw, []byte(`"resource"`)) {
+		t.Fatal("expected only the MCP rate limit error")
+	}
+	if got := c.refusals(); len(got) != 1 || got[0].Tool != "export_list_pdf" || got[0].Reason != "limit" || got[0].TokenId == nil || *got[0].TokenId != reader.Id {
+		t.Fatal("expected one rate limit refusal for the reader")
+	}
+	other := e.client()
+	other.signup("other@example.com")
+	pdfBytes(t, other.post("/lists/"+other.createList("Other").Id.String()+"/export-pdf", struct{}{}))
+}

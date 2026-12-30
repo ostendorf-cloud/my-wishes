@@ -71,6 +71,7 @@ type Service struct {
 	limiter                  *auth.Limiter
 	// uploads counts the picture uploads of each owner, limiter the previews.
 	uploads *auth.Limiter
+	exports *auth.Limiter
 	log     *slog.Logger
 	now     func() time.Time
 }
@@ -91,6 +92,7 @@ func New(opts Options) *Service {
 		pool:                     opts.DB, q: sqlcgen.New(opts.DB), metrics: opts.Metrics, pictures: opts.Pictures, previews: opts.Previewer,
 		account: opts.Account,
 		limiter: auth.NewLimiter(previewLimit, previewWindow, opts.Now),
+		exports: auth.NewLimiter(10, time.Minute, opts.Now),
 		uploads: auth.NewLimiter(uploadLimit, uploadWindow, opts.Now), log: logger, now: now,
 	}
 }

@@ -25,7 +25,7 @@ import (
 // jpegQuality is the quality of a JPEG that was turned.
 const jpegQuality = 90
 
-// turning lets one picture at a time through decode, turn and encode: a picture of MaxPixels takes
+// turning serializes upload orientation and PDF thumbnail decoding: a picture of MaxPixels takes
 // well over 100 MB meanwhile. Whoever sends into it has the turn and receives to give it back.
 var turning = make(chan struct{}, 1)
 
@@ -33,9 +33,9 @@ var turning = make(chan struct{}, 1)
 // write its answer.
 var turnWait = 10 * time.Second
 
-// waitForTurn takes the turn and returns how to give it back. It gives up with ErrBusy when ctx ends
+// AcquireDecodeTurn takes the turn and returns how to give it back. It gives up with ErrBusy when ctx ends
 // or after turnWait.
-func waitForTurn(ctx context.Context) (func(), error) {
+func AcquireDecodeTurn(ctx context.Context) (func(), error) {
 	timer := time.NewTimer(turnWait)
 	defer timer.Stop()
 	select {
@@ -58,7 +58,7 @@ func waitForTurn(ctx context.Context) (func(), error) {
 // profile. A JPEG stays a JPEG and a PNG a PNG. WebP cannot be written here, so it becomes a JPEG
 // when it is opaque and a PNG when it has transparency.
 func turn(ctx context.Context, img Image, c cleaned) (Image, error) {
-	release, err := waitForTurn(ctx)
+	release, err := AcquireDecodeTurn(ctx)
 	if err != nil {
 		return Image{}, err
 	}
