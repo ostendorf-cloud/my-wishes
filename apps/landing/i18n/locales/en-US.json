@@ -43,7 +43,7 @@
       },
       "take": {
         "title": "Guests take a wish",
-        "text": "A guest takes a wish or chips in money towards one. Other guests see that it is taken or that money is pledged, so nobody buys the same gift twice."
+        "text": "Guests can see what is still available before they choose a gift. If they chip in together, they arrange payment themselves."
       }
     }
   },

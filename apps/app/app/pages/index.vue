@@ -36,8 +36,8 @@ const hasArchived = computed(() => (data.value ?? []).some((list) => list.archiv
         :status="status"
         :error="error"
         :empty="lists.length === 0"
-        :empty-title="t('dashboard.emptyTitle')"
-        :empty-text="t('dashboard.emptyText')"
+        :empty-title="hasArchived ? t('dashboard.noActiveTitle') : t('dashboard.emptyTitle')"
+        :empty-text="hasArchived ? t('dashboard.noActiveText') : t('dashboard.emptyText')"
         @retry="refetch()"
       >
         <ul class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))]">

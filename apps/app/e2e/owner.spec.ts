@@ -1163,6 +1163,101 @@ test('long title fits owner pages on a phone', async ({ page }) => {
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
 })
 
+test('archive filters explain where the only wish and list went', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signUp(page)
+  await listWithWish(page)
+  await button(page, 'Archive: Espresso machine').press('Enter')
+  const wishes = page.getByRole('checkbox', { name: 'Show archived wishes' })
+  await expect(wishes).toBeVisible()
+  await expect.soft(page.getByText('No active wishes')).toBeVisible({ timeout: 1000 })
+  await wishes.press('Space')
+  await expect(page.getByRole('heading', { name: 'Espresso machine' })).toBeVisible()
+
+  await button(page, 'Archive list').click()
+  await page.getByRole('link', { name: 'Your lists', exact: true }).first().click()
+  const lists = page.getByRole('checkbox', { name: 'Show archived lists' })
+  await expect(lists).toBeVisible()
+  await expect.soft(page.getByText('No active lists')).toBeVisible({ timeout: 1000 })
+  await lists.press('Space')
+  await expect(page.getByRole('link', { name: 'Birthday' })).toBeVisible()
+})
+
+test.describe('when owner comments fail to load', () => {
+  test.use({ allowStatuses: [500] })
+
+  const commentsPath = /\/api\/lists\/[^/]+\/comments$/
+  const failure = {
+    status: 500,
+    contentType: 'application/problem+json',
+    json: {
+      type: 'about:blank',
+      title: 'The server failed to handle the request',
+      status: 500,
+      code: 'internal',
+    },
+  }
+
+  test('the owner can retry without losing the list', async ({ page, browser }) => {
+    await signUp(page)
+    const link = await listWithWish(page)
+    const question = 'Would a refurbished machine be OK?'
+    const guest = await commentAsGuest(browser, link, question)
+    await guest.context().close()
+
+    await page.route(commentsPath, (route) => route.fulfill(failure), { times: 1 })
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Espresso machine' })).toBeVisible()
+    await expect(page.getByText('No comments yet')).toHaveCount(0)
+    await expect(page.getByText('Comments could not be loaded.')).toBeVisible()
+    await button(page, 'Try again').press('Enter')
+    await expect(page.getByText(question)).toBeVisible()
+    await expect(page.getByText('Comments could not be loaded.')).toHaveCount(0)
+  })
+
+  for (const view of ['Tiles', 'Compact'] as const) {
+    test(`the owner can retry a stale comments refresh in ${view} details and keep a draft`, async ({
+      page,
+      browser,
+    }) => {
+      await page.emulateMedia({ colorScheme: view === 'Tiles' ? 'light' : 'dark' })
+      await page.clock.install()
+      await signUp(page)
+      const link = await listWithWish(page)
+      await chooseView(page, view)
+      await openDetails(page, 'Espresso machine')
+      const wish = details(page)
+      await expect(wish.getByText('No comments yet')).toBeVisible()
+
+      const refreshFails = async () => {
+        await page.route(commentsPath, (route) => route.fulfill(failure), { times: 1 })
+        await page.clock.fastForward(11_000)
+        await page.bringToFront()
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+        await expect(wish.getByText('Comments could not be loaded.')).toBeVisible()
+      }
+      const question = 'Would a refurbished machine be OK?'
+      const guest = await commentAsGuest(browser, link, question)
+      await guest.context().close()
+      await refreshFails()
+      await expect(wish.getByText('No comments yet')).toHaveCount(0)
+      await expectAccessible(page)
+      const retry = wish.getByRole('button', { name: 'Try again' })
+      await retry.press('Enter')
+      await expect(wish.getByText(question)).toBeVisible()
+      await expect(retry).toHaveCount(0)
+
+      const draft = wish.getByRole('textbox', { name: /^Your answer to/ })
+      await draft.fill('Yes, that would be great.')
+      await refreshFails()
+      await expect(draft).toHaveValue('Yes, that would be great.')
+      await retry.press('Enter')
+      await expect(retry).toHaveCount(0)
+      await expect(draft).toHaveValue('Yes, that would be great.')
+    })
+  }
+})
+
 test.describe('PDF download', () => {
   test.use({ allowStatuses: [400] })
   test('PDF export asks for guest access again on retry and on the next download', async ({ page }) => {
@@ -1196,8 +1291,8 @@ test.describe('PDF download', () => {
     await button(page, 'Export as PDF').click()
     await expect.poll(() => requests.length).toBe(1)
     await expect(page.getByText(/The PDF font cannot display/)).toBeVisible()
-    // Hover keeps the error toast over the retry button on a phone.
-    await page.mouse.move(0, 0)
+    await expect(page.getByRole('alert').filter({ hasText: /The PDF font cannot display/ })).toBeVisible()
+    await expect(button(page, 'Export as PDF')).toBeEnabled()
     await expect(option).not.toBeChecked()
     for (const include of [false, true, false]) {
       if (include) await option.check()
@@ -1208,6 +1303,7 @@ test.describe('PDF download', () => {
       await expect(option).not.toBeChecked()
     }
     expect(requests[0]).toEqual({ locale: 'en-US', include_share_qr: true })
+    await expect(page.getByText(/The PDF font cannot display/)).toHaveCount(0)
     await expectAccessible(page)
     await button(page, 'Revoke link').click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke link' }).click()

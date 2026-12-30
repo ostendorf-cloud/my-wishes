@@ -5,6 +5,7 @@
 // component has no place to show it.
 const props = defineProps<{
   comments: Schemas['Comment'][]
+  showEmpty: boolean
   wishTitle: string
   busy: boolean
   /** Sends an answer. Resolves to true when it was saved, so the form can clear itself. */
@@ -34,7 +35,11 @@ const author = (name: string) => name || t('comments.noName')
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 border-t pt-3" :aria-label="t('comments.heading')">
+  <section
+    v-if="comments.length > 0 || showEmpty"
+    class="flex flex-col gap-3 border-t pt-3"
+    :aria-label="t('comments.heading')"
+  >
     <h4 class="text-sm font-semibold">{{ t('comments.heading') }}</h4>
     <p v-if="comments.length === 0" class="text-sm text-muted-foreground">{{ t('comments.empty') }}</p>
     <ul v-else class="flex flex-col gap-3">

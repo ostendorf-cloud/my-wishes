@@ -11,7 +11,12 @@ const id = computed(() => String(route.params.id))
 const { data, status, error, refetch } = useList(() => id.value)
 useHead({ title: () => data.value?.list.title ?? t('nav.lists') })
 
-const { data: comments } = useListComments(() => id.value)
+const {
+  data: comments,
+  status: commentsStatus,
+  isLoading: commentsLoading,
+  refetch: refetchComments,
+} = useListComments(() => id.value)
 const commentsByWish = computed(() => {
   const byWish = new Map<string, Schemas['Comment'][]>()
   for (const comment of comments.value?.items ?? []) {
@@ -22,11 +27,13 @@ const commentsByWish = computed(() => {
 
 const lists = useListMutations()
 const includeLink = ref(false)
+const pdfError = ref<string>()
 const exporting = lists.exportPdf.isLoading
 watch(
   [id, () => data.value?.list.share_token],
   () => {
     includeLink.value = false
+    pdfError.value = undefined
   },
   { flush: 'sync' },
 )
@@ -36,6 +43,7 @@ async function downloadPdf() {
   if (!list || exporting.value) return
   const include = Boolean(list.share_token && includeLink.value)
   includeLink.value = false
+  pdfError.value = undefined
   try {
     const blob = await lists.exportPdf.mutateAsync({ id: list.id, locale: locale.value, include })
     if (list.id !== id.value || (include && list.share_token !== data.value?.list.share_token)) return
@@ -49,8 +57,9 @@ async function downloadPdf() {
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     }
   } catch (error) {
-    if (describeFailure(error).fields.pdf_text) notify.error(t('list.pdfTextError'))
-    else notify.failure(error)
+    if (list.id !== id.value || (include && list.share_token !== data.value?.list.share_token)) return
+    const failure = describeFailure(error)
+    pdfError.value = failure.fields.pdf_text ? 'list.pdfTextError' : failure.messageKey
   }
 }
 
@@ -175,6 +184,9 @@ async function removeComment(commentId: string) {
                 <span class="text-muted-foreground">{{ t('list.pdfWarning') }}</span>
               </UiLabel>
             </div>
+            <UiAlert v-if="pdfError" variant="destructive" role="alert">
+              <UiAlertDescription>{{ t(pdfError) }}</UiAlertDescription>
+            </UiAlert>
             <UiButton variant="outline" class="min-h-11" :disabled="exporting" @click="downloadPdf">
               {{ exporting ? t('list.pdfPending') : t('list.pdfExport') }}
             </UiButton>
@@ -182,7 +194,12 @@ async function removeComment(commentId: string) {
         </div>
       </template>
       <div class="flex flex-col gap-6">
-        <UiAlert v-if="comments?.truncated" role="status">
+        <CommentsLoadError
+          v-if="commentsStatus === 'error'"
+          :loading="commentsLoading"
+          @retry="refetchComments()"
+        />
+        <UiAlert v-else-if="comments?.truncated" role="status">
           <MessageSquareWarning aria-hidden="true" />
           <UiAlertDescription>{{ t('comments.truncated') }}</UiAlertDescription>
         </UiAlert>
@@ -206,8 +223,12 @@ async function removeComment(commentId: string) {
           <WishViews :view="view" :wishes="visible" :summary="ownerSummary">
             <template #empty>
               <div class="rounded-lg border border-dashed p-6">
-                <h3 class="text-lg font-semibold">{{ t('list.emptyTitle') }}</h3>
-                <p class="text-muted-foreground">{{ t('list.emptyText') }}</p>
+                <h3 class="text-lg font-semibold">
+                  {{ hasArchived ? t('list.noActiveTitle') : t('list.emptyTitle') }}
+                </h3>
+                <p class="text-muted-foreground">
+                  {{ hasArchived ? t('list.noActiveText') : t('list.emptyText') }}
+                </p>
               </div>
             </template>
             <template #item="{ wish, itemClass }">
@@ -220,13 +241,20 @@ async function removeComment(commentId: string) {
                   commentMutations.answerComment.isLoading.value ||
                   commentMutations.deleteComment.isLoading.value
                 "
-                :comments="commentsByWish.get(wish.id) ?? []"
+                :comments="comments ? (commentsByWish.get(wish.id) ?? []) : undefined"
+                :show-empty-comments="commentsStatus === 'success'"
                 :send-answer="answer"
                 @remove-comment="removeComment"
                 @archive="setWishArchived(wish.id, true)"
                 @unarchive="setWishArchived(wish.id, false)"
                 @remove="removeWish(wish.id)"
-              />
+              >
+                <CommentsLoadError
+                  v-if="view !== 'list' && commentsStatus === 'error'"
+                  :loading="commentsLoading"
+                  @retry="refetchComments()"
+                />
+              </WishItem>
             </template>
           </WishViews>
         </div>
