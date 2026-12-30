@@ -7,7 +7,7 @@ import { ExternalLink } from '@lucide/vue'
 const props = defineProps<{
   wish: Schemas['Wish']
   busy: boolean
-  comments: Schemas['Comment'][]
+  comments: Schemas['Comment'][] | undefined
   sendAnswer: (commentId: string, body: string) => Promise<boolean>
 }>()
 const emit = defineEmits<{ archive: []; unarchive: []; remove: []; removeComment: [commentId: string] }>()
@@ -109,6 +109,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
         </UiButton>
       </div>
       <WishComments
+        v-if="comments"
         :comments="comments"
         :wish-title="wish.title"
         :busy="busy"
