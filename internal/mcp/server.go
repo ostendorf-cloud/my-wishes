@@ -12,6 +12,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -62,8 +63,29 @@ func NewServer(opts Options) *Server {
 		Instructions: "Reads and changes the lists and wishes of one owner. A token of the scope read has the read tools only.",
 	})
 	s.registerTools()
-	s.sdk.AddReceivingMiddleware(s.hideWriteTools)
+	s.sdk.AddReceivingMiddleware(s.hideWriteTools, s.auditPDFInput)
 	return s
+}
+
+// The SDK rejects invalid arguments before calling the typed handler.
+func (s *Server) auditPDFInput(next sdk.MethodHandler) sdk.MethodHandler {
+	return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
+		res, err := next(ctx, method, req)
+		call, ok := req.(*sdk.CallToolRequest)
+		if !ok || call.Params == nil || call.Params.Name != pdfTool || err != nil {
+			return res, err
+		}
+		result, ok := res.(*sdk.CallToolResult)
+		if ok && result.IsError {
+			if _, handled := errors.AsType[pdfCallError](result.GetError()); !handled {
+				s.refuse(ctx, pdfTool, reasonInvalidInput)
+				var invalid sdk.CallToolResult
+				invalid.SetError(errors.New("invalid PDF arguments, expected list_id and optional locale"))
+				return &invalid, nil
+			}
+		}
+		return res, nil
+	}
 }
 
 // hideWriteTools removes the write tools from the list that a token of the scope read gets. A call to

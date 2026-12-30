@@ -41,6 +41,7 @@ const (
 
 // Options configures a Service.
 type Options struct {
+	AppOrigin                string
 	EmailConfirmationEnabled bool
 	DB                       *pgxpool.Pool
 	Metrics                  *metrics.Domain
@@ -59,6 +60,7 @@ type Options struct {
 
 // Service implements the owner operations of the API.
 type Service struct {
+	appOrigin                string
 	emailConfirmationEnabled bool
 	pool                     *pgxpool.Pool
 	q                        *sqlcgen.Queries
@@ -69,6 +71,7 @@ type Service struct {
 	limiter                  *auth.Limiter
 	// uploads counts the picture uploads of each owner, limiter the previews.
 	uploads *auth.Limiter
+	exports *auth.Limiter
 	log     *slog.Logger
 	now     func() time.Time
 }
@@ -84,10 +87,12 @@ func New(opts Options) *Service {
 		logger = slog.Default()
 	}
 	return &Service{
+		appOrigin:                opts.AppOrigin,
 		emailConfirmationEnabled: opts.EmailConfirmationEnabled,
 		pool:                     opts.DB, q: sqlcgen.New(opts.DB), metrics: opts.Metrics, pictures: opts.Pictures, previews: opts.Previewer,
 		account: opts.Account,
 		limiter: auth.NewLimiter(previewLimit, previewWindow, opts.Now),
+		exports: auth.NewLimiter(10, time.Minute, opts.Now),
 		uploads: auth.NewLimiter(uploadLimit, uploadWindow, opts.Now), log: logger, now: now,
 	}
 }
@@ -206,20 +211,28 @@ func (s *Service) CreateList(ctx context.Context, req gen.CreateListRequestObjec
 
 // GetList returns a list with its wishes.
 func (s *Service) GetList(ctx context.Context, req gen.GetListRequestObject) (gen.GetListResponseObject, error) {
-	owner, err := ownerID(ctx)
+	detail, err := s.readList(ctx, req.ListId)
 	if err != nil {
 		return nil, err
 	}
-	list, err := s.q.GetList(ctx, sqlcgen.GetListParams{ID: req.ListId, OwnerID: owner})
+	return detail, nil
+}
+
+func (s *Service) readList(ctx context.Context, id uuid.UUID) (gen.GetList200JSONResponse, error) {
+	owner, err := ownerID(ctx)
+	if err != nil {
+		return gen.GetList200JSONResponse{}, err
+	}
+	list, err := s.q.GetList(ctx, sqlcgen.GetListParams{ID: id, OwnerID: owner})
 	if db.IsNoRows(err) {
-		return nil, problem.ErrNotFound
+		return gen.GetList200JSONResponse{}, problem.ErrNotFound
 	}
 	if err != nil {
-		return nil, internal("get list", err)
+		return gen.GetList200JSONResponse{}, internal("get list", err)
 	}
-	rows, err := s.q.ListWishes(ctx, sqlcgen.ListWishesParams{ListID: req.ListId, OwnerID: owner, MaxRows: maxWishes})
+	rows, err := s.q.ListWishes(ctx, sqlcgen.ListWishesParams{ListID: id, OwnerID: owner, MaxRows: maxWishes})
 	if err != nil {
-		return nil, internal("list wishes", err)
+		return gen.GetList200JSONResponse{}, internal("list wishes", err)
 	}
 	wishes := make([]gen.Wish, 0, len(rows))
 	active := 0

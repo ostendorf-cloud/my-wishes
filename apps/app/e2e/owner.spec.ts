@@ -1155,3 +1155,88 @@ test('long title fits owner pages on a phone', async ({ page }) => {
   await link.click()
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
 })
+
+test.describe('PDF download', () => {
+  test.use({ allowStatuses: [400] })
+  test('PDF export asks for guest access again on retry and on the next download', async ({ page }) => {
+    await signUp(page)
+    await listWithWish(page)
+    await page.setViewportSize({ width: 360, height: 800 })
+    await expectNoSidewaysScroll(page)
+    const option = page.getByRole('checkbox', { name: /Include the guest link/ })
+    await expect(option).not.toBeChecked()
+    await option.press('Space')
+    await expect(option).toBeChecked()
+    await button(page, 'Create a new link').click()
+    await expect(option).not.toBeChecked()
+    await option.check()
+    const requests: unknown[] = []
+    await page.route('**/lists/*/export-pdf', async (route) => {
+      requests.push(route.request().postDataJSON())
+      if (requests.length === 1)
+        return route.fulfill({
+          status: 400,
+          contentType: 'application/problem+json',
+          json: {
+            status: 400,
+            code: 'validation_failed',
+            title: 'Unavailable',
+            errors: [{ field: 'pdf_text', code: 'invalid_format' }],
+          },
+        })
+      await route.continue()
+    })
+    await button(page, 'Export as PDF').click()
+    await expect.poll(() => requests.length).toBe(1)
+    await expect(page.getByText(/The PDF font cannot display/)).toBeVisible()
+    await expect(option).not.toBeChecked()
+    for (const include of [false, true, false]) {
+      if (include) await option.check()
+      const download = page.waitForEvent('download')
+      await button(page, 'Export as PDF').click()
+      expect((await download).suggestedFilename()).toBe('wish-list.pdf')
+      expect(requests.at(-1)).toEqual({ locale: 'en-US', include_share_qr: include })
+      await expect(option).not.toBeChecked()
+    }
+    expect(requests[0]).toEqual({ locale: 'en-US', include_share_qr: true })
+    await expectAccessible(page)
+    await button(page, 'Revoke link').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke link' }).click()
+    await expect(option).toHaveCount(0)
+    await page.goto(page.url().replace('/en-US/', '/de-DE/'))
+    const download = page.waitForEvent('download')
+    await button(page, 'Als PDF exportieren').click()
+    await download
+    expect(requests.at(-1)).toEqual({ locale: 'de-DE', include_share_qr: false })
+  })
+})
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`PDF keyboard download in ${colorScheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme })
+    await signUp(page)
+    await listWithWish(page)
+    await page.reload()
+    const option = page.getByRole('checkbox', { name: /Include the guest link/ })
+    const downloadButton = button(page, 'Export as PDF')
+    const warning = page.getByText('Anyone with the PDF can scan the code and open the list.')
+    for (const width of [360, 1920, 2560]) {
+      await page.setViewportSize({ width, height: width === 360 ? 800 : 1080 })
+      await expectNoSidewaysScroll(page)
+      await downloadButton.focus()
+      await page.keyboard.press('Shift+Tab')
+      await expect(option).toBeFocused()
+      await expect(option).not.toBeChecked()
+      await page.keyboard.press('Space')
+      await expect(option).toBeChecked()
+      await page.keyboard.press('Tab')
+      await expect(downloadButton).toBeFocused()
+      await expect(warning).toBeInViewport({ ratio: 1 })
+      await expect(downloadButton).toBeInViewport({ ratio: 1 })
+      const download = page.waitForEvent('download')
+      await page.keyboard.press('Enter')
+      expect((await download).suggestedFilename()).toBe('wish-list.pdf')
+      await expect(option).not.toBeChecked()
+    }
+  })
+}

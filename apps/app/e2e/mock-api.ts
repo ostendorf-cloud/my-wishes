@@ -831,10 +831,14 @@ function handle(
     }
     return problem(404, 'not_found')
   }
-  const listRoute = /^\/api\/lists\/([^/]+)(\/share|\/wishes|\/comments)?$/.exec(path)
+  const listRoute = /^\/api\/lists\/([^/]+)(\/share|\/wishes|\/comments|\/export-pdf)?$/.exec(path)
   if (listRoute) {
     const list = mine(lists.find((l) => l.id === listRoute[1]))
     if (!list) return problem(404, 'not_found')
+    if (listRoute[2] === '/export-pdf' && method === 'POST') {
+      if (body.include_share_qr && !list.share_token) return problem(400, 'validation_failed')
+      return { status: 200, raw: Buffer.from('%PDF-1.7'), headers: { 'Content-Type': 'application/pdf' } }
+    }
     if (listRoute[2] === '/share') {
       list.share_token = method === 'POST' ? randomUUID().replaceAll('-', '') : null
       return method === 'POST' ? { status: 200, body: publicList(list) } : { status: 204 }

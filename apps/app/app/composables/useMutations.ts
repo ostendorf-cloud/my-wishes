@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { ApiError } from '@my-wishes/api-client'
+import { ApiError, listPdf } from '@my-wishes/api-client'
 import { useMutation, useQueryCache } from '@pinia/colada'
 
 type ListCreate = Schemas['ListCreate']
@@ -67,7 +67,11 @@ export function useListMutations() {
       void refresh()
     },
   })
-  return { create, update, remove, share, unshare }
+  const exportPdf = useMutation({
+    mutation: ({ id, locale, include }: { id: string; locale: 'en-US' | 'de-DE'; include: boolean }) =>
+      listPdf($api, id, locale, include),
+  })
+  return { create, update, remove, share, unshare, exportPdf }
 }
 
 export function useWishMutations() {

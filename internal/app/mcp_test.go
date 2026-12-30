@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -371,8 +372,9 @@ func TestMCPReadTokenReadsAndIsRefusedWrites(t *testing.T) {
 	for _, tl := range tools.Result.Tools {
 		names = append(names, tl.Name)
 	}
-	if strings.Join(names, ",") != "get_list,list_lists" && strings.Join(names, ",") != "list_lists,get_list" {
-		t.Errorf("a read token sees the tools %v, want list_lists and get_list", names)
+	slices.Sort(names)
+	if strings.Join(names, ",") != "export_list_pdf,get_list,list_lists" {
+		t.Errorf("a read token sees the tools %v, want list and PDF reads", names)
 	}
 
 	var lists struct {
@@ -427,8 +429,8 @@ func TestMCPWriteTokenChangesWishes(t *testing.T) {
 		} `json:"result"`
 	}
 	e.rpc(tok.Token, "tools/list", nil).decode(t, &tools)
-	if len(tools.Result.Tools) != 8 {
-		t.Errorf("a write token sees %d tools, want 8", len(tools.Result.Tools))
+	if len(tools.Result.Tools) != 9 {
+		t.Errorf("a write token sees %d tools, want 9", len(tools.Result.Tools))
 	}
 
 	var created wishOut
