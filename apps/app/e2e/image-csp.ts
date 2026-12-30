@@ -10,7 +10,8 @@
 // Each of these fails on a violation, and the picture must load.
 //
 // Usage: node e2e/image-csp.ts <app url>
-import { chromium, type Page } from '@playwright/test'
+import { once } from 'node:events'
+import { chromium, expect, type Page } from '@playwright/test'
 import { expectIcons } from './brand.ts'
 import { expectFooterVersion } from './footer-version.ts'
 
@@ -209,6 +210,95 @@ async function signedIn(page: Page, apiOrigin: string) {
   })
 }
 
+async function accountLinks(page: Page, apiOrigin: string) {
+  const origin = new URL(appUrl!).origin
+  process.env.E2E_APP_ORIGIN = origin
+  const { mockApi, queueDeletion } = await import('./mock-api.ts')
+  const host = new URL(origin).hostname
+  mockApi.listen(0, host)
+  await once(mockApi, 'listening')
+  try {
+    const address = mockApi.address()
+    if (!address || typeof address === 'string') throw new Error('Missing mock API port')
+    const mock = 'http://' + host + ':' + address.port
+    await page.request.post(mock + '/__mock/oidc')
+    let exchanges = 0
+    let confirmations = 0
+    await page.route(
+      (url) => [origin, apiOrigin].includes(url.origin) && url.pathname.startsWith('/api/'),
+      async (route) => {
+        const url = new URL(route.request().url())
+        if (url.pathname === '/api/v1/oidc/results') exchanges++
+        if (url.pathname.endsWith('/confirm')) confirmations++
+        const response = await route.fetch({ url: mock + url.pathname + url.search })
+        await route.fulfill({ response })
+      },
+    )
+    for (const locale of ['en-US', 'de-DE']) {
+      const de = locale === 'de-DE'
+      for (const suffix of ['', '/']) {
+        await page.context().clearCookies()
+        const callback = at('/account/return' + suffix)
+        await page.route(
+          'https://provider.example/authorize',
+          (route) => route.fulfill({ status: 303, headers: { location: callback } }),
+          { times: 1 },
+        )
+        const profile = at('/' + locale + '/account/profile/')
+        await page.goto(profile + '?view=details#name')
+        const returned = page.waitForResponse(
+          (r) => r.url() === callback && r.request().isNavigationRequest(),
+        )
+        await page
+          .getByRole('button', { name: de ? 'Mit Example ID anmelden' : 'Sign in with Example ID' })
+          .click()
+        const document = await returned
+        expect(document.status()).toBe(suffix ? 200 : 301)
+        if (!suffix) expect(new URL(document.headers().location!, callback).href).toBe(callback + '/')
+        await expect(page.getByRole('heading', { level: 1, name: de ? 'Profil' : 'Profile' })).toBeVisible()
+        await expect(page).toHaveURL(profile)
+        expect(exchanges).toBe(1)
+        await page.goto(at('/account/return/'))
+        await expect(page.getByRole('link', { name: /^(Sign in|Anmelden)$/ })).toBeVisible()
+        expect(exchanges).toBe(1)
+        exchanges = 0
+        for (const [path, name] of [
+          ['profile', de ? 'Profil' : 'Profile'],
+          ['security', de ? 'Anmeldung und Sicherheit' : 'Sign-in and security'],
+          ['api-keys', de ? 'API-Schlüssel' : 'API keys'],
+        ] as const) {
+          await page.goto(at('/' + locale + '/account/' + path + suffix))
+          await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
+          await expect(page.getByRole('link', { name, exact: true }).first()).toHaveAttribute(
+            'aria-current',
+            'page',
+          )
+        }
+        queueDeletion()
+        for (const [path, fragment, name] of [
+          ['confirm-email', 'B', de ? 'E-Mail bestätigen' : 'Confirm email'],
+          ['account-deletion', 'A', de ? 'Konto endgültig löschen' : 'Delete account for good'],
+        ] as const) {
+          const before = confirmations
+          await page.goto(at('/' + locale + '/' + path + suffix) + '#' + fragment.repeat(43))
+          await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+          expect(new URL(page.url()).hash).toBe('')
+          expect(confirmations).toBe(before)
+          const confirmation = page.waitForResponse((response) => response.url().endsWith('/confirm'))
+          await page.getByRole('button', { name, exact: true }).click()
+          if (path === 'confirm-email') {
+            await page.getByRole('dialog').getByRole('button', { name, exact: true }).click()
+          }
+          expect((await confirmation).ok()).toBe(true)
+          expect(confirmations).toBe(before + 1)
+        }
+      }
+    }
+  } finally {
+    mockApi.close()
+  }
+}
+
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage()
@@ -275,6 +365,7 @@ try {
   }
 
   await signedIn(page, apiOrigin)
+  await accountLinks(page, apiOrigin)
 } finally {
   await browser.close()
 }

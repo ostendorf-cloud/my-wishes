@@ -43,7 +43,7 @@ test.describe('change password', () => {
     await change(page)
     await expect(page).toHaveURL(/login/)
     await login(page, oldPassword)
-    await expect(dialog).toContainText('Check your sign-in details')
+    await expect(page.getByRole('main')).toContainText('Check your sign-in details')
     await login(page, newPassword)
     await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
   })

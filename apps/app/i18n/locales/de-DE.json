@@ -9,7 +9,7 @@
   },
   "auth": {
     "login": {
-      "title": "Anmelden"
+      "divider": "oder"
     },
     "signup": {
       "title": "Konto anlegen"

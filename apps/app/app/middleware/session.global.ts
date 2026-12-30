@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { matchesProviderReturnPath } from '#ui/accounts'
 import { preferredLocale } from '#ui/locale'
 
 // Without a session every page except the login, the signup and a guest page goes to the login page.
@@ -10,7 +11,10 @@ import { preferredLocale } from '#ui/locale'
 export default defineNuxtRouteMiddleware(async (to) => {
   const nuxtApp = useNuxtApp()
   // The settings failed to load. The error page of the app is already showing.
-  if (!nuxtApp.$api || to.path === '/account/return') return
+  if (!nuxtApp.$api) return
+  const path = nuxtApp.$accounts.providerReturnPath
+  const base = useRouter().options.history.base.replace(/\/$/, '')
+  if (path && matchesProviderReturnPath(base + to.path, path)) return
   const { $i18n } = nuxtApp
   const locales = $i18n.locales.value.map((l) => l.code)
 

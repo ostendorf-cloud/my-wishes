@@ -2,11 +2,10 @@
 <script setup lang="ts">
 definePageMeta({ layout: 'blank' })
 const { t } = useI18n()
-useHead({ title: () => t('auth.login.title') })
+useHead({ title: () => t('accounts.login') })
 </script>
 <template>
-  <section class="flex w-full max-w-lg flex-col gap-5">
-    <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('auth.login.title') }}</h1>
+  <CustomPageFrame kind="full">
     <AccountPanel mode="login" />
-  </section>
+  </CustomPageFrame>
 </template>

@@ -9,7 +9,7 @@
   },
   "auth": {
     "login": {
-      "title": "Sign in"
+      "divider": "or"
     },
     "signup": {
       "title": "Create an account"
