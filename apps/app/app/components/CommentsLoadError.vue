@@ -14,7 +14,7 @@ const { t } = useI18n()
       <p>{{ t('comments.loadFailed') }}</p>
       <UiButton
         class="mt-3 min-h-11 md:min-h-8"
-        variant="outline"
+        variant="secondary"
         size="sm"
         :disabled="loading"
         @click="emit('retry')"

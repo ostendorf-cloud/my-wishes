@@ -1220,6 +1220,7 @@ test.describe('when owner comments fail to load', () => {
       page,
       browser,
     }) => {
+      await page.emulateMedia({ colorScheme: view === 'Tiles' ? 'light' : 'dark' })
       await page.clock.install()
       await signUp(page)
       const link = await listWithWish(page)
@@ -1240,6 +1241,7 @@ test.describe('when owner comments fail to load', () => {
       await guest.context().close()
       await refreshFails()
       await expect(wish.getByText('No comments yet')).toHaveCount(0)
+      await expectAccessible(page)
       const retry = wish.getByRole('button', { name: 'Try again' })
       await retry.press('Enter')
       await expect(wish.getByText(question)).toBeVisible()
