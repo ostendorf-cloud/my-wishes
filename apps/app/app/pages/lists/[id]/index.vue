@@ -234,10 +234,10 @@ async function removeComment(commentId: string) {
             <template #empty>
               <div class="rounded-lg border border-dashed p-6">
                 <h3 class="text-lg font-semibold">
-                  {{ t(hasArchived ? 'list.noActiveTitle' : 'list.emptyTitle') }}
+                  {{ hasArchived ? t('list.noActiveTitle') : t('list.emptyTitle') }}
                 </h3>
                 <p class="text-muted-foreground">
-                  {{ t(hasArchived ? 'list.noActiveText' : 'list.emptyText') }}
+                  {{ hasArchived ? t('list.noActiveText') : t('list.emptyText') }}
                 </p>
               </div>
             </template>
