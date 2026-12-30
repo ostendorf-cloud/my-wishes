@@ -41,6 +41,7 @@ func (o *options) operations(root *cobra.Command) {
 			{"create", "POST", "/lists", listFields, new(gen.List)},
 			{"update ID", "PATCH", "/lists/:id", listFields + " archived reserve-open", new(gen.List)},
 			{"delete ID", "DELETE", "/lists/:id", "", nil},
+			{"export-pdf ID FILE", "POST", "/lists/:id/export-pdf", "locale include-share-qr", nil},
 			{"share ID", "POST", "/lists/:id/share", "", new(gen.List)},
 			{"unshare ID", "DELETE", "/lists/:id/share", "", new(gen.List)},
 		},
@@ -69,6 +70,10 @@ func (o *options) operations(root *cobra.Command) {
 			for _, name := range strings.Fields(op.fields) {
 				help := strings.ReplaceAll(name, "-", " ")
 				switch name {
+				case "include-share-qr":
+					cmd.Flags().Bool(name, false, "Include the guest QR code for this export (default false)")
+				case "locale":
+					cmd.Flags().String(name, "", "Paper and language: en-US (Letter, default) or de-DE (A4)")
 				case "archived", "reserve-open", "clear-price", "clear-image":
 					cmd.Flags().Bool(name, false, help)
 				case "price-cents", "priority", "quantity":
@@ -76,6 +81,17 @@ func (o *options) operations(root *cobra.Command) {
 				default:
 					cmd.Flags().String(name, "", help)
 				}
+			}
+			if cmd.Name() == "export-pdf" {
+				cmd.Short = "Save a wish list as a PDF"
+				cmd.Long = `Use a full API key to save list ID to FILE without a guest link by default.
+Enable sharing first to include a QR code. Anyone with the PDF can scan
+the code to open the guest link while it is valid.
+
+New files have mode 0600 on Unix. An export overwrites an existing file
+and keeps its permissions. The file field reports the path in text or JSON.`
+				cmd.Example = `  my-wishes lists export-pdf "$list_id" private.pdf
+  my-wishes lists export-pdf "$list_id" shared.pdf --locale de-DE --include-share-qr`
 			}
 			parent.AddCommand(cmd)
 		}
@@ -120,13 +136,27 @@ func (o *options) execute(c *cobra.Command, args []string, op operation) error {
 	if c.Name() == "set" && nonempty(fields["url"]) == nonempty(fields["file"]) {
 		return errUsage
 	}
+	var body any
+	if c.Name() == "export-pdf" {
+		input := gen.ExportListPdfJSONBody{}
+		if value, ok := fields["locale"].(string); ok {
+			locale := gen.ExportListPdfJSONBodyLocale(value)
+			if !locale.Valid() {
+				return errUsage
+			}
+			input.Locale = &locale
+		}
+		if qr, _ := fields["include_share_qr"].(bool); qr {
+			input.IncludeShareQr = &qr
+		}
+		body = input
+		op.result = download{path: args[1], mediaType: "application/pdf", limit: 8 << 20}
+	} else if len(fields) > 0 {
+		body = fields
+	}
 	a, err := o.connect(c, false)
 	if err != nil {
 		return err
-	}
-	var body any
-	if len(fields) > 0 {
-		body = fields
 	}
 	switch c.Name() {
 	case "preview":
@@ -134,7 +164,7 @@ func (o *options) execute(c *cobra.Command, args []string, op operation) error {
 	case "import":
 		body, err = a.prepare(c, args[1], fields)
 	case "get":
-		op.result = args[1]
+		op.result = download{path: args[1], mediaType: "image/*", limit: 5 << 20}
 	case "set":
 		if nonempty(fields["url"]) {
 			op.method = "POST"
@@ -150,8 +180,8 @@ func (o *options) execute(c *cobra.Command, args []string, op operation) error {
 	if err = a.request(c, op.method, op.path, body, op.result); err != nil {
 		return err
 	}
-	if c.Name() == "get" {
-		return o.print(c, map[string]string{"file": args[1]})
+	if d, ok := op.result.(download); ok {
+		return o.print(c, map[string]string{"file": d.path})
 	}
 	if op.result == nil {
 		return o.print(c, map[string]bool{"deleted": true})
