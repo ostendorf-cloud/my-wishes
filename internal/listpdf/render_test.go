@@ -139,6 +139,10 @@ type waitingContext struct {
 	waiting chan struct{}
 }
 
+func withWaiting(ctx context.Context, waiting chan struct{}) context.Context {
+	return waitingContext{ctx, waiting}
+}
+
 func (c waitingContext) Done() <-chan struct{} {
 	select {
 	case c.waiting <- struct{}{}:
@@ -166,7 +170,7 @@ func TestParallelExportsWaitForDecode(t *testing.T) {
 		done := make(chan result, 1)
 		wait := make(chan struct{}, 1)
 		go func() {
-			pdf, err := Render(waitingContext{ctx, wait}, list, "en-US", "")
+			pdf, err := Render(withWaiting(ctx, wait), list, "en-US", "")
 			done <- result{pdf, err}
 		}()
 		select {
