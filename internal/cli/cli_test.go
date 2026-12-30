@@ -4,13 +4,16 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -48,6 +51,9 @@ func runCLI(t *testing.T, status int, input string, args ...string) string {
 		if key != "" && (strings.Contains(out.String(), key) || strings.Contains(diag.String(), key)) {
 			t.Fatal("secret printed")
 		}
+	}
+	if status != 0 {
+		return diag.String()
 	}
 	return out.String()
 }
@@ -335,6 +341,204 @@ func TestOwnerOperations(t *testing.T) {
 					t.Error("wrong download")
 				}
 			}
+		})
+	}
+}
+
+func TestExportPDF(t *testing.T) {
+	key := setup(t)
+	t.Setenv("MY_WISHES_TOKEN", key)
+	dir := t.TempDir()
+	private, shared := filepath.Join(dir, "private.pdf"), filepath.Join(dir, "shared.pdf")
+	for _, tc := range []struct {
+		name, path, flags, body string
+		mode                    os.FileMode
+	}{
+		{"default", private, "", "{}", 0o600},
+		{"shared", shared, "--locale de-DE --include-share-qr", `{"include_share_qr":true,"locale":"de-DE"}`, 0o600},
+		{"without consent", shared, "-o json", "{}", 0o640},
+		{"explicit false", private, "--locale en-US --include-share-qr=false", `{"locale":"en-US"}`, 0o640},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.mode != 0o600 && runtime.GOOS != "windows" {
+				if err := os.WriteFile(tc.path, []byte("previous"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(tc.path, tc.mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pdf := []byte("%PDF-1.7\n\xff\x00" + tc.name)
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				raw, err := io.ReadAll(r.Body)
+				if err != nil || r.Method != "POST" || r.URL.RequestURI() != "/api/lists/"+id+"/export-pdf" || r.Header.Get("Authorization") != "Bearer "+key || r.Header.Get("Content-Type") != "application/json" || string(raw) != tc.body {
+					t.Error("unexpected export request")
+				}
+				w.Header().Set("Content-Type", "application/pdf")
+				_, _ = w.Write(pdf)
+			}))
+			t.Cleanup(s.Close)
+			t.Setenv("MY_WISHES_SERVER", s.URL)
+			args := append([]string{"lists", "export-pdf", id, tc.path}, strings.Fields(tc.flags)...)
+			got := runCLI(t, 0, "", args...)
+			want := "file  " + tc.path + "\n"
+			if tc.flags == "-o json" {
+				want = fmt.Sprintf("{\"file\":%q}\n", tc.path)
+			}
+			if got != want {
+				t.Error("unexpected path output")
+			}
+			if data, err := os.ReadFile(tc.path); err != nil || !bytes.Equal(data, pdf) {
+				t.Error("wrong PDF contents")
+			}
+			if runtime.GOOS != "windows" {
+				if info, err := os.Stat(tc.path); err != nil || info.Mode().Perm() != tc.mode {
+					t.Error("wrong file permissions")
+				}
+			}
+		})
+	}
+}
+
+func TestCanceledPDFDownload(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "private.pdf")
+	if err := os.WriteFile(path, []byte("private"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := download{path: path, mediaType: "application/pdf", limit: 8 << 20}
+	res := &http.Response{
+		Header: http.Header{"Content-Type": {"application/pdf"}},
+		Body:   io.NopCloser(strings.NewReader("%PDF-1.7\n%%EOF\n")),
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := d.save(ctx, res); !errors.Is(err, context.Canceled) {
+		t.Errorf("save returned %v, want context.Canceled", err)
+	}
+	if data, err := os.ReadFile(filepath.Clean(path)); err != nil || string(data) != "private" {
+		t.Error("canceled download changed destination")
+	}
+}
+
+func TestExportPDFUsage(t *testing.T) {
+	key := setup(t)
+	t.Setenv("MY_WISHES_TOKEN", key)
+	path := filepath.Join(t.TempDir(), "private.pdf")
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"missing file", []string{id}},
+		{"extra argument", []string{id, path, "extra"}},
+		{"invalid UUID", []string{"bad", path}},
+		{"unsupported locale", []string{id, path, "--locale", "fr-FR"}},
+		{"empty locale", []string{id, path, "--locale="}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("unexpected request") }))
+			t.Cleanup(s.Close)
+			t.Setenv("MY_WISHES_SERVER", s.URL)
+			if err := os.WriteFile(path, []byte("private"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			runCLI(t, 2, "", append([]string{"lists", "export-pdf"}, tc.args...)...)
+			if data, err := os.ReadFile(filepath.Clean(path)); err != nil || string(data) != "private" {
+				t.Error("usage error changed destination")
+			}
+		})
+	}
+}
+
+func TestExportPDFErrors(t *testing.T) {
+	key := setup(t)
+	t.Setenv("MY_WISHES_TOKEN", key)
+	for _, tc := range []struct {
+		name, media, body, want string
+		status                  int
+	}{
+		{"problem", "application/problem+json", `{"code":"validation_failed","detail":"https://example.com/guest"}`, `HTTP 400 ("validation_failed")`, 400},
+		{"media", "application/pdfx", "%PDF-1.7\n", "expected application/pdf", 200},
+		{"empty", "application/pdf", "", "invalid PDF header", 200},
+		{"malformed", "application/pdf", "%PDF-bad\nhttps://example.com/guest", "invalid PDF header", 200},
+		{"interrupted", "application/pdf", "%PDF-1.7\n", "could not read response", 200},
+		{"directory", "application/pdf", "%PDF-1.7\n", "open ", 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", tc.media)
+				if tc.name == "interrupted" {
+					w.Header().Set("Content-Length", "100")
+				}
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			t.Cleanup(s.Close)
+			t.Setenv("MY_WISHES_SERVER", s.URL)
+			dir := t.TempDir()
+			if tc.name == "directory" {
+				if !strings.Contains(runCLI(t, 1, "", "lists", "export-pdf", id, dir), tc.want+dir) {
+					t.Error("missing write error")
+				}
+				return
+			}
+			checkRejectedDownload(t, tc.want, "lists", "export-pdf", id)
+		})
+	}
+}
+
+func checkRejectedDownload(t *testing.T, want string, args ...string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "destination")
+	for _, existing := range []bool{false, true} {
+		if existing {
+			if err := os.WriteFile(path, []byte("original"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if runCLI(t, 1, "", append(args, path)...) != want+"\n" {
+			t.Error("unexpected download error")
+		}
+		data, err := os.ReadFile(filepath.Clean(path))
+		if existing && (err != nil || string(data) != "original") || !existing && !os.IsNotExist(err) {
+			t.Error("rejected download changed destination")
+		}
+	}
+}
+
+func TestDownloadLimits(t *testing.T) {
+	key := setup(t)
+	t.Setenv("MY_WISHES_TOKEN", key)
+	for _, tc := range []struct {
+		command, media string
+		size           int
+	}{
+		{"lists export-pdf", "application/pdf", 8},
+		{"images get", "image/png", 5},
+		{"wishes picture get", "image/jpeg", 5},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			data := make([]byte, tc.size<<20)
+			if tc.media == "application/pdf" {
+				copy(data, "%PDF-1.7\n")
+			}
+			var calls atomic.Int32
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", tc.media)
+				_, _ = w.Write(data)
+				if calls.Add(1) > 1 {
+					_, _ = w.Write([]byte{1})
+				}
+			}))
+			t.Cleanup(s.Close)
+			t.Setenv("MY_WISHES_SERVER", s.URL)
+			args := append(strings.Fields(tc.command), id)
+			path := filepath.Join(t.TempDir(), "exact")
+			runCLI(t, 0, "", append(args, path)...)
+			if got, err := os.ReadFile(filepath.Clean(path)); err != nil || !bytes.Equal(got, data) {
+				t.Error("incorrect download at limit")
+			}
+			checkRejectedDownload(t, fmt.Sprintf("download exceeds %d MiB", tc.size), args...)
 		})
 	}
 }

@@ -5,12 +5,15 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -184,6 +187,38 @@ func render(w io.Writer, raw json.RawMessage, indent string) error {
 	return nil
 }
 
+type download struct {
+	path, mediaType string
+	limit           int64
+}
+
+var pdfHeader = regexp.MustCompile(`^%PDF-[0-9]\.[0-9][\r\n]`)
+
+func (d download) save(ctx context.Context, res *http.Response) error {
+	mediaType, _, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	if d.mediaType == "image/*" {
+		if err != nil || !strings.HasPrefix(mediaType, "image/") {
+			return errors.New("invalid picture response")
+		}
+	} else if err != nil || mediaType != d.mediaType {
+		return errors.New("expected application/pdf")
+	}
+	raw, err := io.ReadAll(io.LimitReader(res.Body, d.limit+1))
+	if err != nil {
+		return errors.New("could not read response")
+	}
+	if int64(len(raw)) > d.limit {
+		return fmt.Errorf("download exceeds %d MiB", d.limit>>20)
+	}
+	if d.mediaType == "application/pdf" && !pdfHeader.Match(raw) {
+		return errors.New("invalid PDF header")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return os.WriteFile(d.path, raw, 0o600)
+}
+
 func (a client) request(c *cobra.Command, method, path string, body, result any) error {
 	var data []byte
 	mime := "application/json"
@@ -211,6 +246,9 @@ func (a client) request(c *cobra.Command, method, path string, body, result any)
 		return errors.New("request failed, check the server address and connection")
 	}
 	defer func() { _ = res.Body.Close() }()
+	if d, ok := result.(download); ok && res.StatusCode/100 == 2 {
+		return d.save(c.Context(), res)
+	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
 	if err != nil {
 		return errors.New("could not read response")
@@ -221,12 +259,6 @@ func (a client) request(c *cobra.Command, method, path string, body, result any)
 			return fmt.Errorf("HTTP %d (%q)", res.StatusCode, problem.Code)
 		}
 		return fmt.Errorf("HTTP %d", res.StatusCode)
-	}
-	if file, ok := result.(string); ok {
-		if !strings.HasPrefix(res.Header.Get("Content-Type"), "image/") || len(raw) > 5<<20 {
-			return errors.New("invalid picture response")
-		}
-		return os.WriteFile(file, raw, 0o600)
 	}
 	if result == nil {
 		return nil
