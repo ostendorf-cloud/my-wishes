@@ -288,6 +288,15 @@ function handle(
       linked.add(ownerId)
       return { status: 204 }
     }
+    const existing = owners.find((o) => o.email === 'oidc@example.com')
+    if (existing?.totp?.confirmed) {
+      const challenge = 'C'.repeat(43)
+      challenges.set(challenge, existing.id)
+      return {
+        status: 202,
+        body: { kind: 'login', challenge, expires_at: new Date(Date.now() + 300000).toISOString() },
+      }
+    }
     const result = handle('GET', '/api/auth/oidc/login', {}, request, rawBody)
     const owner = owners.find((o) => o.email === 'oidc@example.com')!
     linked.add(owner.id)
@@ -1049,7 +1058,11 @@ function send(response: ServerResponse, answer: Answer) {
   }
 }
 
-createServer(async (request, response) => {
+export function queueDeletion() {
+  pendingDeletion = owners[0]!.id
+}
+
+export const mockApi = createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`)
   const method = request.method ?? 'GET'
   if (url.pathname === '/health') return void response.writeHead(200).end('ok')
@@ -1114,6 +1127,8 @@ createServer(async (request, response) => {
     console.error(error)
     send(response, problem(500, 'internal'))
   }
-}).listen(port, '127.0.0.1', () => {
-  console.log(`Mock API on http://127.0.0.1:${port}`)
 })
+if (import.meta.main)
+  mockApi.listen(port, '127.0.0.1', () => {
+    console.log(`Mock API on http://127.0.0.1:${port}`)
+  })

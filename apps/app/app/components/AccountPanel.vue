@@ -26,11 +26,13 @@ const back =
     locales.value.map((l) => l.code),
   ) ?? localePath('/')
 const config = signIn
-  ? { ...$accounts, returnTo: back }
+  ? { ...$accounts, returnTo: new URL(useRouter().resolve(back).href, location.origin).pathname }
   : props.mode === 'tokens' || props.mode === 'security'
     ? {
         ...$accounts,
-        returnTo: localePath(props.mode === 'tokens' ? '/account/api-keys' : '/account/security'),
+        returnTo: useRouter().resolve(
+          localePath(props.mode === 'tokens' ? '/account/api-keys' : '/account/security'),
+        ).href,
       }
     : $accounts
 const actions = {
@@ -60,7 +62,7 @@ const commands = computed(() =>
     if (props.mode === 'profile' || action === 'deletion') return false
     if (action === 'sendMail') return canVerify.value
     if (props.mode === 'tokens') return action === 'create_api_key' || action === 'revoke'
-    if (signIn) return action === props.mode || action === 'provider'
+    if (props.mode === 'signup') return action === 'signup' || action === 'provider'
     if (action === 'link_oidc') return false
     if (action === 'change_password') return state.snapshot?.methods?.password_set
     if (action === 'setup_totp') return !state.snapshot?.methods?.totp_enabled
@@ -104,15 +106,11 @@ if (props.mode === 'tokens' && binding) {
 watch(
   () => state.snapshot,
   async (snapshot) => {
-    if (!snapshot || props.mode === 'confirm') return
+    // The callback clears the session before redemption. The destination guard loads it.
+    if (!snapshot || props.mode === 'confirm' || props.mode === 'return') return
     if (signIn && snapshot.account) {
       session.clear()
       await navigateTo(back)
-      return
-    }
-    if (props.mode === 'return') {
-      if (!snapshot.account) return session.clear()
-      await session.load()
       return
     }
     if (session.owner?.id !== initialOwner) return
@@ -145,7 +143,26 @@ function rememberTrigger(event: MouseEvent) {
 }
 </script>
 <template>
-  <section class="grid min-w-0 gap-4">
+  <CustomSignIn
+    v-if="mode === 'login'"
+    primary
+    :state="state"
+    :labels="labels"
+    :divider="t('auth.login.divider')"
+  />
+  <section
+    v-else-if="mode === 'return' && (state.loginReturn || (!state.selected && !value))"
+    class="grid gap-4"
+  >
+    <CustomSignIn v-if="state.selected" primary :state="state" :labels="labels" />
+    <template v-else>
+      <p role="status">{{ state.message || (state.returning ? labels.pending : labels.canceled) }}</p>
+      <NuxtLink v-if="!state.pending" class="underline" :to="localePath('/login')" replace>{{
+        labels.login
+      }}</NuxtLink>
+    </template>
+  </section>
+  <section v-else class="grid min-w-0 gap-4">
     <p role="status">{{ state.message }}</p>
     <UiButton v-if="!state.snapshot && !state.pending" @click="state.reload">{{ labels.retry }}</UiButton>
     <template v-if="state.snapshot">
@@ -206,21 +223,10 @@ function rememberTrigger(event: MouseEvent) {
         :consequences="labels.warning"
       />
       <NuxtLink
-        v-if="mode === 'login' && state.snapshot.offered.signup"
-        class="underline"
-        :to="{ path: localePath('/signup'), query: route.query }"
-        >{{ labels.signup }}</NuxtLink
-      >
-      <NuxtLink
         v-if="mode === 'signup'"
         class="underline"
         :to="{ path: localePath('/login'), query: route.query }"
         >{{ labels.login }}</NuxtLink
-      >
-      <UiButton
-        v-if="state.returning && !state.selected && !state.pending && !value"
-        @click="state.dismiss"
-        >{{ labels.dismiss }}</UiButton
       >
     </template>
     <UiDialog

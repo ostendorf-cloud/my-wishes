@@ -26,8 +26,10 @@ async function save(values: { title: string; occasion: string; event_date: strin
 </script>
 
 <template>
-  <section class="flex max-w-xl flex-col gap-5">
-    <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('listForm.newTitle') }}</h1>
-    <ListForm :busy="create.isLoading.value" :failure="failure" @submit="save" />
-  </section>
+  <CustomPageFrame kind="reading">
+    <section class="flex flex-col gap-5">
+      <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('listForm.newTitle') }}</h1>
+      <ListForm :busy="create.isLoading.value" :failure="failure" @submit="save" />
+    </section>
+  </CustomPageFrame>
 </template>

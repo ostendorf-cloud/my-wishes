@@ -89,57 +89,59 @@ async function takeBack(wishId: string) {
 </script>
 
 <template>
-  <section v-if="gone" class="flex flex-col gap-3">
-    <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('guest.notFoundTitle') }}</h1>
-    <p class="text-muted-foreground">{{ t('guest.notFound') }}</p>
-  </section>
-  <PageState v-else :status="status" :error="error" @retry="refetch()">
-    <section v-if="data" class="flex flex-col gap-6">
-      <div class="flex min-w-0 flex-col gap-2">
-        <h1 tabindex="-1" class="text-2xl font-semibold wrap-anywhere outline-none">{{ data.title }}</h1>
-        <p v-if="data.occasion || data.event_date" class="text-muted-foreground">
-          {{
-            [data.occasion, data.event_date ? formatDate(data.event_date, locale) : '']
-              .filter(Boolean)
-              .join(' · ')
-          }}
-        </p>
-        <p v-if="data.greeting" class="whitespace-pre-line">{{ data.greeting }}</p>
-        <UiAlert v-if="!data.reserve_open" role="status">
-          <UiAlertDescription>{{ t('guest.closed') }}</UiAlertDescription>
-        </UiAlert>
-      </div>
-      <div class="flex flex-col gap-3">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <h2 class="text-xl font-semibold">{{ t('guest.wishesHeading') }}</h2>
-          <WishViewSwitch v-if="data.wishes.length > 0" v-model="view" />
-        </div>
-        <WishViews :view="view" :wishes="data.wishes" :summary="(wish) => guestSummary(wish, token)">
-          <template #empty>
-            <div class="rounded-lg border border-dashed p-6">
-              <h3 class="text-lg font-semibold">{{ t('guest.emptyTitle') }}</h3>
-              <p class="text-muted-foreground">{{ t('guest.emptyText') }}</p>
-            </div>
-          </template>
-          <template #item="{ wish, itemClass }">
-            <SharedWishItem
-              :class="itemClass"
-              :wish="wish"
-              :token="token"
-              :open="data.reserve_open"
-              :busy="busy"
-              :comment-failure="commentFailure?.wishId === wish.id ? commentFailure.failure : null"
-              :send-comment="(body, name) => sendComment(wish.id, body, name)"
-              :pledge-failure="pledgeFailure?.wishId === wish.id ? pledgeFailure.failure : null"
-              :send-pledge="(amountCents, name) => chipIn(wish.id, amountCents, name)"
-              @reserve="(quantity, name) => take(wish.id, quantity, name)"
-              @release="giveBack(wish.id)"
-              @remove-comment="(id) => deleteComment(wish.id, id)"
-              @withdraw="takeBack(wish.id)"
-            />
-          </template>
-        </WishViews>
-      </div>
+  <CustomPageFrame kind="full">
+    <section v-if="gone" class="flex flex-col gap-3">
+      <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('guest.notFoundTitle') }}</h1>
+      <p class="text-muted-foreground">{{ t('guest.notFound') }}</p>
     </section>
-  </PageState>
+    <PageState v-else :status="status" :error="error" @retry="refetch()">
+      <section v-if="data" class="flex flex-col gap-6">
+        <div class="flex min-w-0 flex-col gap-2">
+          <h1 tabindex="-1" class="text-2xl font-semibold wrap-anywhere outline-none">{{ data.title }}</h1>
+          <p v-if="data.occasion || data.event_date" class="text-muted-foreground">
+            {{
+              [data.occasion, data.event_date ? formatDate(data.event_date, locale) : '']
+                .filter(Boolean)
+                .join(' · ')
+            }}
+          </p>
+          <p v-if="data.greeting" class="whitespace-pre-line">{{ data.greeting }}</p>
+          <UiAlert v-if="!data.reserve_open" role="status">
+            <UiAlertDescription>{{ t('guest.closed') }}</UiAlertDescription>
+          </UiAlert>
+        </div>
+        <div class="flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-xl font-semibold">{{ t('guest.wishesHeading') }}</h2>
+            <WishViewSwitch v-if="data.wishes.length > 0" v-model="view" />
+          </div>
+          <WishViews :view="view" :wishes="data.wishes" :summary="(wish) => guestSummary(wish, token)">
+            <template #empty>
+              <div class="rounded-lg border border-dashed p-6">
+                <h3 class="text-lg font-semibold">{{ t('guest.emptyTitle') }}</h3>
+                <p class="text-muted-foreground">{{ t('guest.emptyText') }}</p>
+              </div>
+            </template>
+            <template #item="{ wish, itemClass }">
+              <SharedWishItem
+                :class="itemClass"
+                :wish="wish"
+                :token="token"
+                :open="data.reserve_open"
+                :busy="busy"
+                :comment-failure="commentFailure?.wishId === wish.id ? commentFailure.failure : null"
+                :send-comment="(body, name) => sendComment(wish.id, body, name)"
+                :pledge-failure="pledgeFailure?.wishId === wish.id ? pledgeFailure.failure : null"
+                :send-pledge="(amountCents, name) => chipIn(wish.id, amountCents, name)"
+                @reserve="(quantity, name) => take(wish.id, quantity, name)"
+                @release="giveBack(wish.id)"
+                @remove-comment="(id) => deleteComment(wish.id, id)"
+                @withdraw="takeBack(wish.id)"
+              />
+            </template>
+          </WishViews>
+        </div>
+      </section>
+    </PageState>
+  </CustomPageFrame>
 </template>

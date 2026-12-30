@@ -5,6 +5,9 @@ import { productName } from '#shared/brand'
 // A page without the shell: sign-in, signup and the page of a guest. Language and theme float small
 // at the top right, with no bar.
 useFocusMainHeading()
+const route = useRoute()
+const { locale } = useI18n()
+const login = computed(() => pathBelowLocale(route.path, [locale.value]) === '/login')
 </script>
 
 <template>
@@ -13,15 +16,15 @@ useFocusMainHeading()
     <div class="fixed top-3 right-3 z-50 sm:top-4 sm:right-4">
       <ControlBar />
     </div>
-    <main id="main" tabindex="-1" class="mx-auto w-full max-w-2xl flex-1 p-4 pt-16 outline-none md:pt-24">
-      <p class="mb-8 flex items-center gap-2 font-semibold">
+    <main id="main" tabindex="-1" class="w-full flex-1 p-4 pt-16 outline-none md:pt-24">
+      <p :class="{ 'justify-center': login }" class="mb-8 flex items-center gap-2 font-semibold">
         <GiftMark />
         {{ productName }}
       </p>
       <slot />
     </main>
     <footer class="p-4">
-      <div class="mx-auto max-w-2xl"><LegalLinks /></div>
+      <LegalLinks />
     </footer>
     <UiToaster />
   </div>

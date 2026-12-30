@@ -24,16 +24,18 @@ async function save(body: Schemas['ListUpdate']) {
 </script>
 
 <template>
-  <section class="flex max-w-xl flex-col gap-5">
-    <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('listForm.editTitle') }}</h1>
-    <PageState :status="status" :error="error" @retry="refetch()">
-      <ListForm
-        v-if="data"
-        :list="data.list"
-        :busy="update.isLoading.value"
-        :failure="failure"
-        @update="save"
-      />
-    </PageState>
-  </section>
+  <CustomPageFrame kind="reading">
+    <section class="flex flex-col gap-5">
+      <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('listForm.editTitle') }}</h1>
+      <PageState :status="status" :error="error" @retry="refetch()">
+        <ListForm
+          v-if="data"
+          :list="data.list"
+          :busy="update.isLoading.value"
+          :failure="failure"
+          @update="save"
+        />
+      </PageState>
+    </section>
+  </CustomPageFrame>
 </template>

@@ -51,7 +51,7 @@ export default defineNuxtPlugin({
     const accounts: AccountConfig = {
       mount: '/api',
       csrfCookie: location.protocol === 'https:' ? '__Host-wishlist_csrf' : 'wishlist_csrf',
-      providerReturnPath: '/account/return',
+      providerReturnPath: useRouter().options.history.base.replace(/\/$/, '') + '/account/return',
     }
     return { provide: { settings, api, accounts } }
   },

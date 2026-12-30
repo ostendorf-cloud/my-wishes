@@ -194,3 +194,13 @@ it('opens CLI setup without loading a session', async () => {
   expect(await guardSession({ path, fullPath: path }, null, state)).toBeNull()
   expect(state.calls).toBe(0)
 })
+
+it.each(['profile', 'security', 'api-keys'])('protects both spellings of %s', async (page) => {
+  for (const suffix of ['', '/']) {
+    const path = '/en-US/account/' + page + suffix
+    const fullPath = path + '?view=details#name'
+    const result = await guardSession({ path, fullPath }, null, deps(null))
+    expect(result).toEqual({ redirect: '/en-US/login?' + new URLSearchParams({ return_to: fullPath }) })
+    expect(safeReturnPath(fullPath, locales)).toBe(fullPath)
+  }
+})

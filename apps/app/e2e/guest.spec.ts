@@ -548,6 +548,9 @@ test('tiles, lines and details of a guest are accessible and fit a phone', async
   // Without the toast, which fades out while axe measures the contrast.
   await guest.reload()
   await expect(guest.getByText('Your pledge')).toBeVisible()
+  await guest.setViewportSize({ width: 2560, height: 1080 })
+  const title = guest.getByRole('heading', { level: 1, name: 'Birthday' })
+  expect(await title.evaluate((heading) => heading.clientWidth)).toBeGreaterThan(2400)
   await expectViewsFitPhone(guest, 'Espresso machine')
 })
 

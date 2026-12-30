@@ -191,14 +191,12 @@ export async function signOutOwner(page: Page) {
 export async function providerLogin(page: Page) {
   await page.goto('/en-US/login')
   await page.getByRole('button', { name: 'Sign in with Example ID' }).click()
-  await submit(page, 'Sign in with Example ID')
 }
 export async function login(page: Page, password = 'correct horse battery') {
   await page.goto('/en-US/login')
-  await button(page, 'Sign in').click()
   await page.getByLabel('Email address').fill('ada@example.com')
   await page.getByLabel('Password', { exact: true }).fill(password)
-  await submit(page, 'Sign in')
+  await button(page, 'Sign in').click()
 }
 export async function enterCode(page: Page) {
   await page.getByLabel('Authenticator code', { exact: true }).first().focus()

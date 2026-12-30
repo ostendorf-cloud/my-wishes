@@ -4,6 +4,8 @@ import { expectIcons } from './brand.ts'
 import { expectFooterVersion } from './footer-version.ts'
 import {
   addWish,
+  enableFactor,
+  enterCode,
   apiOrigin,
   signOutOwner,
   button,
@@ -31,16 +33,19 @@ test('without a session every page goes to the login page and back after the sig
   await expect(page).toHaveURL(/\/en-US\/login\?return_to=(%2F|\/)en-US(%2F|\/)lists(%2F|\/)new/)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await expect(page).toHaveTitle('Sign in - My Wishes')
+  await expect(page.getByLabel('Email address')).toBeVisible()
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Language:/ })).toHaveCount(1)
+  await expect(page.getByText('Forgot password?')).toHaveCount(0)
   await expect(
     page.getByText('My Wishes', { exact: true }).locator('svg[aria-hidden="true"] path'),
   ).toHaveCount(3)
   await expectIcons(page, (path) => new URL(path, page.url()).href, true)
-  await page.getByRole('link', { name: 'Create account' }).click()
-  await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible()
   await button(page, 'Create account').click()
   await page.getByLabel('Email address').fill('ada@example.com')
   await page.getByLabel('New password').fill('correct horse battery')
-  await submit(page, 'Create account')
+  await button(page, 'Create account').click()
   await expect(page.getByRole('heading', { name: 'New list' })).toBeVisible()
   await expect(page).toHaveTitle('New list - My Wishes')
   await expect(
@@ -57,6 +62,8 @@ test('the login page offers the provider only when the operator set one up', asy
   await page.goto('/de-DE/login')
   const link = page.getByRole('button', { name: 'Mit Example ID anmelden', exact: true })
   await expect(link).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Sprache:/ })).toHaveCount(1)
+  await expect(page.getByText('Passwort vergessen?')).toHaveCount(0)
   await expect
     .poll(() =>
       link
@@ -99,6 +106,8 @@ test.describe('provider errors', () => {
     await expect(page.getByText(/refused/i)).toBeVisible()
     await expect(page).toHaveURL(/account\/return$/)
     await expectAccessible(page)
+    await page.getByRole('link', { name: 'Sign in', exact: true }).click()
+    await expect(page.getByLabel('Email address')).toBeVisible()
   })
 })
 test('an owner signs up, makes a list and a wish and shares it', async ({ page }) => {
@@ -321,23 +330,21 @@ test.describe('refused sign-ins', () => {
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 
     await login(page, 'wrong password here')
-    await expect(page.getByRole('dialog')).toContainText('Check your sign-in details')
+    await expect(page.getByRole('main')).toContainText('Check your sign-in details')
     // The password is gone after a failure, the address stays.
     await expect(page.getByLabel('Password')).toHaveValue('')
     await expect(page.getByLabel('Email address')).toHaveValue('ada@example.com')
 
     await page.keyboard.press('Escape')
-    await page.getByRole('link', { name: 'Create account' }).click()
-    await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible()
     await button(page, 'Create account').click()
     await page.getByLabel('Email address').fill('ada@example.com')
     await page.getByLabel('New password').fill('correct horse battery')
-    await submit(page, 'Create account')
-    await expect(page.getByRole('dialog').getByText(/Check for an existing account/)).toBeVisible()
+    await button(page, 'Create account').click()
+    await expect(page.getByRole('main').getByText(/Check for an existing account/)).toBeVisible()
 
     await page.getByLabel('New password').fill('short')
-    await submit(page, 'Create account')
-    await expect(page.getByRole('dialog').getByText(/Check the fields|Passwords need/)).toBeVisible()
+    await button(page, 'Create account').click()
+    await expect(page.getByRole('main').getByText(/Check the fields|Passwords need/)).toBeVisible()
   })
 })
 
@@ -746,7 +753,7 @@ test.describe('with sign-up closed', () => {
     await page.goto('/en-US/login')
     await asked
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Create account' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Create account' })).toHaveCount(0)
     await expectAccessible(page)
   })
 
@@ -1189,6 +1196,8 @@ test.describe('PDF download', () => {
     await button(page, 'Export as PDF').click()
     await expect.poll(() => requests.length).toBe(1)
     await expect(page.getByText(/The PDF font cannot display/)).toBeVisible()
+    // Hover keeps the error toast over the retry button on a phone.
+    await page.mouse.move(0, 0)
     await expect(option).not.toBeChecked()
     for (const include of [false, true, false]) {
       if (include) await option.check()
@@ -1240,3 +1249,75 @@ for (const colorScheme of ['light', 'dark'] as const) {
     }
   })
 }
+
+const profileLogin =
+  '/en-US/login?return_to=' + encodeURIComponent('/en-US/account/profile/?filter=a%2Fb#name')
+
+test('password sign-in preserves an encoded query and fragment', async ({ page }) => {
+  await signUp(page)
+  await signOutOwner(page)
+  await expect(page).toHaveURL(/login/)
+  await page.goto(profileLogin)
+  await page.getByLabel('Email address').fill('ada@example.com')
+  await page.getByLabel('Password', { exact: true }).fill('correct horse battery')
+  await button(page, 'Sign in').click()
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === '/en-US/account/profile/' &&
+      url.searchParams.get('filter') === 'a/b' &&
+      url.hash === '#name',
+  )
+  await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible()
+})
+
+test('a provider ignores an external return destination', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/oidc')
+  await page.goto('/en-US/login?return_to=//example.com/')
+  await button(page, 'Sign in with Example ID').click()
+  await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+})
+
+test('provider sign-in returns once to the profile path despite an encoded query', async ({
+  page,
+  request,
+}) => {
+  await request.post(apiOrigin + '/__mock/oidc')
+  let starts = 0
+  let exchanges = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/oidc/start')) starts++
+    if (request.url().endsWith('/oidc/results')) exchanges++
+  })
+  await page.goto(profileLogin)
+  await button(page, 'Sign in with Example ID').click()
+  await expect(page).toHaveURL(/\/en-US\/account\/profile\/$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible()
+  expect(starts).toBe(1)
+  expect(exchanges).toBe(1)
+})
+
+test('a directory return asks for the factor inline and redeems only once', async ({ page, request }) => {
+  await signUp(page, 'oidc@example.com')
+  await enableFactor(page)
+  await signOutOwner(page)
+  await expect(page).toHaveURL(/login/)
+  await request.post(apiOrigin + '/__mock/oidc')
+  await page.route('https://provider.example/authorize', (route) =>
+    route.fulfill({ status: 303, headers: { location: new URL('/account/return/', page.url()).href } }),
+  )
+  let exchanges = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/oidc/results')) exchanges++
+  })
+  await page.goto('/en-US/account/profile/?filter=a%2Fb#name')
+  await button(page, 'Sign in with Example ID').click()
+  await expect(page.getByRole('heading', { name: 'Confirm sign-in' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await enterCode(page)
+  await button(page, 'Confirm sign-in').click()
+  await expect(page).toHaveURL(/\/en-US\/account\/profile\/$/)
+  await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible()
+  await page.goto('/account/return/')
+  await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible()
+  expect(exchanges).toBe(1)
+})
