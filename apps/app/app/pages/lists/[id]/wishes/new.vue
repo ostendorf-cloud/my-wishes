@@ -56,13 +56,15 @@ async function save(
 </script>
 
 <template>
-  <section class="flex max-w-xl flex-col gap-5">
-    <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('wishForm.newTitle') }}</h1>
-    <WishForm
-      :list-id="listId"
-      :busy="create.isLoading.value || setPicture.isLoading.value || setPictureFromLink.isLoading.value"
-      :failure="failure"
-      @submit="save"
-    />
-  </section>
+  <CustomPageFrame kind="reading">
+    <section class="flex flex-col gap-5">
+      <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('wishForm.newTitle') }}</h1>
+      <WishForm
+        :list-id="listId"
+        :busy="create.isLoading.value || setPicture.isLoading.value || setPictureFromLink.isLoading.value"
+        :failure="failure"
+        @submit="save"
+      />
+    </section>
+  </CustomPageFrame>
 </template>

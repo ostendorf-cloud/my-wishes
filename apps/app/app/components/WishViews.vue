@@ -73,7 +73,10 @@ function returnFocus() {
       <slot name="item" :wish="wish" item-class="" />
     </li>
   </ul>
-  <ul v-else-if="view === 'tiles'" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+  <ul
+    v-else-if="view === 'tiles'"
+    class="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))]"
+  >
     <li v-for="wish in wishes" :key="wish.id" class="min-w-0">
       <WishTile :id="buttonId(wish.id)" :summary="summary(wish)" @open="open(wish.id)" />
     </li>

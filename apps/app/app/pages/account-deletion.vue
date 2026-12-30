@@ -28,17 +28,19 @@ watch(
 )
 </script>
 <template>
-  <section>
-    <p v-if="expiry">
-      {{ deadline }}
-    </p>
-    <CustomAccountDeletionPage
-      :key="revision"
-      :config="config"
-      :labels="labels"
-      :consequences="labels.warning"
-      :link="link"
-      @deleted="deleted"
-    />
-  </section>
+  <CustomPageFrame kind="reading">
+    <section>
+      <p v-if="expiry">
+        {{ deadline }}
+      </p>
+      <CustomAccountDeletionPage
+        :key="revision"
+        :config="config"
+        :labels="labels"
+        :consequences="labels.warning"
+        :link="link"
+        @deleted="deleted"
+      />
+    </section>
+  </CustomPageFrame>
 </template>

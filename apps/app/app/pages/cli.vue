@@ -15,32 +15,34 @@ const commands = [
 useHead({ title: () => t('cli.title') })
 </script>
 <template>
-  <article class="grid min-w-0 gap-5">
-    <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('cli.title') }}</h1>
-    <h2 class="text-lg font-semibold">{{ t('cli.install') }}</h2>
-    <code class="break-words rounded-md bg-muted p-3">{{ install }}</code>
-    <p>
+  <CustomPageFrame kind="reading">
+    <article class="grid min-w-0 gap-5">
+      <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('cli.title') }}</h1>
+      <h2 class="text-lg font-semibold">{{ t('cli.install') }}</h2>
+      <code class="break-words rounded-md bg-muted p-3">{{ install }}</code>
+      <p>
+        <a
+          class="underline"
+          href="https://github.com/ostendorf-cloud/my-wishes/releases/latest"
+          rel="noopener noreferrer"
+          >{{ t('cli.download') }}</a
+        >
+        {{ t('cli.unpack') }}
+      </p>
+      <h2 class="text-lg font-semibold">{{ t('cli.connect') }}</h2>
+      <p>
+        <NuxtLink class="underline" :to="localePath('/account/api-keys')">{{ t('cli.keys') }}</NuxtLink>
+        {{ t('cli.prompt') }}
+      </p>
+      <pre
+        class="min-w-0 rounded-md bg-muted p-3 break-all whitespace-pre-wrap"
+      ><code>{{ commands }}</code></pre>
       <a
+        v-if="$settings.docs_url"
         class="underline"
-        href="https://github.com/ostendorf-cloud/my-wishes/releases/latest"
-        rel="noopener noreferrer"
-        >{{ t('cli.download') }}</a
+        :href="`${$settings.docs_url}/${locale}/reference/command-line`"
+        >{{ t('cli.reference') }}</a
       >
-      {{ t('cli.unpack') }}
-    </p>
-    <h2 class="text-lg font-semibold">{{ t('cli.connect') }}</h2>
-    <p>
-      <NuxtLink class="underline" :to="localePath('/account/api-keys')">{{ t('cli.keys') }}</NuxtLink>
-      {{ t('cli.prompt') }}
-    </p>
-    <pre
-      class="min-w-0 rounded-md bg-muted p-3 break-all whitespace-pre-wrap"
-    ><code>{{ commands }}</code></pre>
-    <a
-      v-if="$settings.docs_url"
-      class="underline"
-      :href="`${$settings.docs_url}/${locale}/reference/command-line`"
-      >{{ t('cli.reference') }}</a
-    >
-  </article>
+    </article>
+  </CustomPageFrame>
 </template>

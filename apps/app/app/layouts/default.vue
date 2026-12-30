@@ -13,7 +13,7 @@ watch(
   () => session.owner?.id,
   (id) => {
     // The editor loads its own profile through useAccounts.
-    if (!id || session.profile || route.path === localePath('/account/profile')) return
+    if (!id || session.profile || route.path.replace(/\/$/, '') === localePath('/account/profile')) return
     const here = route.fullPath
     void session.loadProfile(id, () => {
       if (route.fullPath === here) void navigateTo({ path: localePath('/login'), query: { return_to: here } })
@@ -53,7 +53,7 @@ async function signOut() {
     <SkipLink />
     <header class="border-b bg-card">
       <!-- Below md the links take a second row of their own, so the first one holds the name and the buttons. -->
-      <div class="mx-auto flex max-w-4xl flex-wrap items-center gap-x-2 gap-y-2 p-3 md:gap-x-4">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-2 p-3 md:gap-x-4">
         <NuxtLink :to="localePath('/')" class="flex items-center gap-2 font-semibold">
           <GiftMark />
           {{ productName }}
@@ -98,11 +98,11 @@ async function signOut() {
         </div>
       </div>
     </header>
-    <main id="main" tabindex="-1" class="mx-auto w-full max-w-4xl flex-1 p-4 outline-none md:py-8">
+    <main id="main" tabindex="-1" class="w-full flex-1 p-4 outline-none md:py-8">
       <slot />
     </main>
     <footer class="border-t bg-card p-4">
-      <div class="mx-auto max-w-4xl"><LegalLinks /></div>
+      <LegalLinks />
     </footer>
     <UiToaster />
   </div>

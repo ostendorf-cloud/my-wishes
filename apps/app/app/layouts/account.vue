@@ -16,35 +16,41 @@ const endpoint = new URL('/api/mcp', location.origin).href
 </script>
 <template>
   <NuxtLayout name="default">
-    <div v-if="session.owner" :key="session.owner.id" class="grid min-w-0 gap-5">
-      <h1 class="text-2xl font-semibold">{{ title }}</h1>
-      <nav class="flex flex-wrap gap-2" :aria-label="t('settings.title')">
-        <NuxtLink
-          v-for="link in links"
-          :key="link.to"
-          :to="link.to"
-          class="rounded-md px-3 py-2 hover:underline"
-          exact-active-class="bg-muted font-semibold underline"
-          >{{ link.label }}</NuxtLink
+    <CustomPageFrame v-if="session.owner" :key="session.owner.id" kind="settings">
+      <template #header>
+        <h1 class="text-2xl font-semibold">{{ title }}</h1>
+      </template>
+      <template #aside>
+        <nav class="flex flex-wrap gap-2 @3xl/page-frame:flex-col" :aria-label="t('settings.title')">
+          <NuxtLink
+            v-for="link in links"
+            :key="link.to"
+            :to="link.to"
+            class="rounded-md px-3 py-2 hover:underline"
+            exact-active-class="bg-muted font-semibold underline"
+            >{{ link.label }}</NuxtLink
+          >
+        </nav>
+      </template>
+      <div class="grid min-w-0 gap-5">
+        <!-- Keep an undisclosed one-time key available on browser Forward until dismissed. -->
+        <CustomSettingsCard
+          v-if="keys || panel?.hasValue"
+          v-show="keys"
+          id="api-tokens"
+          :title="t('tokens.title')"
+          :description="t('tokens.lead')"
         >
-      </nav>
-      <!-- Keep an undisclosed one-time key available on browser Forward until dismissed. -->
-      <CustomSettingsCard
-        v-if="keys || panel?.hasValue"
-        v-show="keys"
-        id="api-tokens"
-        :title="t('tokens.title')"
-        :description="t('tokens.lead')"
-      >
-        <p class="break-all">
-          {{ t('tokens.endpoint') }} <code>{{ endpoint }}</code>
-        </p>
-        <NuxtLink :to="localePath('/cli')" class="underline underline-offset-4">{{
-          t('cli.title')
-        }}</NuxtLink>
-        <AccountPanel ref="panel" mode="tokens" :active="keys" />
-      </CustomSettingsCard>
-      <slot />
-    </div>
+          <p class="break-all">
+            {{ t('tokens.endpoint') }} <code>{{ endpoint }}</code>
+          </p>
+          <NuxtLink :to="localePath('/cli')" class="underline underline-offset-4">{{
+            t('cli.title')
+          }}</NuxtLink>
+          <AccountPanel ref="panel" mode="tokens" :active="keys" />
+        </CustomSettingsCard>
+        <slot />
+      </div>
+    </CustomPageFrame>
   </NuxtLayout>
 </template>
