@@ -5,6 +5,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -193,7 +194,7 @@ type download struct {
 
 var pdfHeader = regexp.MustCompile(`^%PDF-[0-9]\.[0-9][\r\n]`)
 
-func (d download) save(res *http.Response) error {
+func (d download) save(ctx context.Context, res *http.Response) error {
 	mediaType, _, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if d.mediaType == "image/*" {
 		if err != nil || !strings.HasPrefix(mediaType, "image/") {
@@ -211,6 +212,9 @@ func (d download) save(res *http.Response) error {
 	}
 	if d.mediaType == "application/pdf" && !pdfHeader.Match(raw) {
 		return errors.New("invalid PDF header")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	return os.WriteFile(d.path, raw, 0o600)
 }
@@ -243,7 +247,7 @@ func (a client) request(c *cobra.Command, method, path string, body, result any)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if d, ok := result.(download); ok && res.StatusCode/100 == 2 {
-		return d.save(res)
+		return d.save(c.Context(), res)
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
 	if err != nil {

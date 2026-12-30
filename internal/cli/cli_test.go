@@ -4,7 +4,9 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -398,21 +400,53 @@ func TestExportPDF(t *testing.T) {
 	}
 }
 
-func TestExportPDFUsage(t *testing.T) {
-	key := setup(t)
-	s := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("unexpected request") }))
-	t.Cleanup(s.Close)
-	t.Setenv("MY_WISHES_SERVER", s.URL)
-	t.Setenv("MY_WISHES_TOKEN", key)
+func TestCanceledPDFDownload(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "private.pdf")
 	if err := os.WriteFile(path, []byte("private"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{{id}, {id, path, "extra"}, {"bad", path}, {id, path, "--locale", "fr-FR"}, {id, path, "--locale="}} {
-		runCLI(t, 2, "", append([]string{"lists", "export-pdf"}, args...)...)
+	d := download{path: path, mediaType: "application/pdf", limit: 8 << 20}
+	res := &http.Response{
+		Header: http.Header{"Content-Type": {"application/pdf"}},
+		Body:   io.NopCloser(strings.NewReader("%PDF-1.7\n%%EOF\n")),
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := d.save(ctx, res); !errors.Is(err, context.Canceled) {
+		t.Errorf("save returned %v, want context.Canceled", err)
 	}
 	if data, err := os.ReadFile(filepath.Clean(path)); err != nil || string(data) != "private" {
-		t.Error("usage error changed destination")
+		t.Error("canceled download changed destination")
+	}
+}
+
+func TestExportPDFUsage(t *testing.T) {
+	key := setup(t)
+	t.Setenv("MY_WISHES_TOKEN", key)
+	path := filepath.Join(t.TempDir(), "private.pdf")
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"missing file", []string{id}},
+		{"extra argument", []string{id, path, "extra"}},
+		{"invalid UUID", []string{"bad", path}},
+		{"unsupported locale", []string{id, path, "--locale", "fr-FR"}},
+		{"empty locale", []string{id, path, "--locale="}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("unexpected request") }))
+			t.Cleanup(s.Close)
+			t.Setenv("MY_WISHES_SERVER", s.URL)
+			if err := os.WriteFile(path, []byte("private"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			runCLI(t, 2, "", append([]string{"lists", "export-pdf"}, tc.args...)...)
+			if data, err := os.ReadFile(filepath.Clean(path)); err != nil || string(data) != "private" {
+				t.Error("usage error changed destination")
+			}
+		})
 	}
 }
 
