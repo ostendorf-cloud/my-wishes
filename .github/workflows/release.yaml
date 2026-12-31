@@ -5,10 +5,8 @@
 # and publishes the api, app, docs and landing images, the CLI archives and the Helm chart. Only when all of them are
 # there does it make the release public. Nobody runs a release by hand.
 #
-# A manual run with a tag repeats the publish for that existing tag, for example after a failure.
-# It works only on the default branch, and the tag must be on the default branch and have a
-# release. A repeat completes what is missing: an image or a chart that is in the registry is only
-# signed if it has no signature. A version in the registry is never overwritten.
+# Use Re-run failed jobs on the original run while the platform digest artifacts are available.
+# A version in the registry is never overwritten.
 #
 # Needs the variable GH_APP_RELEASE_CLIENT_ID and the secret GH_APP_RELEASE_PRIVATE_KEY of a GitHub App that is
 # installed on this repository with write access to contents, pull requests and issues.
@@ -23,12 +21,6 @@ on:
     branches: [main]
   pull_request:
     types: [labeled, unlabeled]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: The existing release tag to publish, for example v1.2.3
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -44,7 +36,6 @@ jobs:
     timeout-minutes: 15
     # A label event only counts on a release pull request of this repository. The list is the
     # default of release-me.yaml, spelled out: a condition cannot read the configuration.
-    # A manual run skips this job.
     # The job mints the App token. Without the variable it is skipped, not failed, and nothing publishes.
     if: >-
       vars.GH_APP_RELEASE_CLIENT_ID != '' &&
@@ -85,25 +76,21 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
 
-  # Before anything is built: the tag is on main. On the path of a push the
-  # tag and the fact that a release was created come from the release step. This job does not look
-  # the release up: it is a draft at this point, and a token without push access does not list a
-  # draft. A pull request event never reaches the publish jobs. A manual run publishes only when it
-  # was started on the default branch. The release job is skipped on a manual run, so the
-  # condition does not wait for it.
+  # Verify that the tag created by release-me is on main before any build uses it.
   preflight:
     needs: release
     if: >-
-      !cancelled() &&
-      github.event_name != 'pull_request' &&
-      ((github.event_name == 'push' && needs.release.outputs.released == 'true') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+      github.event_name == 'push' && needs.release.outputs.released == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      tag: ${{ steps.source.outputs.tag }}
+      version: ${{ steps.source.outputs.version }}
+      revision: ${{ steps.source.outputs.revision }}
     env:
-      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+      RELEASE_TAG: ${{ needs.release.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -115,74 +102,74 @@ jobs:
         with:
           install_args: python task
       - run: task release:verify
+      - name: Read the release version and revision
+        id: source
+        shell: bash
+        run: |
+          revision=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
+          printf 'tag=%s\nversion=%s\nrevision=%s\n' "$RELEASE_TAG" "${RELEASE_TAG#v}" "$revision" >> "$GITHUB_OUTPUT"
 
-  # Only a manual run: the tag must have a release. A draft release is listed only to a token
-  # with push access, so this job has contents: write. It writes nothing.
-  release-exists:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    env:
-      RELEASE_TAG: ${{ inputs.tag }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          fetch-tags: true
-          persist-credentials: false
-      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
-        with:
-          install_args: python task gh
-      - run: task release:verify-release
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-  images:
-    needs: [release, preflight, release-exists]
-    if: >-
-      !cancelled() && github.event_name != 'pull_request' &&
-      needs.preflight.result == 'success' &&
-      (needs.release-exists.result == 'success' || needs.release-exists.result == 'skipped')
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
+  image-api:
+    needs: preflight
+    if: github.ref_protected
+    permissions: &image-permissions
       contents: read
       packages: write
       id-token: write
-    strategy:
-      fail-fast: false
-      matrix:
-        image: [api, app, docs, landing]
-    env:
-      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
-      REPO_OWNER: ${{ github.repository_owner }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ env.RELEASE_TAG }}
-          persist-credentials: false
-      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
-        with:
-          install_args: python task cosign gh
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      # The token asks the GitHub API whether the package exists, for a registry answer of denied.
-      - run: task release:image IMAGE=${{ matrix.image }} PUBLISH=true
-        env:
-          GH_TOKEN: ${{ github.token }}
+    uses: ostendorf-cloud/workflows/.github/workflows/common-image.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b # v0.3.0
+    with:
+      ref: ${{ needs.preflight.outputs.revision }}
+      tags: '[${{ toJSON(needs.preflight.outputs.tag) }}]'
+      publish: true
+      images: >-
+        [{"name":"ghcr.io/ostendorf-cloud/my-wishes-api","context":".","file":"build/api/Containerfile",
+        "args":"VERSION=${{ needs.preflight.outputs.version }}\nREVISION=${{ needs.preflight.outputs.revision }}"}]
+
+  image-app:
+    needs: preflight
+    if: github.ref_protected
+    permissions: *image-permissions
+    uses: ostendorf-cloud/workflows/.github/workflows/common-image.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b # v0.3.0
+    with:
+      ref: ${{ needs.preflight.outputs.revision }}
+      tags: '[${{ toJSON(needs.preflight.outputs.tag) }}]'
+      publish: true
+      images: >-
+        [{"name":"ghcr.io/ostendorf-cloud/my-wishes-app","context":".","file":"build/app/Containerfile",
+        "args":"VERSION=${{ needs.preflight.outputs.version }}\nREVISION=${{ needs.preflight.outputs.revision }}"}]
+
+  image-docs:
+    needs: preflight
+    if: github.ref_protected
+    permissions: *image-permissions
+    uses: ostendorf-cloud/workflows/.github/workflows/common-image.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b # v0.3.0
+    with:
+      ref: ${{ needs.preflight.outputs.revision }}
+      tags: '[${{ toJSON(needs.preflight.outputs.tag) }}]'
+      publish: true
+      images: >-
+        [{"name":"ghcr.io/ostendorf-cloud/my-wishes-docs","context":".","file":"build/docs/Containerfile",
+        "args":"VERSION=${{ needs.preflight.outputs.version }}\nREVISION=${{ needs.preflight.outputs.revision }}"}]
+
+  image-landing:
+    needs: preflight
+    if: github.ref_protected
+    permissions: *image-permissions
+    uses: ostendorf-cloud/workflows/.github/workflows/common-image.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b # v0.3.0
+    with:
+      ref: ${{ needs.preflight.outputs.revision }}
+      tags: '[${{ toJSON(needs.preflight.outputs.tag) }}]'
+      publish: true
+      images: >-
+        [{"name":"ghcr.io/ostendorf-cloud/my-wishes-landing","context":".","file":"build/landing/Containerfile",
+        "args":"VERSION=${{ needs.preflight.outputs.version }}\nREVISION=${{ needs.preflight.outputs.revision }}"}]
 
   chart:
     # The chart comes after the images it points at.
-    needs: [release, images]
+    needs: [preflight, image-api, image-app, image-docs, image-landing]
     if: >-
-      !cancelled() && github.event_name != 'pull_request' && needs.images.result == 'success'
+      !cancelled() && needs.image-api.result == 'success' && needs.image-app.result == 'success' &&
+      needs.image-docs.result == 'success' && needs.image-landing.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -190,7 +177,7 @@ jobs:
       packages: write
       id-token: write
     env:
-      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+      RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
       REPO_OWNER: ${{ github.repository_owner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -213,18 +200,14 @@ jobs:
 
   # Build signed archives in parallel with the images.
   assets:
-    needs: [release, preflight, release-exists]
-    if: >-
-      !cancelled() && github.event_name != 'pull_request' &&
-      needs.preflight.result == 'success' &&
-      (needs.release-exists.result == 'success' || needs.release-exists.result == 'skipped')
+    needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       id-token: write
       attestations: write
     env:
-      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+      RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
     steps:
       - name: Mint an app token
         id: app-token
@@ -258,17 +241,15 @@ jobs:
             ${{ runner.temp }}/release-assets/*_checksums.txt
 
   publish:
-    needs: [release, images, chart, assets]
+    needs: [preflight, chart, assets]
     if: >-
-      !cancelled() && github.event_name != 'pull_request' &&
-      needs.images.result == 'success' &&
-      needs.chart.result == 'success' && needs.assets.result == 'success'
+      !cancelled() && needs.chart.result == 'success' && needs.assets.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     env:
-      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+      RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -281,19 +262,44 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  latest:
+    needs: [preflight, image-api, image-app, image-docs, image-landing, publish]
+    if: >-
+      !cancelled() && needs.publish.result == 'success' && !contains(needs.preflight.outputs.tag, '-')
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: my-wishes-api
+            digest: ${{ needs.image-api.outputs.digest }}
+          - image: my-wishes-app
+            digest: ${{ needs.image-app.outputs.digest }}
+          - image: my-wishes-docs
+            digest: ${{ needs.image-docs.outputs.digest }}
+          - image: my-wishes-landing
+            digest: ${{ needs.image-landing.outputs.digest }}
+    uses: ostendorf-cloud/workflows/.github/workflows/common-image-promote.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b # v0.3.0
+    with:
+      image: ghcr.io/ostendorf-cloud/${{ matrix.image }}
+      tag: ${{ needs.preflight.outputs.tag }}
+      digest: ${{ matrix.digest }}
+
   homebrew:
-    needs: [release, publish]
+    needs: [preflight, publish]
     if: >-
       !cancelled() && github.event_name != 'pull_request' &&
       needs.publish.result == 'success' &&
-      !contains(inputs.tag || needs.release.outputs.tag, '-')
+      !contains(needs.preflight.outputs.tag, '-')
     continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
     env:
-      RELEASE_TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+      RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
     steps:
       # The commit of the run, not the tag: its scripts know the question.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

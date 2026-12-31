@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Tests of the release steps, with every command replaced."""
 
-import json
+import io
 import subprocess
 import sys
 import tempfile
 import unittest
 from collections.abc import Mapping, Sequence
+from contextlib import redirect_stderr
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -48,9 +49,6 @@ class Recorder:
         for prefix, output in self.fail.items():
             if line.startswith(prefix):
                 raise subprocess.CalledProcessError(1, command, output=output)
-        if "--metadata-file" in command:
-            path = command[command.index("--metadata-file") + 1]
-            Path(path).write_text(json.dumps({"containerimage.digest": DIGEST}))
         for prefix, answer in self.answers.items():
             if line.startswith(prefix):
                 return answer
@@ -62,7 +60,6 @@ class Recorder:
 
 # A registry that has nothing, a signature check that finds none.
 ABSENT = {
-    "docker buildx imagetools": "ERROR: ghcr.io/o/i:1.0.0: not found",
     "helm pull": "Error: manifest unknown",
     "cosign verify": "Error: no signatures found",
 }
@@ -128,8 +125,8 @@ class RegistryTest(unittest.TestCase):
 
 
 class BuildCommandTest(unittest.TestCase):
-    def test_publishing_builds_both_platforms_with_sbom_labels_and_tags(self) -> None:
-        command = release.build_command("api", "1.0.0", REVISION, "Owner", "now", "m.json", True)
+    def test_builds_both_platforms_with_labels_and_tags(self) -> None:
+        command = release.build_command("api", "1.0.0", REVISION, "Owner", "now")
         joined = " ".join(command)
         self.assertIn("--platform linux/amd64,linux/arm64", joined)
         self.assertIn("--file build/api/Containerfile", joined)
@@ -138,8 +135,6 @@ class BuildCommandTest(unittest.TestCase):
         self.assertIn("--label org.opencontainers.image.created=now", joined)
         self.assertIn("--tag ghcr.io/owner/my-wishes-api:1.0.0", joined)
         self.assertIn("--tag ghcr.io/owner/my-wishes-api:latest", joined)
-        self.assertIn("--sbom generator=docker/buildkit-syft-scanner:1.9.0@sha256:", joined)
-        self.assertIn("--push", command)
         self.assertEqual(command[-1], ".")
 
     def test_every_image_has_a_containerfile(self) -> None:
@@ -148,24 +143,16 @@ class BuildCommandTest(unittest.TestCase):
             self.assertTrue((release.ROOT / "build" / name / "Containerfile").is_file(), name)
 
     def test_a_pre_release_gets_no_latest(self) -> None:
-        command = release.build_command("app", "1.0.0-rc.1", "abc", "o", "now", "m", True)
+        command = release.build_command("app", "1.0.0-rc.1", "abc", "o", "now")
         self.assertNotIn("latest", " ".join(command))
 
     def test_without_publish_nothing_is_pushed(self) -> None:
-        command = release.build_command("app", "1.0.0", "abc", "o", "now", "", False)
+        command = release.build_command("app", "1.0.0", "abc", "o", "now")
         for flag in ("--push", "--sbom", "--metadata-file"):
             self.assertNotIn(flag, command)
 
 
 class DigestTest(unittest.TestCase):
-    def test_reads_the_build_metadata(self) -> None:
-        text = json.dumps({"containerimage.digest": DIGEST})
-        self.assertEqual(release.digest_from_metadata(text), DIGEST)
-
-    def test_refuses_metadata_without_a_digest(self) -> None:
-        with self.assertRaises(ValueError):
-            release.digest_from_metadata("{}")
-
     def test_reads_the_digest_from_helm(self) -> None:
         self.assertEqual(release.digest_from_output(f"Pushed: x\nDigest: {DIGEST}\n"), DIGEST)
         with self.assertRaises(ValueError):
@@ -198,13 +185,6 @@ class LookupTest(unittest.TestCase):
         ):
             with self.subTest(output=output), self.assertRaises(subprocess.CalledProcessError):
                 release.lookup(Recorder(fail={"x": output}), ["x"])
-
-    def test_an_image_lookup_returns_none_only_when_not_found(self) -> None:
-        run = Recorder(fail=ABSENT)
-        self.assertIsNone(release.published_digest(run, "o", "my-wishes-api", "1.0.0"))
-        run = Recorder(fail={"docker buildx imagetools": "connection reset"})
-        with self.assertRaises(subprocess.CalledProcessError):
-            release.published_digest(run, "o", "my-wishes-api", "1.0.0")
 
 
 class DeniedLookupTest(unittest.TestCase):
@@ -241,17 +221,6 @@ class DeniedLookupTest(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             release.package_exists(Recorder(fail={"gh api": "HTTP 500"}), "o", "p")
 
-    def test_a_first_push_of_an_image_package_is_not_blocked_by_denied(self) -> None:
-        run = Recorder(
-            fail={
-                "docker buildx imagetools": "denied: requested access to the resource is denied",
-                "gh api": "HTTP 404: Not Found",
-                "cosign verify": "no signatures found",
-            }
-        )
-        release.release_image(run, "api", "v1.0.0", "Owner", REPO, REVISION, True, NOW)
-        self.assertTrue(any(c[:3] == ["docker", "buildx", "build"] for c in run.commands))
-
 
 class SigningTest(unittest.TestCase):
     def test_an_unsigned_digest_is_signed(self) -> None:
@@ -272,52 +241,16 @@ class SigningTest(unittest.TestCase):
 
 
 class ReleaseImageTest(unittest.TestCase):
-    def test_publish_builds_and_signs_the_digest(self) -> None:
-        run = Recorder(fail=ABSENT)
-        release.release_image(run, "api", "v1.0.0", "Owner", REPO, REVISION, True, NOW)
-        lines = run.lines()
-        build = next(c for c in run.commands if c[:3] == ["docker", "buildx", "build"])
-        self.assertIn("--push", build)
-        self.assertEqual(lines[-1], f"cosign sign --yes ghcr.io/owner/my-wishes-api@{DIGEST}")
-
-    def test_an_image_that_exists_is_signed_not_built_again(self) -> None:
-        run = Recorder(
-            {"docker buildx imagetools": DIGEST + "\n"}, {"cosign verify": "no signatures found"}
-        )
-        release.release_image(run, "api", "v1.0.0", "Owner", REPO, REVISION, True, NOW)
-        self.assertFalse(any(c[:3] == ["docker", "buildx", "build"] for c in run.commands))
-        self.assertEqual(run.lines()[-1], f"cosign sign --yes ghcr.io/owner/my-wishes-api@{DIGEST}")
-
-    def test_a_lookup_without_exactly_one_digest_builds_nothing(self) -> None:
-        for output in (
-            "",
-            "WARNING: no digest here\n",
-            f"{DIGEST}\n{DIGEST}\n",
-            DIGEST[:-1] + "\n",
-            DIGEST + "a\n",
-        ):
-            run = Recorder({"docker buildx imagetools": output})
-            with self.subTest(output=output):
-                with self.assertRaises(ValueError):
-                    release.release_image(run, "api", "v1.0.0", "Owner", REPO, REVISION, True, NOW)
-                self.assertEqual(len(run.commands), 1)
-                self.assertEqual(run.commands[0][:4], ["docker", "buildx", "imagetools", "inspect"])
-
-    def test_an_image_that_is_signed_needs_nothing(self) -> None:
-        run = Recorder({"docker buildx imagetools": DIGEST + "\n"})
-        release.release_image(run, "api", "v1.0.0", "Owner", REPO, REVISION, True, NOW)
-        self.assertFalse(any(c[0] == "cosign" and c[1] == "sign" for c in run.commands))
-
     def test_without_publish_only_a_build_runs(self) -> None:
         run = Recorder()
-        release.release_image(run, "app", "v1.0.0", "Owner", REPO, REVISION, False, NOW)
+        release.release_image(run, "app", "v1.0.0", "Owner", REVISION, NOW)
         self.assertEqual(len(run.commands), 1)
         self.assertNotIn("--push", run.commands[0])
 
     def test_a_bad_tag_runs_nothing(self) -> None:
         run = Recorder()
         with self.assertRaises(ValueError):
-            release.release_image(run, "api", "main", "o", REPO, REVISION, True, NOW)
+            release.release_image(run, "api", "main", "o", REVISION, NOW)
         self.assertEqual(run.commands, [])
 
 
@@ -543,6 +476,13 @@ class ReleaseChartTest(unittest.TestCase):
 
 
 class MainTest(unittest.TestCase):
+    def test_local_image_command_rejects_publish(self) -> None:
+        stderr = io.StringIO()
+        with redirect_stderr(stderr), self.assertRaises(SystemExit) as error:
+            release.main(["release.py", "--publish", "image", "api"])
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("release images are published by common-image.yaml", stderr.getvalue())
+
     def test_publishing_the_chart_outside_the_workflow_fails_with_one(self) -> None:
         import os
 

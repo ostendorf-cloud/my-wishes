@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+name: native-images
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-images-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  images:
+    uses: ostendorf-cloud/workflows/.github/workflows/common-image-build.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b # v0.3.0
+    with:
+      images: >-
+        [
+        {"name":"ghcr.io/${{ github.repository_owner }}/my-wishes-api","context":".","file":"build/api/Containerfile","args":"VERSION=1.2.3-rc.1"},
+        {"name":"ghcr.io/${{ github.repository_owner }}/my-wishes-app","context":".","file":"build/app/Containerfile","args":"VERSION=1.2.3-rc.1"},
+        {"name":"ghcr.io/${{ github.repository_owner }}/my-wishes-docs","context":".","file":"build/docs/Containerfile","args":"VERSION=1.2.3-rc.1"},
+        {"name":"ghcr.io/${{ github.repository_owner }}/my-wishes-landing","context":".","file":"build/landing/Containerfile","args":"VERSION=1.2.3-rc.1"}
+        ]

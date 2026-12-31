@@ -101,21 +101,33 @@ Each check is its own task named `check:<name>`. CI runs one job per check, name
 
 ## Releases
 
-Releases are cut with `release-me`. It keeps one release pull request open with the next version and the changelog. Merging that pull request tags the commit and creates the release as a draft. The workflow `release` then builds, signs and pushes `ghcr.io/<owner>/my-wishes-api`, `ghcr.io/<owner>/my-wishes-app`, `ghcr.io/<owner>/my-wishes-docs` and `ghcr.io/<owner>/my-wishes-landing` for `linux/amd64` and `linux/arm64`, with an SBOM per platform, and makes the release public. `latest` moves only on a stable release. `task release:next` shows the next version.
+Releases are cut with `release-me`. It keeps one release pull request open with the next version and the changelog. Merging that pull request tags the commit and creates the release as a draft. The workflow `release` builds four images in GHCR: `my-wishes-api`, `my-wishes-app`, `my-wishes-docs` and `my-wishes-landing`. Each image has native jobs for `linux/amd64` on `ubuntu-latest` and `linux/arm64` on `ubuntu-24.04-arm`. The shared workflow checks both platform manifests and their attestations before publishing and signing the version index. The index includes an SBOM per platform. After GitHub makes a stable release public, the promotion job moves `latest` to its signed index if that release is still current. `task release:next` shows the next version.
 
-The release script strips the leading `v` from the tag and passes the result as `VERSION` to each image build. Nuxt writes it into the app, documentation and landing page during generation. The footer displays the tag and links to its public GitHub release notes. Local builds with an unset, blank or `dev` value show `dev` without a link.
+The `native-images` pull request workflow runs all eight builds with a read-only token. Check both jobs for each image in the pull request. The workflow publishes no images.
+
+The release passes the version without the leading `v` as `VERSION` to each image build. Nuxt writes it into the app, documentation and landing page during generation. The footer displays the tag and links to its public GitHub release notes. Local builds with an unset, blank or `dev` value show `dev` without a link.
+
+To verify a container image, set `image` to its GHCR reference including the index digest. Use the full `common-image.yaml` pin from the release workflow that published it.
+
+```sh
+cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity https://github.com/ostendorf-cloud/workflows/.github/workflows/common-image.yaml@276a8791650b0023834d02d721ac3f2cc8f06e9b \
+  --certificate-github-workflow-repository ostendorf-cloud/my-wishes \
+  --certificate-github-workflow-ref refs/heads/main "$image"
+```
+
+For images published before the shared workflow, use `https://github.com/ostendorf-cloud/my-wishes/.github/workflows/release.yaml@refs/heads/main` as the certificate identity. The Helm chart and CLI archives continue to use that identity.
 
 The workflow needs the variable `GH_APP_RELEASE_CLIENT_ID` and the secret `GH_APP_RELEASE_PRIVATE_KEY` of a GitHub App with write access to contents, pull requests and issues. Until they exist the release job is skipped. After the first release make the packages `my-wishes-api`, `my-wishes-app`, `my-wishes-docs` and `my-wishes-landing` public in the package settings.
 
-To repeat a failed publish for an existing tag, run the workflow by hand on `main` with the tag. The repeat completes what is missing and never overwrites a published version.
+If a release job fails, use **Re-run failed jobs** on the original run while its platform digest artifacts are available. If those artifacts expire, cut a new patch release.
 
 ## Command line releases
 
 Run `task build:cli`, `task check:goreleaser` and `task check:release-build`.
 The last command writes six unsigned snapshot archives and checksums to `dist/`.
 
-The release workflow takes an optional existing tag on main for retries.
-It supplies `RELEASE_TAG`, `GITHUB_REPOSITORY`, `GH_TOKEN` and a temporary
+The release workflow supplies `RELEASE_TAG`, `GITHUB_REPOSITORY`, `GH_TOKEN` and a temporary
 `ATTEST_DIR` to `task release:assets`. The release App needs contents write
 access to the release repository and a separate installation on
 `ostendorf-cloud/homebrew-tap`. Configure `GH_APP_RELEASE_CLIENT_ID` and
@@ -125,4 +137,4 @@ The release repository must be public for keyless signing.
 The draft waits for images, chart, all archives, checksums and the signature
 bundle. Provenance and the tap update can be retried independently. After
 publication, `task release:highest` checks all public stable versions before
-the pinned tap script publishes the formula. Retry with the same tag.
+the pinned tap script publishes the formula.
