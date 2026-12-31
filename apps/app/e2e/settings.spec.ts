@@ -425,15 +425,15 @@ for (const scenario of ['same owner', 'different owner', 'session page']) {
       await second.close()
     }
     await page.goto('/en-US/account/' + (paging ? 'security' : 'profile'))
-    const ready = Promise.withResolvers<void>()
-    const release = Promise.withResolvers<void>()
+    const ready = Promise.withResolvers<undefined>()
+    const release = Promise.withResolvers<undefined>()
     const field = page.getByLabel('Display name')
     if (!paging) await field.fill('Old draft')
     await page.route(
       paging ? '**/sessions?*cursor=*' : '**/current/profile',
       async (route) => {
         const response = await route.fetch()
-        ready.resolve()
+        ready.resolve(undefined)
         await release.promise
         await route.fulfill({ response })
       },
@@ -455,7 +455,7 @@ for (const scenario of ['same owner', 'different owner', 'session page']) {
     await other.getByLabel('Display name').fill('Current name')
     await button(other, 'Save name').first().click()
     await expect(button(other, 'Account menu Current name')).toBeVisible()
-    release.resolve()
+    release.resolve(undefined)
     await expect(button(page, 'Account menu Current name')).toBeVisible()
     if (paging) {
       await expect(page.locator('time')).toHaveCount(3)
