@@ -202,7 +202,7 @@ tasks:
     desc: Missing, unknown and unused message keys and fixed text in the templates of the landing page
     deps: [install:web]
     cmds:
-      - pnpm --filter @my-wishes/landing exec node scripts/check-i18n.ts
+      - pnpm --filter @my-wishes/landing exec ui-i18n-check i18n-check.mjs
 
   check:landing-lint:
     desc: ESLint of the landing page
@@ -270,7 +270,7 @@ tasks:
     desc: Missing, unknown and unused message keys and fixed text in templates
     deps: [install:web]
     cmds:
-      - pnpm --filter @my-wishes/app exec node scripts/check-i18n.ts
+      - pnpm --filter @my-wishes/app exec ui-i18n-check i18n-check.mjs
 
   check:web-lint:
     desc: ESLint of the web app

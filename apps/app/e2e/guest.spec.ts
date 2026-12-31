@@ -665,3 +665,17 @@ test('long title fits a guest phone', async ({ page, browser }) => {
   await expect(button(guest, 'Take this wish')).toBeVisible()
   await guest.close()
 })
+
+test('an empty list title leaves just the app name in both languages', async ({ page }) => {
+  const token = 'a'.repeat(32)
+  await page.route(`**/api/shared/${token}`, (route) =>
+    route.fulfill({
+      json: { title: '', occasion: '', event_date: null, greeting: '', reserve_open: true, wishes: [] },
+    }),
+  )
+  for (const locale of ['en-US', 'de-DE']) {
+    await page.goto(`/${locale}/s/${token}`)
+    await expect(page.locator('h1')).toBeAttached()
+    await expect(page).toHaveTitle('My Wishes')
+  }
+})
