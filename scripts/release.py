@@ -13,7 +13,6 @@ A chart that is already in the registry is only signed if it has no signature.
 
 Usage:
     python scripts/release.py verify
-    python scripts/release.py verify-release
     python scripts/release.py image api|app|docs|landing
     python scripts/release.py [--publish] chart
     python scripts/release.py assets
@@ -398,9 +397,7 @@ def registry_env() -> dict[str, str]:
 def verify_tag(run: Runner, tag: str, check_release: bool = False) -> None:
     """Before anything is built: the tag is on main and matches the chart.
 
-    A manual run also looks for the release. A draft release is listed only to a token with push
-    access, so a run that has just created the release does not look: it takes the tag from the
-    release step instead.
+    The assets job also looks up the draft release using the release App token.
     """
     version = version_from_tag(tag)
     try:
@@ -494,8 +491,7 @@ def main(argv: list[str]) -> int:
     image = sub.add_parser("image")
     image.add_argument("name", choices=IMAGES)
     sub.add_parser("chart")
-    steps = ("verify", "verify-release")
-    for step in (*steps, "publish", "assets", "highest"):
+    for step in ("verify", "publish", "assets", "highest"):
         sub.add_parser(step)
     args = parser.parse_args(argv[1:])
     if args.publish and args.step == "image":
@@ -510,15 +506,14 @@ def main(argv: list[str]) -> int:
         if args.publish or args.step in (
             "publish",
             "verify",
-            "verify-release",
             "assets",
             "highest",
         ):
             require_workflow(env)
         if args.step == "image":
             release_image(run, args.name, tag, owner, git_revision(run), datetime.now(UTC))
-        elif args.step in ("verify", "verify-release"):
-            verify_tag(run, tag, args.step == "verify-release")
+        elif args.step == "verify":
+            verify_tag(run, tag)
         elif args.step == "chart":
             release_chart(run, tag, owner, repository, args.publish)
         elif args.step == "assets":
