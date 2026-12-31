@@ -9,20 +9,20 @@ import { ApiError } from '@my-wishes/api-client'
 export const useSessionStore = defineStore('session', () => {
   const owner = ref<Owner | null>(null)
   const identity = sessionProfile()
-  let generation = 0
+  const generation = ref(0)
   const loaded = ref(false)
   let pending: Promise<Owner | null> | null = null
 
   async function fetchOwner(): Promise<Owner | null> {
-    const current = generation
+    const current = generation.value
     const { $api } = useNuxtApp()
     try {
       const { data } = await $api.GET('/me')
-      if (current !== generation) return owner.value
+      if (current !== generation.value) return owner.value
       if (data) set(data)
       else clear()
     } catch (error) {
-      if (current !== generation) return owner.value
+      if (current !== generation.value) return owner.value
       if (error instanceof ApiError && error.code === 'unauthenticated') {
         clear()
       } else {
@@ -47,16 +47,16 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Remembers the owner that a sign-in or a signup returned. */
   function set(value: Owner) {
-    generation++
+    generation.value++
     pending = null
-    if (owner.value?.id !== value.id) identity.replace()
+    identity.replace()
     owner.value = value
     loaded.value = true
   }
 
   /** Forgets the session. The next navigation asks the API again. */
   function clear() {
-    generation++
+    generation.value++
     pending = null
     identity.replace()
     owner.value = null
@@ -66,10 +66,11 @@ export const useSessionStore = defineStore('session', () => {
   /** Ends the session on the server, then forgets it. Throws when the server does not answer. */
   async function signOut() {
     const { $accounts } = useNuxtApp()
+    const current = generation.value
     await accountClient($accounts).DELETE('/v1/sessions/current', {
       params: { header: { Origin: location.origin } },
     })
-    clear()
+    if (current === generation.value) clear()
   }
 
   function loadProfile(id: string, expired: () => void) {
@@ -88,5 +89,16 @@ export const useSessionStore = defineStore('session', () => {
     if (owner.value?.id === account.id) identity.replace(account)
   }
 
-  return { profile: identity.profile, loadProfile, updateProfile, owner, loaded, load, set, clear, signOut }
+  return {
+    generation,
+    profile: identity.profile,
+    loadProfile,
+    updateProfile,
+    owner,
+    loaded,
+    load,
+    set,
+    clear,
+    signOut,
+  }
 })

@@ -5,8 +5,33 @@ export function useAccountLabels(editProfile = false) {
   const { t, locale } = useI18n()
   return computed<AccountLabels & { connectProvider: string; accountDeletion: AccountDeletionLabels }>(
     () => ({
+      sessions: {
+        retry: t('accounts.retry'),
+        cancel: t('accounts.cancel'),
+        heading: t('sessions.heading'),
+        created: t('sessions.created'),
+        lastUsed: t('sessions.lastUsed'),
+        expires: t('sessions.expires'),
+        current: t('sessions.current'),
+        loading: t('sessions.loading'),
+        empty: t('sessions.empty'),
+        more: t('sessions.more'),
+        loadError: t('sessions.loadError'),
+        logoutAll: t('sessions.logoutAll'),
+        confirm: t('sessions.confirm'),
+        consequences: t('sessions.consequences'),
+        loggingOut: t('sessions.loggingOut'),
+        logoutError: t('sessions.logoutError'),
+        loggedOut: t('sessions.loggedOut'),
+      },
       editor: editProfile
         ? {
+            names: {
+              firstName: t('editor.firstName'),
+              lastName: t('editor.lastName'),
+              clearFirstName: t('editor.clearFirstName'),
+              clearLastName: t('editor.clearLastName'),
+            },
             name: t('editor.name'),
             hint: t('editor.hint'),
             saveName: t('editor.saveName'),

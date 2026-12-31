@@ -2,6 +2,10 @@
 import type { ProfileAccount, Schema } from '#ui/accounts'
 import { shallowRef } from 'vue'
 
+export function accountName(profile?: ProfileAccount) {
+  return profile?.displayName || [profile?.firstName, profile?.lastName].filter(Boolean).join(' ')
+}
+
 export function sessionProfile() {
   const profile = shallowRef<ProfileAccount>()
   let revision = 0
@@ -21,6 +25,8 @@ export function sessionProfile() {
       replace({
         id,
         email: data.email,
+        firstName: data.first_name,
+        lastName: data.last_name,
         displayName: data.display_name ?? undefined,
         pictureVersion: version ?? undefined,
         pictureUrl: version

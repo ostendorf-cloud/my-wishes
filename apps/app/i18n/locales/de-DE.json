@@ -422,7 +422,7 @@
   },
   "editor": {
     "name": "Anzeigename",
-    "hint": "Gib bis zu 100 Zeichen ein. Wenn du den Namen entfernst, siehst du deine vollständige E-Mail-Adresse. Nur du siehst dein Profilbild.",
+    "hint": "Gib bis zu 100 Zeichen ein. Das Menü zeigt deinen Anzeigenamen, sonst Vor- und Nachnamen. Sind alle Namen leer, siehst du deine E-Mail-Adresse. Nur du siehst dein Profilbild.",
     "saveName": "Namen speichern",
     "clear": "Namen entfernen",
     "picture": "Bild hochladen",
@@ -435,7 +435,11 @@
     "zoom": "Zoom",
     "invalidName": "Gib einen Namen mit höchstens 100 Zeichen ohne Steuerzeichen ein.",
     "invalidPicture": "Wähle ein gültiges Bild im Format JPEG, PNG oder WebP.",
-    "large": "Wähle ein kleineres Bild."
+    "large": "Wähle ein kleineres Bild.",
+    "firstName": "Vorname",
+    "lastName": "Nachname",
+    "clearFirstName": "Vorname löschen",
+    "clearLastName": "Nachname löschen"
   },
   "cli": {
     "title": "Kommandozeile",
@@ -446,5 +450,23 @@
     "keys": "API-Schlüssel öffnen.",
     "prompt": "Erstelle einen Schlüssel mit der Berechtigung full. Damit kannst du auch Listen teilen und löschen. Gib ihn erst auf Nachfrage ein.",
     "reference": "Alle Befehle und Optionen"
+  },
+  "sessions": {
+    "heading": "Aktive Sitzungen",
+    "created": "Angemeldet",
+    "lastUsed": "Zuletzt verwendet",
+    "expires": "Läuft ab",
+    "current": "Dieses Gerät",
+    "loading": "Sitzungen werden geladen…",
+    "empty": "Keine aktiven Sitzungen",
+    "more": "Weitere Sitzungen anzeigen",
+    "loadError": "Sitzungen konnten nicht geladen werden.",
+    "logoutAll": "Überall abmelden",
+    "confirm": "Auf allen Geräten abmelden",
+    "consequences": "Du meldest dich auf allen Geräten bei My Wishes ab, auch auf diesem. Deine Anmeldung beim Anbieter und deine API-Schlüssel bleiben aktiv.",
+    "loggingOut": "Abmeldung läuft…",
+    "logoutError": "Abmeldung fehlgeschlagen. Versuche es erneut.",
+    "loggedOut": "Überall abgemeldet.",
+    "manage": "Anmeldung verwalten bei"
   }
 }

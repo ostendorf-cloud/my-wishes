@@ -10,6 +10,7 @@ import {
   test,
   expect,
   signUp,
+  login,
   expectAccessible,
   expectNoSidewaysScroll,
 } from './fixtures'
@@ -175,7 +176,7 @@ test('profile updates the menu, survives reload and clears private details', asy
   await page.getByRole('menuitem', { name: 'Profile' }).press('Enter')
   const field = page.getByLabel('Display name')
   await field.fill('  Test Owner  ')
-  await button(page, 'Save name').click()
+  await button(page, 'Save name').first().click()
   const menu = button(page, 'Account menu Test Owner')
   await expect(menu).toBeVisible()
   await menu.click()
@@ -220,7 +221,7 @@ for (const action of ['Save name', 'Save picture']) {
     await signUp(other, 'second@example.com')
     await other.goto('/en-US/account/profile')
     await other.getByLabel('Display name').fill('Second owner')
-    await button(other, 'Save name').click()
+    await button(other, 'Save name').first().click()
     await expect(button(other, 'Account menu Second owner')).toBeVisible()
 
     const writes: string[] = []
@@ -229,7 +230,9 @@ for (const action of ['Save name', 'Save picture']) {
         writes.push(request.method())
     })
     // Submit without a focus event so the write guard must catch the changed session.
-    await button(page, action).evaluate((element) => (element as HTMLButtonElement).click())
+    await button(page, action)
+      .first()
+      .evaluate((element) => (element as HTMLButtonElement).click())
     await expect(page.getByLabel('Display name')).toHaveValue('Second owner')
     expect(writes).toEqual([])
     await other.reload()
@@ -271,11 +274,11 @@ test.describe('profile retry', () => {
         }),
       { times: 1 },
     )
-    await button(page, 'Save name').click()
-    await expect(button(page, 'Save name')).toBeEnabled()
+    await button(page, 'Save name').first().click()
+    await expect(button(page, 'Save name').first()).toBeEnabled()
     await expect(button(page, 'Account menu ada@example.com')).toBeVisible()
     await expect(field).toHaveValue('New name')
-    await button(page, 'Save name').click()
+    await button(page, 'Save name').first().click()
     await expect(button(page, 'Account menu New name')).toBeVisible()
   })
 })
@@ -284,7 +287,7 @@ test('signing out clears the edited identity before another owner signs in', asy
   await signUp(page)
   await page.goto('/en-US/settings?tab=general')
   await page.getByLabel('Display name').fill('First owner')
-  await button(page, 'Save name').click()
+  await button(page, 'Save name').first().click()
   await expect(button(page, 'Account menu First owner')).toBeVisible()
   await signOutOwner(page)
   await button(page, 'Create account').click()
@@ -331,4 +334,65 @@ test('the API key card links to setup and supports full keys', async ({ page }) 
   await page.getByRole('button', { name: /Revoke.*Terminal/ }).click()
   await submit(page, 'Revoke')
   await expect(page.getByText('You have no active API tokens.')).toBeVisible()
+})
+
+test.describe('session management', () => {
+  test.use({ allowStatuses: [500] })
+  for (const de of [false, true]) {
+    const locale = de ? 'de-DE' : 'en-US'
+    test('structured profile and sign out everywhere in ' + locale, async ({ page, browser }) => {
+      await signUp(page)
+      const second = await browser.newPage()
+      await login(second)
+      await expect(second.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+      await page.goto('/' + locale + '/account/profile')
+      const field = page.getByLabel(de ? 'Vorname' : 'First name', { exact: true })
+      await field.fill('Ada')
+      await field.press('Enter')
+      await expect(page.getByRole('button', { name: /Ada/ })).toBeVisible()
+      await page.reload()
+      await expect(field).toHaveValue('Ada')
+      await button(page, de ? 'Vorname löschen' : 'Clear first name').click()
+      await expect(field).toHaveValue('')
+      await page.goto('/' + locale + '/account/security')
+      await expect(page.getByText(de ? 'Dieses Gerät' : 'This device', { exact: true })).toBeVisible()
+      await button(page, de ? 'Weitere Sitzungen anzeigen' : 'Show more sessions').click()
+      await expect(page.locator('time')).toHaveCount(6)
+      const logout = button(page, de ? 'Überall abmelden' : 'Sign out everywhere')
+      await logout.click()
+      await button(page, de ? 'Abbrechen' : 'Cancel').click()
+      await logout.click()
+      const confirm = button(page, de ? 'Auf allen Geräten abmelden' : 'Sign out on all devices')
+      await page.route(
+        '**/sessions/logout-all',
+        (route) => route.fulfill({ status: 500, json: { code: 'internal' } }),
+        { times: 1 },
+      )
+      await confirm.click()
+      await expect(page.getByRole('alertdialog').getByRole('alert')).toBeVisible()
+      await confirm.click()
+      await expect(page).toHaveURL(new RegExp('/' + locale + '/login'))
+      await second.reload()
+      await expect(second).toHaveURL(/login/)
+      await second.close()
+    })
+  }
+})
+
+test('only linked providers offer account management', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/oidc')
+  await providerLogin(page)
+  await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+  await page.goto('/en-US/account/security')
+  await expect(page.getByRole('link', { name: 'Manage sign-in at Example ID' })).toHaveAttribute(
+    'href',
+    'https://example.com/realms/demo/account',
+  )
+  await expect(button(page, 'Change password')).toHaveCount(0)
+  await signOutOwner(page)
+  await expect(page).toHaveURL(/login/)
+  await signUp(page)
+  await page.goto('/en-US/account/security')
+  await expect(button(page, 'Change password')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Manage sign-in at Example ID' })).toHaveCount(0)
 })

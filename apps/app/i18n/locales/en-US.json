@@ -422,7 +422,7 @@
   },
   "editor": {
     "name": "Display name",
-    "hint": "Use up to 100 characters. Clear your name to show your full email address instead. Only you can see your profile picture.",
+    "hint": "Use up to 100 characters. The menu shows your display name, then your first and last names, then your email if all names are empty. Only you can see your profile picture.",
     "saveName": "Save name",
     "clear": "Clear name",
     "picture": "Upload picture",
@@ -435,7 +435,11 @@
     "zoom": "Zoom",
     "invalidName": "Enter a name of up to 100 characters without control characters.",
     "invalidPicture": "Choose a valid JPEG, PNG or WebP picture.",
-    "large": "Choose a smaller picture."
+    "large": "Choose a smaller picture.",
+    "firstName": "First name",
+    "lastName": "Last name",
+    "clearFirstName": "Clear first name",
+    "clearLastName": "Clear last name"
   },
   "cli": {
     "title": "Command line",
@@ -446,5 +450,23 @@
     "keys": "Open API keys.",
     "prompt": "Create a key with scope full. It can share and delete lists. Paste it only when prompted.",
     "reference": "All commands and options"
+  },
+  "sessions": {
+    "heading": "Active sessions",
+    "created": "Signed in",
+    "lastUsed": "Last used",
+    "expires": "Expires",
+    "current": "This device",
+    "loading": "Loading sessions…",
+    "empty": "No active sessions",
+    "more": "Show more sessions",
+    "loadError": "Could not load sessions.",
+    "logoutAll": "Sign out everywhere",
+    "confirm": "Sign out on all devices",
+    "consequences": "This signs you out of My Wishes on every device, including this one. Your provider and API keys stay active.",
+    "loggingOut": "Signing out…",
+    "logoutError": "Could not sign out everywhere. Try again.",
+    "loggedOut": "Signed out everywhere.",
+    "manage": "Manage sign-in at"
   }
 }

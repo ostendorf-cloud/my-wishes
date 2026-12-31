@@ -6,10 +6,15 @@ export function useAccountSession(config: AccountConfig) {
   const { $api } = useNuxtApp()
   const session = useSessionStore()
   const owner = session.owner?.id
+  const generation = session.generation
   const proof = readCsrfToken(document.cookie)
 
   function current() {
-    return owner === session.owner?.id && proof === readCsrfToken(document.cookie)
+    return (
+      generation === session.generation &&
+      owner === session.owner?.id &&
+      proof === readCsrfToken(document.cookie)
+    )
   }
   async function verifyOwner() {
     try {
@@ -36,7 +41,10 @@ export function useAccountSession(config: AccountConfig) {
         location.reload()
         throw new DOMException('Session changed', 'AbortError')
       }
-      return config.fetch ? config.fetch(request) : fetch(request)
+      const response = await (config.fetch ? config.fetch(request) : fetch(request))
+      if (generation !== session.generation || (request.method === 'GET' && !current()))
+        throw new DOMException('Session changed', 'AbortError')
+      return response
     },
   }
   return { config: guarded, current, verifyOwner }
