@@ -454,7 +454,7 @@
   "sessions": {
     "heading": "Active sessions",
     "created": "Signed in",
-    "lastUsed": "Last used",
+    "lastUsed": "Sign-in time (activity is not tracked)",
     "expires": "Expires",
     "current": "This device",
     "loading": "Loading sessions…",

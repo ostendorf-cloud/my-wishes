@@ -454,7 +454,7 @@
   "sessions": {
     "heading": "Aktive Sitzungen",
     "created": "Angemeldet",
-    "lastUsed": "Zuletzt verwendet",
+    "lastUsed": "Anmeldezeit (Nutzung wird nicht erfasst)",
     "expires": "Läuft ab",
     "current": "Dieses Gerät",
     "loading": "Sitzungen werden geladen…",
