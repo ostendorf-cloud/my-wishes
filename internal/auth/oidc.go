@@ -449,6 +449,22 @@ func takeOver(ctx context.Context, q *sqlcgen.Queries, owner uuid.UUID, now time
 	return nil
 }
 
+// A Keycloak realm may sit under a reverse proxy prefix. The optional
+// sign-in icon alone does not establish a realm account destination.
+func (o OIDCOptions) realm() bool {
+	u, err := url.Parse(o.Issuer)
+	if err != nil || o.Kind == "google" || o.Kind == "microsoft" || !preview.AvatarURL(o.Issuer, o.Issuer) {
+		return false
+	}
+	path := strings.TrimSuffix(u.Path, "/")
+	i := strings.LastIndex(path, "/realms/")
+	if i < 0 {
+		return false
+	}
+	realm := path[i+len("/realms/"):]
+	return realm != "" && realm != "." && realm != ".." && !strings.Contains(realm, "/")
+}
+
 func (c idClaims) seed() *accounts.ProfileSeed {
 	field := func(key string) *string {
 		v, ok := c.optional[key].(string)

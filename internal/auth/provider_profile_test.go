@@ -78,3 +78,23 @@ func TestProfileOnlyAtCreation(t *testing.T) {
 		}
 	}
 }
+
+func TestRealmDestinations(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		issuer string
+		want   bool
+	}{
+		{"https://id.example.org/auth/realms/demo/", true},
+		{"https://id.example.org/realms/demo", true},
+		{"https://accounts.google.com", false},
+		{"https://id.example.org/realms/demo/other", false},
+		{"http://localhost/realms/demo", false},
+		{"https://id.example.org/realms/demo?query", false},
+		{"https://id.example.org/realms/%2e%2e", false},
+	} {
+		if (OIDCOptions{Issuer: tc.issuer}).realm() != tc.want {
+			t.Error(tc.issuer)
+		}
+	}
+}

@@ -294,6 +294,9 @@ func (p *providerHandler) callback(w http.ResponseWriter, r *http.Request) {
 				result.EmailVerified = true
 				if a.Kind == "login" {
 					result.ProfileSeed = claims.seed()
+					if !p.opts.realm() {
+						result.ProfileSeed.PictureURL = nil
+					}
 				}
 			}
 		default:
@@ -390,7 +393,7 @@ func (p *providerHandler) login(ctx context.Context, w http.ResponseWriter, resu
 		var profile accounts.PreparedProfile
 		if seed := result.ProfileSeed; seed != nil {
 			var data []byte
-			if seed.PictureURL != nil {
+			if seed.PictureURL != nil && p.opts.realm() {
 				data = p.fetchAvatar(ctx, p.opts.Issuer, *seed.PictureURL)
 			}
 			profile = accounts.PrepareProfileSeed(*seed, http.DetectContentType(data), bytes.NewReader(data))

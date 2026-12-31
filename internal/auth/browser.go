@@ -74,7 +74,7 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 	if err != nil {
 		return nil, fmt.Errorf("enable account profiles: %w", err)
 	}
-	if opts.OIDC != nil && strings.HasPrefix(opts.OIDC.Issuer, "https://") {
+	if opts.OIDC != nil && opts.OIDC.realm() {
 		issuer := opts.OIDC.Issuer
 		mapped, mapErr := svc.WithProviderAccountURLs(map[string]string{issuer: strings.TrimRight(issuer, "/") + "/account"})
 		if mapErr == nil {
