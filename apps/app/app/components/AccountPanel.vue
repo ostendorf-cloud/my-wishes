@@ -121,6 +121,7 @@ watch(
     if (generation !== session.generation || session.owner?.id !== initialOwner) return
     if (snapshot.account && snapshot.methods && snapshot.account.id === initialOwner) {
       if (props.mode === 'profile') {
+        if (!binding?.current()) return
         session.updateProfile(snapshot.account)
         return
       }

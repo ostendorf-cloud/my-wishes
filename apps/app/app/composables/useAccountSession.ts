@@ -42,8 +42,12 @@ export function useAccountSession(config: AccountConfig) {
         throw new DOMException('Session changed', 'AbortError')
       }
       const response = await (config.fetch ? config.fetch(request) : fetch(request))
-      if (generation !== session.generation || (request.method === 'GET' && !current()))
+      const profile = new URL(request.url).pathname.includes('/accounts/current/profile')
+      if ((profile || request.method === 'GET') && !current()) {
+        if (generation === session.generation) location.reload()
         throw new DOMException('Session changed', 'AbortError')
+      }
+      if (generation !== session.generation) throw new DOMException('Session changed', 'AbortError')
       return response
     },
   }

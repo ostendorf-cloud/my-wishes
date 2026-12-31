@@ -557,7 +557,13 @@ function handle(
     if (oidc === 'fail') return { status: 303, location: `${appOrigin}/${locale}/login?error=oidc` }
     let owner = owners.find((o) => o.email === 'oidc@example.com')
     if (!owner) {
-      owner = { id: randomUUID(), email: 'oidc@example.com', password: '', totp: null }
+      owner = {
+        id: randomUUID(),
+        email: 'oidc@example.com',
+        password: '',
+        totp: null,
+        avatar: { version: randomUUID(), bytes: picture },
+      }
       owners.push(owner)
     }
     const token = randomUUID()

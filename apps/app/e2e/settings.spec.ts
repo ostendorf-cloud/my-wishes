@@ -358,6 +358,9 @@ test.describe('session management', () => {
       await expect(page.getByText(de ? 'Dieses Gerät' : 'This device', { exact: true })).toBeVisible()
       await button(page, de ? 'Weitere Sitzungen anzeigen' : 'Show more sessions').click()
       await expect(page.locator('time')).toHaveCount(6)
+      await expect(page.getByText(de ? /Nutzung wird nicht erfasst/ : /activity is not tracked/)).toHaveCount(
+        2,
+      )
       const logout = button(page, de ? 'Überall abmelden' : 'Sign out everywhere')
       await logout.click()
       await button(page, de ? 'Abbrechen' : 'Cancel').click()
@@ -380,9 +383,19 @@ test.describe('session management', () => {
 })
 
 test('only linked providers offer account management', async ({ page, request }) => {
+  const pictures: string[] = []
+  page.on('request', (req) => {
+    if (new URL(req.url()).hostname === 'example.com') pictures.push(req.url())
+  })
+  const copy = page.waitForResponse(
+    (response) =>
+      response.url().startsWith(new URL(page.url()).origin + '/api/v1/accounts/') &&
+      response.url().includes('/pictures/'),
+  )
   await request.post(apiOrigin + '/__mock/oidc')
   await providerLogin(page)
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+  expect((await copy).headers()['cache-control']).toBe('private, no-cache')
   await page.goto('/en-US/account/security')
   await expect(page.getByRole('link', { name: 'Manage sign-in at Example ID' })).toHaveAttribute(
     'href',
@@ -395,4 +408,58 @@ test('only linked providers offer account management', async ({ page, request })
   await page.goto('/en-US/account/security')
   await expect(button(page, 'Change password')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Manage sign-in at Example ID' })).toHaveCount(0)
+  await button(page, 'Connect Example ID').click()
+  await expect(page.getByRole('link', { name: 'Manage sign-in at Example ID' })).toBeVisible()
+  await expect(button(page, 'Change password')).toBeVisible()
+  expect(pictures).toEqual([])
 })
+
+for (const scenario of ['same owner', 'different owner', 'session page']) {
+  test('discards late replies after sign-in with ' + scenario, async ({ page, context, browser }) => {
+    await signUp(page)
+    const paging = scenario === 'session page'
+    if (paging) {
+      const second = await browser.newPage()
+      await login(second)
+      await expect(second.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+      await second.close()
+    }
+    await page.goto('/en-US/account/' + (paging ? 'security' : 'profile'))
+    const ready = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const field = page.getByLabel('Display name')
+    if (!paging) await field.fill('Old draft')
+    await page.route(
+      paging ? '**/sessions?*cursor=*' : '**/current/profile',
+      async (route) => {
+        const response = await route.fetch()
+        ready.resolve()
+        await release.promise
+        await route.fulfill({ response })
+      },
+      { times: 1 },
+    )
+    await button(page, paging ? 'Show more sessions' : 'Save name')
+      .first()
+      .click()
+    await ready.promise
+    const other = await context.newPage()
+    await other.goto('/en-US/')
+    await signOutOwner(other)
+    await expect(other).toHaveURL(/login/)
+    if (scenario === 'same owner') {
+      await login(other)
+      await expect(other.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+    } else await signUp(other, 'second@example.com')
+    await other.goto('/en-US/account/profile')
+    await other.getByLabel('Display name').fill('Current name')
+    await button(other, 'Save name').first().click()
+    await expect(button(other, 'Account menu Current name')).toBeVisible()
+    release.resolve()
+    await expect(button(page, 'Account menu Current name')).toBeVisible()
+    if (paging) {
+      await expect(page.locator('time')).toHaveCount(3)
+      await expect(button(page, 'Show more sessions')).toHaveCount(0)
+    } else await expect(field).toHaveValue('Current name')
+  })
+}
