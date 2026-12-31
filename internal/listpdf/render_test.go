@@ -151,6 +151,29 @@ func (c waitingContext) Done() <-chan struct{} {
 	return c.Context.Done()
 }
 
+func TestThumbnailPanicReleasesDecodeTurn(t *testing.T) {
+	const sentinel = "decoder panic"
+	func() {
+		defer func() {
+			if got := recover(); got != sentinel {
+				t.Fatalf("recovered %v, want %v", got, sentinel)
+			}
+		}()
+		_, err := decodeThumbnail(t.Context(), nil, func([]byte) graphic {
+			panic(sentinel)
+		})
+		t.Fatalf("decoder returned without panic, err = %v", err)
+	}()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	release, err := picture.AcquireDecodeTurn(ctx)
+	if err != nil {
+		t.Fatalf("acquire after panic: %v", err)
+	}
+	release()
+}
+
 func TestParallelExportsWaitForDecode(t *testing.T) {
 	release, err := picture.AcquireDecodeTurn(t.Context())
 	if err != nil {
