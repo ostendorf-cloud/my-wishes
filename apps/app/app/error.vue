@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-import { iconLinks, productName } from '#shared/brand'
+import { iconLinks } from '#shared/brand'
 
 import type { NuxtError } from '#app'
 
@@ -30,7 +30,7 @@ const texts: Record<Kind, string> = {
 // app.vue is not mounted here, so the page sets its title and its language itself.
 useHead({
   link: iconLinks(useRuntimeConfig().app.baseURL),
-  title: () => `${t(titles[kind.value])} - ${productName}`,
+  title: () => `${t(titles[kind.value])} - ${t('app.name')}`,
   htmlAttrs: { lang: locale },
 })
 </script>

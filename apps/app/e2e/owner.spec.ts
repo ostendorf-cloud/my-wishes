@@ -785,6 +785,7 @@ for (const { locale, links, signOut } of headers) {
     await page.setViewportSize({ width: 360, height: 740 })
     await signUp(page)
     await page.goto(`/${locale}/`)
+    await expect(page).toHaveTitle(`${links[0]} - My Wishes`)
     const header = page.getByRole('banner')
     const middle = async (name: string, role: 'link' | 'button' = 'link') => {
       const box = await header.getByRole(role, { name, exact: true }).boundingBox()
@@ -816,6 +817,7 @@ test.describe('an unknown address', () => {
     await expectAccessible(page)
 
     await page.goto('/en-US/nothing-here')
+    await expect(page).toHaveTitle('Page not found - My Wishes')
     await expect(page.getByRole('link', { name: 'Back to your lists' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
     await expectAccessible(page)
