@@ -5,6 +5,7 @@ package preview
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"image"
@@ -580,8 +581,9 @@ func TestAvatarOriginAndDial(t *testing.T) {
 	if fetch(New(Options{}), "/ok") != nil || calls.Load() != 0 {
 		t.Fatal("loopback reached")
 	}
-	c := New(Options{Allow: func(a netip.Addr) bool { return a.IsLoopback() }, MaxImage: 3, Timeout: time.Second})
-	c.http.Transport.(*http.Transport).TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	c := New(Options{Allow: func(a netip.Addr) bool { return a.IsLoopback() }, RootCAs: roots, MaxImage: 3, Timeout: time.Second})
 	if string(fetch(c, "/ok")) != "abc" {
 		t.Fatal("missing image bytes")
 	}

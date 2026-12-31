@@ -40,7 +40,8 @@ const (
 type OIDCOptions struct {
 	Kind string
 	// Transport defaults to http.DefaultTransport when nil.
-	Transport http.RoundTripper
+	Transport     http.RoundTripper
+	AvatarOptions preview.Options
 	// Issuer is the URL of the provider. The discovery document is read from it.
 	Issuer string
 	// ClientID and ClientSecret are the credentials of this server at the provider.

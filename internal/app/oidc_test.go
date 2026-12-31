@@ -43,6 +43,11 @@ type pendingCode struct {
 
 func newFakeProvider(t *testing.T) *fakeProvider {
 	t.Helper()
+	return fakeIssuer(t, nil)
+}
+
+func fakeIssuer(t *testing.T, avatar http.HandlerFunc) *fakeProvider {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +71,14 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 		}}})
 	})
 	mux.HandleFunc("POST /token", p.token)
-	p.server = httptest.NewServer(mux)
+	if avatar == nil {
+		p.server = httptest.NewServer(mux)
+	} else {
+		const realm = "/realms/demo"
+		mux.HandleFunc("GET /private-avatar.png", avatar)
+		p.server = httptest.NewTLSServer(http.StripPrefix(realm, mux))
+		p.server.URL += realm
+	}
 	t.Cleanup(p.server.Close)
 	return p
 }

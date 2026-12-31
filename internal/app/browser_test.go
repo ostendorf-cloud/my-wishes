@@ -5,14 +5,18 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/base32"
+	"image/jpeg"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -25,6 +29,8 @@ import (
 	"github.com/ostendorf-cloud/my-wishes/internal/config"
 	"github.com/ostendorf-cloud/my-wishes/internal/db"
 	"github.com/ostendorf-cloud/my-wishes/internal/httpserver"
+	"github.com/ostendorf-cloud/my-wishes/internal/picture/picturetest"
+	"github.com/ostendorf-cloud/my-wishes/internal/preview"
 )
 
 func sharedBrowser(t *testing.T) (*env, *auth.BrowserAccounts) {
@@ -500,6 +506,9 @@ func (in signIn) shared(t *testing.T, p *fakeProvider, c *client, path string, a
 	if callback.Status != 303 || callback.Header.Get("Location") != origin+"/account/return" || path == providerLogin && c.cookies["wishlist_session"] != nil {
 		t.Fatalf("callback: %d", callback.Status)
 	}
+	if raw, ok := claims["picture"].(string); ok && raw != "" && contains(callback.Body, raw) {
+		t.Fatal("picture disclosed on callback")
+	}
 	body := map[string]string{"attempt_id": v.ID}
 	if res := e.client().post(providerResults, body); res.Status != 410 {
 		t.Fatalf("wrong browser: %d", res.Status)
@@ -800,5 +809,101 @@ func TestSharedProfileSeed(t *testing.T) {
 		}
 		check(c.put(profilePath, map[string]any{"last_name": nil, "display_name": "Edited"}), nil, "Edited")
 		check(login().get(profilePath), nil, "Edited")
+	}
+}
+
+func TestRealmProfileImport(t *testing.T) {
+	t.Parallel()
+	var transfers atomic.Int32
+	p := fakeIssuer(t, func(w http.ResponseWriter, r *http.Request) {
+		transfers.Add(1)
+		if r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+			t.Error("credential sent to picture endpoint")
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(picturetest.PNG(2, 2))
+	})
+	e := preparedEnv(t, withOIDC(p), withRequired("groups", "members"))
+	var logs bytes.Buffer
+	e.inputs.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	e.inputs.OIDCTransport = p.server.Client().Transport
+	roots := x509.NewCertPool()
+	roots.AddCert(p.server.Certificate())
+	e.inputs.AvatarOptions = preview.Options{Allow: func(a netip.Addr) bool { return a.IsLoopback() }, RootCAs: roots}
+	upgradeBrowser(t, e)
+	picture := p.server.URL + "/private-avatar.png"
+	seed := func(m map[string]any) { m["picture"] = picture }
+	in := signIn{sub: "new", email: totpEmail, verified: true, claims: seed}
+	check := func(res response, status int, count int32) {
+		t.Helper()
+		if res.Status != status || transfers.Load() != count || contains(res.Body, "private-avatar.png") {
+			t.Fatalf("status %d, transfers %d", res.Status, transfers.Load())
+		}
+	}
+	for _, field := range []string{"nonce", "iss", "aud"} {
+		bad := in
+		bad.claims = func(m map[string]any) { seed(m); m[field] = "wrong" }
+		check(bad.shared(t, p, e.client(), providerLogin, true), 502, 0)
+	}
+	wrongState := in
+	wrongState.query = func(q url.Values) { q.Set("state", "wrong") }
+	check(wrongState.shared(t, p, e.client(), providerLogin, true), 410, 0)
+	check(in.shared(t, p, e.client(), providerLogin, false), 403, 0)
+	unverified := in
+	unverified.verified = false
+	check(unverified.shared(t, p, e.client(), providerLogin, true), 403, 0)
+	c := e.client()
+	first := in
+	first.before = func(*client) {
+		if transfers.Load() != 0 {
+			t.Fatal("transfer before redemption")
+		}
+	}
+	check(first.shared(t, p, c, providerLogin, true), 200, 1)
+	methods := c.get("/v1/accounts/current/sign-in-methods")
+	check(methods, 200, 1)
+	if !contains(methods.Body, p.server.URL+"/account") {
+		t.Fatal("missing realm account link")
+	}
+	var profile struct {
+		ID      string `json:"account_id"`
+		Version string `json:"picture_version"`
+	}
+	res := c.get(profilePath)
+	check(res, 200, 1)
+	res.decode(t, &profile)
+	if profile.Version == "" {
+		t.Fatal("missing picture version")
+	}
+	path := "/v1/accounts/" + profile.ID + "/pictures/" + profile.Version
+	image := c.get(path)
+	check(image, 200, 1)
+	if _, err := jpeg.Decode(bytes.NewReader(image.Body)); err != nil || image.Header.Get("Cache-Control") != "private, no-cache" {
+		t.Fatal("expected private JPEG")
+	}
+	other := e.client()
+	other.signup("other@example.com")
+	profileRefusal(t, other.get(path), 404, "missing")
+	profileRefusal(t, e.client().get(path), 401, "unauthorized")
+	linked := in
+	linked.sub = "another"
+	check(linked.shared(t, p, c, providerLink, true), 204, 1)
+	check(in.shared(t, p, c, providerProof, true), 202, 1)
+	check(c.delete(avatarPath), 200, 1)
+	next := e.client()
+	check(in.shared(t, p, next, providerLogin, true), 200, 1)
+	profileRefusal(t, next.get(path), 404, "missing")
+	res = next.get(profilePath)
+	check(res, 200, 1)
+	var after struct {
+		Version *string `json:"picture_version"`
+	}
+	res.decode(t, &after)
+	if after.Version != nil {
+		t.Fatal("picture restored on login")
+	}
+	e.server.Close()
+	if contains(logs.Bytes(), "private-avatar.png") {
+		t.Fatal("picture URL logged")
 	}
 }
