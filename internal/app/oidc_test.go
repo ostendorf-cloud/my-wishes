@@ -157,7 +157,7 @@ func (s signIn) run(t *testing.T, p *fakeProvider, c *client) response {
 	}
 	q := auth.Query()
 	if q.Get("code_challenge_method") != "S256" || q.Get("response_type") != "code" || q.Get("client_id") != oidcClientID ||
-		q.Get("scope") != "openid email" || q.Get("redirect_uri") != oidcRedirect || q.Get("state") == "" || q.Get("nonce") == "" {
+		q.Get("scope") != "openid email profile" || q.Get("redirect_uri") != oidcRedirect || q.Get("state") == "" || q.Get("nonce") == "" {
 		t.Fatalf("authorization URL = %s", auth)
 	}
 	claims := map[string]any{

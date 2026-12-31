@@ -77,8 +77,8 @@ github.com/oapi-codegen/nullable v1.2.0 h1:VflFkDW980KhBPiFF7nWSyjg+r4Obqj8lXipV
 github.com/oapi-codegen/nullable v1.2.0/go.mod h1:KUZ3vUzkmEKY90ksAmit2+5juDIhIZhfDl+0PwOQlFY=
 github.com/oapi-codegen/runtime v1.10.1 h1:MLUzwzBsSmF4toF5ovYZF6YFyWp5LSvrxV4+vy9lY+8=
 github.com/oapi-codegen/runtime v1.10.1/go.mod h1:jDd+iW9sT//NMDhIne8laRtI2Zq+z1QmUNidsql+M64=
-github.com/ostendorf-cloud/accounts-go v0.6.0 h1:bMewqJgXTpp03/GF6svembqx14gNHQUJmzot8vjjZNQ=
-github.com/ostendorf-cloud/accounts-go v0.6.0/go.mod h1:UMEXHe6G6dTuBhrDP/rAb9KTWFWjG5ajbZRglWJZK6g=
+github.com/ostendorf-cloud/accounts-go v0.9.0 h1:D3MEdnb1K5YMscpqMmDk0RBl+ZcxeaMGMbm5FtNHVes=
+github.com/ostendorf-cloud/accounts-go v0.9.0/go.mod h1:UMEXHe6G6dTuBhrDP/rAb9KTWFWjG5ajbZRglWJZK6g=
 github.com/philhofer/fwd v1.2.0 h1:e6DnBTl7vGY+Gz322/ASL4Gyp1FspeMvx1RNDoToZuM=
 github.com/philhofer/fwd v1.2.0/go.mod h1:RqIHx9QI14HlwKwm98g9Re5prTQ6LdeRQn+gXJFxsJM=
 github.com/phpdave11/gofpdi v1.0.14-0.20211212211723-1f10f9844311 h1:zyWXQ6vu27ETMpYsEMAsisQ+GqJ4e1TPvSNfdOPF0no=

@@ -12,7 +12,7 @@ require (
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/oapi-codegen/runtime v1.10.1
-	github.com/ostendorf-cloud/accounts-go v0.6.0
+	github.com/ostendorf-cloud/accounts-go v0.9.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/signintech/gopdf v0.41.0

@@ -66,6 +66,8 @@ var accountPatterns = []string{
 	"POST /api/v1/accounts/current/api-keys",
 	"DELETE /api/v1/accounts/current/api-keys/{id}",
 	"POST /api/v1/accounts",
+	"GET /api/v1/sessions",
+	"POST /api/v1/sessions/logout-all",
 	"POST /api/v1/sessions",
 	"GET /api/v1/sessions/current",
 	"DELETE /api/v1/sessions/current",

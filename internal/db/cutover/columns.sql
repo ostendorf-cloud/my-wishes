@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: Apache-2.0
--- sqlc input only. These columns belong to accounts-go v0.6.0.
+-- sqlc input only. These columns belong to accounts-go v0.9.0.
 CREATE TABLE accounts (id uuid NOT NULL, email text NOT NULL, email_key text NOT NULL,
     password_hash text, deleted_at timestamptz, updated_at timestamptz NOT NULL);
 CREATE TABLE sessions (id uuid NOT NULL, expires_at timestamptz NOT NULL, account_id uuid NOT NULL, revoked_at timestamptz, updated_at timestamptz NOT NULL);

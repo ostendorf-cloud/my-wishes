@@ -5,6 +5,8 @@ info:
   title: Go application handlers and upgrade fixtures
   version: 1.0.0
 actions:
+  - target: $.paths['/v1/sessions/logout-all']
+    remove: true
   - target: $.paths['/v1/accounts/current/profile']
     remove: true
   - target: $.paths['/v1/accounts/current/profile/picture']

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -73,6 +74,13 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 	if err != nil {
 		return nil, fmt.Errorf("enable account profiles: %w", err)
 	}
+	if opts.OIDC != nil && strings.HasPrefix(opts.OIDC.Issuer, "https://") {
+		issuer := opts.OIDC.Issuer
+		mapped, mapErr := svc.WithProviderAccountURLs(map[string]string{issuer: strings.TrimRight(issuer, "/") + "/account"})
+		if mapErr == nil {
+			svc = mapped
+		}
+	}
 	h, err := svc.Handler(origin, opts.Cookies.SessionName(), opts.Cookies.CSRFName())
 	if err != nil {
 		return nil, fmt.Errorf("build account handler: %w", err)
@@ -81,7 +89,7 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 		if opts.OIDC.AppOrigin != origin || opts.OIDC.RedirectURL != origin+"/api"+providerCallback {
 			return nil, errors.New("provider callback must use the app origin")
 		}
-		h, err = withProvider(h, opts, box, allow)
+		h, err = withProvider(h, opts, box, allow, svc)
 		if err != nil {
 			return nil, err
 		}
@@ -102,6 +110,10 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 					providerJSON(w, http.StatusOK, settings)
 					return
 				}
+			}
+			if r.URL.Path == "/v1/sessions/logout-others" {
+				http.NotFound(w, r)
+				return
 			}
 			h.ServeHTTP(w, r.WithContext(reqctx.With(r.Context(), w, r)))
 		}),

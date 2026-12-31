@@ -872,3 +872,69 @@ func TestPrivateProfile(t *testing.T) {
 	}
 	profileRefusal(t, user.get(next), 404, "missing")
 }
+
+func TestOwnerSessionsLogoutAll(t *testing.T) {
+	t.Parallel()
+	f := newShared(t)
+	e := f.env
+	a, b, other := f.owner, e.client(), e.client()
+	guest := e.client()
+	guest.put(f.path(f.single), map[string]any{})
+	other.signup("other@example.com")
+	key := a.createToken("reader", "read")
+	const list = "/v1/sessions"
+	const logout = list + "/logout-all"
+	if b.get(list).Status != 401 || b.post(logout, nil).Status != 401 {
+		t.Fatal("missing session accepted")
+	}
+	if b.post(list, loginBody()).Status != 200 {
+		t.Fatal("second login")
+	}
+	if guest.get(list).Status != 401 || guest.post(logout, nil).Status != 401 || e.client().getWith(list, http.Header{"Authorization": {"Bearer " + key.Token}}).Status != 401 {
+		t.Fatal("non-owner credential accepted")
+	}
+	saved := a.copy()
+	page := func(cursor string) (bool, string) {
+		t.Helper()
+		res := a.get(list + "?limit=1" + cursor)
+		var v struct {
+			Items []struct{ Current bool }
+			Next  string `json:"next_cursor"`
+		}
+		res.decode(t, &v)
+		if res.Status != 200 || len(v.Items) != 1 {
+			t.Fatal("expected one session")
+		}
+		return v.Items[0].Current, v.Next
+	}
+	if find(t, f.view(t, guest), f.single).Mine == nil {
+		t.Fatal("missing guest reservation")
+	}
+	first, next := page("")
+	if next == "" {
+		t.Fatal("missing cursor")
+	}
+	second, end := page("&cursor=" + next)
+	if first == second || end != "" {
+		t.Fatal("wrong current marker or owner scope")
+	}
+	a.noCSRF = true
+	if a.post(logout, nil).Status != 403 {
+		t.Fatal("missing proof accepted")
+	}
+	a.noCSRF = false
+	a.origin = "https://elsewhere.example"
+	if a.post(logout, nil).Status != 403 {
+		t.Fatal("foreign origin accepted")
+	}
+	a.origin = origin
+	if a.post(logout, nil).Status != 204 || len(a.cookies) != 0 {
+		t.Fatal("cookies not expired")
+	}
+	if saved.get("/me").Status != 401 || b.get("/me").Status != 401 || other.get("/me").Status != 200 || e.rpc(key.Token, "tools/list", nil).Status != 200 {
+		t.Fatal("wrong logout scope")
+	}
+	if find(t, f.view(t, guest), f.single).Mine == nil {
+		t.Fatal("guest session lost")
+	}
+}

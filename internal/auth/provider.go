@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -22,6 +23,7 @@ import (
 	"github.com/ostendorf-cloud/accounts-go"
 	"golang.org/x/oauth2"
 
+	"github.com/ostendorf-cloud/my-wishes/internal/preview"
 	"github.com/ostendorf-cloud/my-wishes/internal/token"
 )
 
@@ -34,16 +36,18 @@ const (
 type providerHandler struct {
 	*oidcFlow
 	Cookies
-	logger  *slog.Logger
-	clock   accounts.Clock
-	store   accountBackend
-	binding [32]byte
-	allow   func(context.Context, string) bool
-	signup  bool
-	box     *SecretBox
+	logger      *slog.Logger
+	clock       accounts.Clock
+	store       accountBackend
+	service     *accounts.Service
+	fetchAvatar func(context.Context, string, string) []byte
+	binding     [32]byte
+	allow       func(context.Context, string) bool
+	signup      bool
+	box         *SecretBox
 }
 
-func withProvider(next http.Handler, opts Options, box *SecretBox, allow func(context.Context, string) bool) (http.Handler, error) {
+func withProvider(next http.Handler, opts Options, box *SecretBox, allow func(context.Context, string) bool, svc *accounts.Service) (http.Handler, error) {
 	flow, err := newOIDCFlow(*opts.OIDC)
 	if err != nil {
 		return nil, err
@@ -54,7 +58,7 @@ func withProvider(next http.Handler, opts Options, box *SecretBox, allow func(co
 	}
 	o := flow.opts
 	binding := sha256.Sum256([]byte(strings.Join([]string{o.Issuer, o.ClientID, o.RedirectURL, o.RequiredClaim, o.RequiredValue, providerLanding}, "\x00")))
-	p := &providerHandler{logger: opts.Logger, oidcFlow: flow, Cookies: opts.Cookies, clock: accountClock(opts.Now), store: ownerStore{accountBackend: store, created: opts.AccountsCreated}, binding: binding, allow: allow, signup: opts.SignupEnabled, box: box}
+	p := &providerHandler{service: svc, fetchAvatar: preview.New(preview.Options{}).Avatar, logger: opts.Logger, oidcFlow: flow, Cookies: opts.Cookies, clock: accountClock(opts.Now), store: ownerStore{accountBackend: store, created: opts.AccountsCreated}, binding: binding, allow: allow, signup: opts.SignupEnabled, box: box}
 	mux := http.NewServeMux()
 	mux.Handle("/", next)
 	mux.HandleFunc("GET "+providerCallback, p.callback)
@@ -287,6 +291,10 @@ func (p *providerHandler) callback(w http.ResponseWriter, r *http.Request) {
 			// A known identity needs no email proof. An empty value cannot provision an account.
 			if claims.EmailVerified {
 				result.Email = claims.Email
+				result.EmailVerified = true
+				if a.Kind == "login" {
+					result.ProfileSeed = claims.seed()
+				}
 			}
 		default:
 			p.logFailure(w, r, "required claim missing", nil)
@@ -360,7 +368,7 @@ func (p *providerHandler) login(ctx context.Context, w http.ResponseWriter, resu
 	c, err := p.store.Owner(ctx, result.Identity)
 	create := errors.Is(err, accounts.ErrUnauthorized)
 	if create {
-		if !validEmail(result.Email) {
+		if !result.EmailVerified || !validEmail(result.Email) || !p.clock.Now().Before(result.Attempt.ExpiresAt) {
 			return accounts.ErrUnauthorized
 		}
 		id, err := uuid.NewV7()
@@ -379,7 +387,21 @@ func (p *providerHandler) login(ctx context.Context, w http.ResponseWriter, resu
 	now := p.clock.Now().UTC()
 	grant := accounts.Session{ID: id, CreatedAt: now, ExpiresAt: now.Add(p.SessionTTL), TokenHash: digest(session), CSRFHash: digest(csrf)}
 	if create {
-		err = p.store.CreateIdentity(ctx, c, result.Identity, result.Email, grant)
+		var profile accounts.PreparedProfile
+		if seed := result.ProfileSeed; seed != nil {
+			var data []byte
+			if seed.PictureURL != nil {
+				data = p.fetchAvatar(ctx, p.opts.Issuer, *seed.PictureURL)
+			}
+			profile = accounts.PrepareProfileSeed(*seed, http.DetectContentType(data), bytes.NewReader(data))
+			if profile.FirstName != nil || profile.LastName != nil {
+				profile.DisplayName = nil
+			}
+		}
+		if !p.clock.Now().Before(result.Attempt.ExpiresAt) {
+			return accounts.ErrUnauthorized
+		}
+		err = p.store.CreateIdentityWithSeed(ctx, c, result.Identity, result.Email, grant, profile, nil)
 	} else {
 		var pending bool
 		h := digest(challenge)

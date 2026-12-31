@@ -242,12 +242,12 @@ export interface paths {
         };
         /**
          * Read your profile
-         * @description Use the full email when unnamed and render initials locally when there is no picture.
+         * @description Prefer display_name, then join first_name and last_name, then use the full email and render initials locally when there is no picture.
          */
         get: operations["GetProfile"];
         /**
          * Set or clear your name
-         * @description Supply display_name. Null clears it. Reject controls and trim outer whitespace before counting 1 to 100 code points.
+         * @description Supply at least one of first_name, last_name and display_name. Omission preserves a value and null clears it. Reject controls and trim outer whitespace before counting 1 to 100 code points.
          */
         put: operations["SetDisplayName"];
         post?: never;
@@ -374,13 +374,37 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List live local sessions
+         * @description Cookie only. Newest first without extending idle time. Times are UTC. Last use defaults to creation. Empty next_cursor ends the list. Invalid pages return 400 invalid, missing or expired sessions 401 unauthorized and denied access 403 forbidden. Allow GET, POST.
+         */
+        get: operations["ListSessions"];
         put?: never;
         /**
          * Sign in
          * @description Enrolled accounts must complete a challenge before receiving cookies. Return 403 if password login is disabled.
          */
         post: operations["Login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sessions/logout-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End all local sessions
+         * @description For example, POST /v1/sessions/logout-all with no body, trusted Origin and matching CSRF cookie and header. Revoke every local session for this account and clear both cookies. Invalid body returns 400 invalid, missing session 401 unauthorized and failed proof 403 forbidden. Allow POST.
+         */
+        post: operations["LogoutAll"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1205,10 +1229,25 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SessionPage: {
+            items: components["schemas"]["SessionInfo"][];
+            next_cursor: string;
+        };
+        SessionInfo: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            current: boolean;
+        };
         Profile: {
             /** Format: uuid */
             account_id: string;
             readonly email: string;
+            first_name: string | null;
+            last_name: string | null;
             display_name: string | null;
             /** Format: uuid */
             picture_version: string | null;
@@ -1252,6 +1291,11 @@ export interface components {
             };
         };
         SharedAccountLinkedIdentity: {
+            /**
+             * Format: uri
+             * @description HTTPS account page for the configured linked issuer.
+             */
+            account_url?: string;
             provider: components["schemas"]["SharedAccountSignInProvider"] | null;
             /**
              * @description Supply this exact value and the configured provider ID to unlink.
@@ -2458,6 +2502,8 @@ export interface operations {
                      * @example {
                      *       "account_id": "01945000-1234-7000-8000-012345678901",
                      *       "email": "ada@example.org",
+                     *       "first_name": "Ada",
+                     *       "last_name": null,
                      *       "display_name": "Ada",
                      *       "picture_version": null
                      *     }
@@ -2481,7 +2527,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Supply a display name or null to clear it. */
+        /** @description Supply names to edit or null to clear each one. */
         requestBody: {
             content: {
                 /**
@@ -2490,7 +2536,9 @@ export interface operations {
                  *     }
                  */
                 "application/json": {
-                    display_name: string | null;
+                    first_name?: string | null;
+                    last_name?: string | null;
+                    display_name?: string | null;
                 };
             };
         };
@@ -2505,6 +2553,8 @@ export interface operations {
                      * @example {
                      *       "account_id": "01945000-1234-7000-8000-012345678901",
                      *       "email": "ada@example.org",
+                     *       "first_name": "Ada",
+                     *       "last_name": null,
                      *       "display_name": "Ada",
                      *       "picture_version": null
                      *     }
@@ -2550,6 +2600,8 @@ export interface operations {
                      * @example {
                      *       "account_id": "01945000-1234-7000-8000-012345678901",
                      *       "email": "ada@example.org",
+                     *       "first_name": "Ada",
+                     *       "last_name": null,
                      *       "display_name": "Ada",
                      *       "picture_version": "01945000-1234-7001-8000-012345678902"
                      *     }
@@ -2588,6 +2640,8 @@ export interface operations {
                      * @example {
                      *       "account_id": "01945000-1234-7000-8000-012345678901",
                      *       "email": "ada@example.org",
+                     *       "first_name": "Ada",
+                     *       "last_name": null,
                      *       "display_name": "Ada",
                      *       "picture_version": null
                      *     }
@@ -2805,6 +2859,56 @@ export interface operations {
             500: components["responses"]["Error"];
         };
     };
+    ListSessions: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Maximum number of sessions to return.
+                 * @example 10
+                 */
+                limit?: number;
+                /**
+                 * @description Use the nonempty next_cursor from the previous page.
+                 * @example aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                 */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Private session page. */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "created_at": "2026-12-01T10:00:00Z",
+                     *           "last_used_at": "2026-12-01T10:00:00Z",
+                     *           "expires_at": "2026-12-02T10:00:00Z",
+                     *           "current": true
+                     *         }
+                     *       ],
+                     *       "next_cursor": ""
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SessionPage"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
     Login: {
         parameters: {
             query?: never;
@@ -2847,6 +2951,35 @@ export interface operations {
             403: components["responses"]["Error"];
             413: components["responses"]["Error"];
             415: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+        };
+    };
+    LogoutAll: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Exact trusted HTTPS origin without a trailing slash. */
+                Origin: components["parameters"]["Origin"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All local sessions revoked. */
+            204: {
+                headers: {
+                    "Cache-Control"?: string;
+                    /** @description Clear both Lax cookies with Max-Age=0 and past Expires. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             429: components["responses"]["Error"];
             500: components["responses"]["Error"];
         };

@@ -759,3 +759,46 @@ func TestFullKeyREST(t *testing.T) {
 		t.Fatal("revocation failed")
 	}
 }
+
+func TestSharedProfileSeed(t *testing.T) {
+	t.Parallel()
+	p := newFakeProvider(t)
+	e := newEnv(t, withOIDC(p))
+	for _, fallback := range []bool{false, true} {
+		sub := "structured"
+		if fallback {
+			sub = "fallback"
+		}
+		in := signIn{sub: sub, email: sub + "@example.com", verified: true, claims: func(m map[string]any) {
+			m["given_name"] = 42
+			m["name"] = "Full Name"
+			if !fallback {
+				m["family_name"] = " Last "
+			}
+			m["picture"] = "https://example.org/avatar?secret=value"
+		}}
+		login := func() *client {
+			c := e.client()
+			if res := in.shared(t, p, c, providerLogin, true); res.Status != 200 {
+				t.Fatalf("login %d", res.Status)
+			}
+			return c
+		}
+		c := login()
+		check := func(res response, last, display any) {
+			t.Helper()
+			var data map[string]any
+			res.decode(t, &data)
+			if res.Status != 200 || data["first_name"] != nil || data["last_name"] != last || data["display_name"] != display || data["picture_version"] != nil || bytes.Contains(res.Body, []byte("example.org")) {
+				t.Fatal("unexpected initial or edited profile")
+			}
+		}
+		if fallback {
+			check(c.get(profilePath), nil, "Full Name")
+		} else {
+			check(c.get(profilePath), "Last", nil)
+		}
+		check(c.put(profilePath, map[string]any{"last_name": nil, "display_name": "Edited"}), nil, "Edited")
+		check(login().get(profilePath), nil, "Edited")
+	}
+}

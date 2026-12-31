@@ -168,6 +168,11 @@ func TestPopulatedCutover(t *testing.T) {
 	if err := db.Cutover(ctx, url, logger, wrong); err == nil || !strings.Contains(err.Error(), "cannot open") {
 		t.Fatalf("wrong key on completed import: %v", err)
 	}
+	exec("INSERT INTO account_profiles(id,account_id,display_name,picture,picture_version,created_at,updated_at) VALUES($1,$1,'Legacy',decode('abcd','hex'),$1,$2,$2)", owner.ID, now)
+	if err := db.Cutover(ctx, url, logger, box); err != nil {
+		t.Fatal(err)
+	}
+	check("SELECT display_name='Legacy' AND first_name IS NULL AND last_name IS NULL AND picture_version=$1 AND picture=decode('abcd','hex') FROM account_profiles WHERE account_id=$1", owner.ID)
 	exec("UPDATE totp_enrollments SET key_version='unknown'")
 	if err := db.Cutover(ctx, url, logger, box); err == nil || !strings.Contains(err.Error(), "key version") {
 		t.Fatalf("unknown key version: %v", err)
@@ -397,5 +402,47 @@ func TestCutoverResumesPartialLibraryHistory(t *testing.T) {
 	}
 	if err := db.RequireAccounts(ctx, pool); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestConcurrentProfileCreation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	url := dbtest.New(t)
+	if err := db.Cutover(ctx, url, slog.New(slog.DiscardHandler), nil); err != nil {
+		t.Fatal(err)
+	}
+	pool := sessionPool(t, url)
+	store := accounts.NewPostgres(pool).(accounts.SeedIdentityStore)
+	identity := accounts.Identity{Issuer: "https://example.org", Subject: "shared"}
+	type result struct {
+		name string
+		err  error
+	}
+	results := make(chan result, 2)
+	start := make(chan struct{})
+	for _, name := range []string{"first", "second"} {
+		email := name + "@example.org"
+		c := accounts.Credential{Account: accounts.Account{ID: uuid.New(), Email: email}, EmailKey: email}
+		now := time.Now().UTC()
+		grant := accounts.Session{ID: uuid.New(), CreatedAt: now, ExpiresAt: now.Add(time.Hour), TokenHash: sha256.Sum256([]byte(name)), CSRFHash: sha256.Sum256([]byte(email))}
+		profile := accounts.PrepareProfileSeed(accounts.ProfileSeed{GivenName: &name}, "", nil)
+		go func() {
+			<-start
+			results <- result{name, store.CreateIdentityWithSeed(ctx, c, identity, email, grant, profile, nil)}
+		}()
+	}
+	close(start)
+	winner, loser := <-results, <-results
+	if winner.err != nil {
+		winner, loser = loser, winner
+	}
+	if winner.err != nil || !errors.Is(loser.err, accounts.ErrUnauthorized) {
+		t.Fatalf("creation results %v, %v", winner.err, loser.err)
+	}
+	var intact bool
+	err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM accounts)=1 AND (SELECT count(*) FROM sessions)=1 AND (SELECT first_name FROM account_profiles)=$1", winner.name).Scan(&intact)
+	if err != nil || !intact {
+		t.Fatalf("lost winning profile: %v", err)
 	}
 }
