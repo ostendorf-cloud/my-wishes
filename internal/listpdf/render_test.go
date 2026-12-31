@@ -153,25 +153,37 @@ func (c waitingContext) Done() <-chan struct{} {
 
 func TestThumbnailPanicReleasesDecodeTurn(t *testing.T) {
 	const sentinel = "decoder panic"
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
 	func() {
 		defer func() {
 			if got := recover(); got != sentinel {
 				t.Fatalf("recovered %v, want %v", got, sentinel)
 			}
 		}()
-		_, err := decodeThumbnail(t.Context(), nil, func([]byte) graphic {
+		_, err := decodeThumbnail(ctx, nil, func([]byte) graphic {
+			waiting := make(chan struct{}, 1)
+			go func() {
+				release, err := picture.AcquireDecodeTurn(withWaiting(ctx, waiting))
+				if err == nil {
+					release()
+				}
+				done <- err
+			}()
+			select {
+			case <-waiting:
+			case <-ctx.Done():
+				t.Fatal("second decoder did not reach the turn")
+			}
 			panic(sentinel)
 		})
 		t.Fatalf("decoder returned without panic, err = %v", err)
 	}()
 
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	release, err := picture.AcquireDecodeTurn(ctx)
-	if err != nil {
-		t.Fatalf("acquire after panic: %v", err)
+	if err := <-done; err != nil {
+		t.Fatalf("waiting decoder after panic: %v", err)
 	}
-	release()
 }
 
 func TestParallelExportsWaitForDecode(t *testing.T) {
