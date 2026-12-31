@@ -168,10 +168,19 @@ func TestPopulatedCutover(t *testing.T) {
 	if err := db.Cutover(ctx, url, logger, wrong); err == nil || !strings.Contains(err.Error(), "cannot open") {
 		t.Fatalf("wrong key on completed import: %v", err)
 	}
+	// Undo profile_copy and profile_seed before writing the legacy profile.
+	for range 2 {
+		if err := accounts.Rollback(ctx, pool); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("SELECT NOT EXISTS(SELECT FROM accounts_go_version WHERE version_id=20261229174612 AND is_applied) AND NOT EXISTS(SELECT FROM information_schema.columns WHERE table_schema='public' AND table_name='account_profiles' AND column_name='first_name')")
 	exec("INSERT INTO account_profiles(id,account_id,display_name,picture,picture_version,created_at,updated_at) VALUES($1,$1,'Legacy',decode('abcd','hex'),$1,$2,$2)", owner.ID, now)
 	if err := db.Cutover(ctx, url, logger, box); err != nil {
 		t.Fatal(err)
 	}
+	check("SELECT EXISTS(SELECT FROM accounts_go_version WHERE version_id=20261229174612 AND is_applied)")
+	check("SELECT a.email=$2 AND i.issuer='https://example.org' AND i.subject='subject' FROM accounts a JOIN oidc_identities i ON i.account_id=a.id WHERE a.id=$1", owner.ID, owner.Email)
 	check("SELECT display_name='Legacy' AND first_name IS NULL AND last_name IS NULL AND picture_version=$1 AND picture=decode('abcd','hex') FROM account_profiles WHERE account_id=$1", owner.ID)
 	exec("UPDATE totp_enrollments SET key_version='unknown'")
 	if err := db.Cutover(ctx, url, logger, box); err == nil || !strings.Contains(err.Error(), "key version") {
