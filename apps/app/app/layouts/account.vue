@@ -16,7 +16,7 @@ const endpoint = new URL('/api/mcp', location.origin).href
 </script>
 <template>
   <NuxtLayout name="default">
-    <CustomPageFrame v-if="session.owner" :key="session.owner.id" kind="settings">
+    <CustomPageFrame v-if="session.owner" :key="session.generation" kind="settings">
       <template #header>
         <h1 class="text-2xl font-semibold">{{ title }}</h1>
       </template>
