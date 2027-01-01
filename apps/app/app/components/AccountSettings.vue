@@ -76,8 +76,8 @@ const actionPanels = Object.keys(panelActions) as ActionPanel[]
 function commands(name: ActionPanel) {
   const wanted: readonly Command['action'][] = panelActions[name]
   return state.choices.filter(({ action }) => {
-    if (action === 'change_password') return wanted.includes(action) && methods.value?.password_set
-    if (action === 'setup_totp') return wanted.includes(action) && !methods.value?.totp_enabled
+    if (action === 'change_password' && !methods.value?.password_set) return false
+    if (action === 'setup_totp' && methods.value?.totp_enabled) return false
     return wanted.includes(action)
   })
 }
@@ -284,7 +284,9 @@ const endpoint = new URL('/api/mcp', location.origin).href
             :labels="labels"
             :pending="state.pending"
             @choose="state.choose"
-            ><template #detail="{ command }">{{ detail(command) }}</template></CustomAccountActions
+            ><template #detail="{ command }"
+              ><span class="wrap-anywhere break-normal">{{ detail(command) }}</span></template
+            ></CustomAccountActions
           >
           <CustomSignInButtons
             v-if="name === 'linked-sign-ins' && providers.length"
