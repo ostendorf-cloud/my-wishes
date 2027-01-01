@@ -80,7 +80,7 @@ func (w *csrfWriter) WriteHeader(status int) {
 		for _, cookie := range (&http.Response{Header: h}).Cookies() {
 			if cookie.Name == w.name {
 				w.value = cookie.Value
-				if cookie.MaxAge < 0 || (!cookie.Expires.IsZero() && cookie.Expires.Before(time.Now())) {
+				if cookie.MaxAge < 0 || (cookie.MaxAge == 0 && !cookie.Expires.IsZero() && cookie.Expires.Before(time.Now())) {
 					w.value = ""
 				}
 			}

@@ -65,7 +65,7 @@ type Options struct {
 
 // App is the assembled server side.
 type App struct {
-	// Handler serves the API below /api.
+	// Handler serves the API at the configured origin or below /api on the app host.
 	Handler http.Handler
 	// Auth removes expired sessions, deleted accounts and old refusals.
 	Auth interface {

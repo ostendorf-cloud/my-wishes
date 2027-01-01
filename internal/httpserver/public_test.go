@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/httpserver"
 )
@@ -19,13 +20,13 @@ func TestPublicAPI(t *testing.T) {
 		w.Header().Set("Vary", "Cookie")
 		switch r.URL.Path {
 		case "/v1/sessions":
-			http.SetCookie(w, &http.Cookie{Name: name, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Value: "new"})
+			http.SetCookie(w, &http.Cookie{Name: name, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Value: "new", MaxAge: 3600, Expires: time.Unix(1, 0)})
 		case "/v1/sessions/current":
 			http.SetCookie(w, &http.Cookie{Name: name, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	h, err := httpserver.New(httpserver.Options{APIURL: api, AllowedHosts: []string{"app.example.com"}, AllowedOrigins: []string{app}, CSRFCookie: name, Accounts: accounts, MCP: http.NotFoundHandler()})
+	h, err := httpserver.New(httpserver.Options{APIURL: api, AllowedHosts: []string{"app.example.com"}, AllowedOrigins: []string{app}, CSRFCookie: name, Accounts: accounts, MCP: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +42,7 @@ func TestPublicAPI(t *testing.T) {
 		{api + "/v1/sessions", "https://foreign.example", 204, ""},
 		{api + "/api/me", app, 410, "old"},
 		{app + "/api/me", app, 410, "old"},
-		{api + "/mcp", "", 404, ""},
+		{api + "/mcp", "", 401, ""},
 		{"https://unknown.example/me", "", 421, ""},
 	} {
 		t.Run(tc.url+tc.origin, func(t *testing.T) {
@@ -61,7 +62,7 @@ func TestPublicAPI(t *testing.T) {
 			if tc.origin == app && !strings.Contains(strings.Join(w.Header().Values("Vary"), ","), "Origin") {
 				t.Error("Vary lost Origin")
 			}
-			if tc.status == 410 && !strings.Contains(w.Body.String(), "api_moved") {
+			if tc.status == 410 && (!strings.Contains(w.Body.String(), "api_moved") || !strings.Contains(w.Body.String(), api) || w.Header().Get("X-Request-ID") == "" || w.Header().Get("X-Content-Type-Options") != "nosniff") {
 				t.Error("missing api_moved")
 			}
 		})
