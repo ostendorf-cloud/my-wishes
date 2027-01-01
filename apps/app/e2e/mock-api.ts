@@ -1078,7 +1078,9 @@ function parseBody(raw: Buffer, path: string): Record<string, unknown> {
   return text && !path.endsWith('/picture') ? (JSON.parse(text) as Record<string, unknown>) : {}
 }
 
-function send(response: ServerResponse, answer: Answer) {
+let finishBody: (() => void) | undefined
+
+function send(response: ServerResponse, answer: Answer, split = false) {
   const headers: Record<string, string | string[]> = {
     'Access-Control-Allow-Origin': appOrigin,
     'Access-Control-Allow-Credentials': 'true',
@@ -1094,7 +1096,12 @@ function send(response: ServerResponse, answer: Answer) {
     response.writeHead(answer.status, headers).end(answer.image)
   } else if (answer.body !== undefined) {
     headers['Content-Type'] = answer.status >= 400 ? 'application/problem+json' : 'application/json'
-    response.writeHead(answer.status, headers).end(JSON.stringify(answer.body))
+    const json = JSON.stringify(answer.body)
+    response.writeHead(answer.status, headers)
+    if (split) {
+      response.write(json.slice(0, 1))
+      finishBody = () => response.end(json.slice(1))
+    } else response.end(json)
   } else {
     response.writeHead(answer.status, headers).end()
   }
@@ -1112,7 +1119,10 @@ export const mockApi = createServer(async (request, response) => {
     smtp = true
     return send(response, { status: 204 })
   }
-  if (url.pathname === '/__mock/reset') {
+  if (url.pathname === '/__mock/finish-body' || url.pathname === '/__mock/reset') {
+    finishBody?.()
+    finishBody = undefined
+    if (url.pathname === '/__mock/finish-body') return void response.writeHead(204).end()
     reset()
     return void response.writeHead(204).end()
   }
@@ -1164,7 +1174,8 @@ export const mockApi = createServer(async (request, response) => {
   }
   try {
     const raw = await readRaw(request)
-    send(response, handle(method, url.pathname, parseBody(raw, url.pathname), request, raw))
+    const answer = handle(method, url.pathname, parseBody(raw, url.pathname), request, raw)
+    send(response, answer, request.headers['x-split-body'] === 'yes')
   } catch (error) {
     console.error(error)
     send(response, problem(500, 'internal'))

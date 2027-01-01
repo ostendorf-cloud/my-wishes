@@ -41,8 +41,14 @@ export function useAccountSession(config: AccountConfig) {
         location.reload()
         throw new DOMException('Session changed', 'AbortError')
       }
-      const response = await (config.fetch ? config.fetch(request) : fetch(request))
-      const profile = new URL(request.url).pathname.includes('/accounts/current/profile')
+      let response = await (config.fetch ? config.fetch(request) : fetch(request))
+      const path = new URL(request.url).pathname
+      const profile = path.includes('/accounts/current/profile')
+      const sessionPage = request.method === 'GET' && path.endsWith('/sessions')
+      // Another tab can sign in between the headers and the last byte of the JSON.
+      if ((profile || sessionPage) && response.body) {
+        response = new Response(await response.arrayBuffer(), response)
+      }
       if ((profile || request.method === 'GET') && !current()) {
         if (generation === session.generation) location.reload()
         throw new DOMException('Session changed', 'AbortError')

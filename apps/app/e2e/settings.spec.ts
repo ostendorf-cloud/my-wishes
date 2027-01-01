@@ -414,52 +414,52 @@ test('only linked providers offer account management', async ({ page, request })
   expect(pictures).toEqual([])
 })
 
-for (const scenario of ['same owner', 'different owner', 'session page']) {
-  test('discards late replies after sign-in with ' + scenario, async ({ page, context, browser }) => {
-    await signUp(page)
-    const paging = scenario === 'session page'
-    if (paging) {
-      const second = await browser.newPage()
-      await login(second)
-      await expect(second.getByRole('heading', { name: 'Your lists' })).toBeVisible()
-      await second.close()
-    }
-    await page.goto('/en-US/account/' + (paging ? 'security' : 'profile'))
-    const ready = Promise.withResolvers<undefined>()
-    const release = Promise.withResolvers<undefined>()
-    const field = page.getByLabel('Display name')
-    if (!paging) await field.fill('Old draft')
-    await page.route(
-      paging ? '**/sessions?*cursor=*' : '**/current/profile',
-      async (route) => {
-        const response = await route.fetch()
-        ready.resolve(undefined)
-        await release.promise
-        await route.fulfill({ response })
+for (const paging of [false, true]) {
+  for (const owner of ['same owner', 'different owner']) {
+    const operation = paging ? 'session page' : 'profile save'
+    test(
+      'discards late ' + operation + ' after sign-in with ' + owner,
+      async ({ page, context, browser, request }) => {
+        await signUp(page)
+        if (paging) {
+          const second = await browser.newPage()
+          await login(second)
+          await expect(second.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+          await second.close()
+        }
+        await page.goto('/en-US/account/' + (paging ? 'security' : 'profile'))
+        const target = paging ? '**/sessions?*cursor=*' : '**/current/profile'
+        const field = page.getByLabel('Display name')
+        if (!paging) await field.fill('Old draft')
+        const headers = page.waitForResponse(target)
+        await page.route(
+          target,
+          (route) => route.continue({ headers: { ...route.request().headers(), 'x-split-body': 'yes' } }),
+          { times: 1 },
+        )
+        await button(page, paging ? 'Show more sessions' : 'Save name')
+          .first()
+          .click()
+        expect((await headers).status()).toBe(200)
+        const other = await context.newPage()
+        await other.goto('/en-US/')
+        await signOutOwner(other)
+        await expect(other).toHaveURL(/login/)
+        if (owner === 'same owner') {
+          await login(other)
+          await expect(other.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+        } else await signUp(other, 'second@example.com')
+        await other.goto('/en-US/account/profile')
+        await other.getByLabel('Display name').fill('Current name')
+        await button(other, 'Save name').first().click()
+        await expect(button(other, 'Account menu Current name')).toBeVisible()
+        await request.post(apiOrigin + '/__mock/finish-body')
+        await expect(button(page, 'Account menu Current name')).toBeVisible()
+        if (paging) {
+          await expect(page.locator('time')).toHaveCount(3)
+          await expect(button(page, 'Show more sessions')).toHaveCount(owner === 'same owner' ? 1 : 0)
+        } else await expect(field).toHaveValue('Current name')
       },
-      { times: 1 },
     )
-    await button(page, paging ? 'Show more sessions' : 'Save name')
-      .first()
-      .click()
-    await ready.promise
-    const other = await context.newPage()
-    await other.goto('/en-US/')
-    await signOutOwner(other)
-    await expect(other).toHaveURL(/login/)
-    if (scenario === 'same owner') {
-      await login(other)
-      await expect(other.getByRole('heading', { name: 'Your lists' })).toBeVisible()
-    } else await signUp(other, 'second@example.com')
-    await other.goto('/en-US/account/profile')
-    await other.getByLabel('Display name').fill('Current name')
-    await button(other, 'Save name').first().click()
-    await expect(button(other, 'Account menu Current name')).toBeVisible()
-    release.resolve(undefined)
-    await expect(button(page, 'Account menu Current name')).toBeVisible()
-    if (paging) {
-      await expect(page.locator('time')).toHaveCount(3)
-      await expect(button(page, 'Show more sessions')).toHaveCount(0)
-    } else await expect(field).toHaveValue('Current name')
-  })
+  }
 }
