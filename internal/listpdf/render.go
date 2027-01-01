@@ -205,6 +205,15 @@ type (
 	}
 )
 
+func decodeThumbnail(ctx context.Context, data []byte, decode func([]byte) graphic) (graphic, error) {
+	release, err := picture.AcquireDecodeTurn(ctx)
+	if err != nil {
+		return graphic{}, err
+	}
+	defer release()
+	return decode(data), nil
+}
+
 func (d *document) block(ctx context.Context, title, meta, note, link string, load func(context.Context) []byte, share string, heading bool) error {
 	var photo, code graphic
 	if load != nil {
@@ -213,12 +222,11 @@ func (d *document) block(ctx context.Context, title, meta, note, link string, lo
 			return err
 		}
 		if len(data) > 0 {
-			release, err := picture.AcquireDecodeTurn(ctx)
+			var err error
+			photo, err = decodeThumbnail(ctx, data, thumbnail)
 			if err != nil {
 				return err
 			}
-			photo = thumbnail(data)
-			release()
 			if err := ctx.Err(); err != nil {
 				return err
 			}
