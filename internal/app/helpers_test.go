@@ -185,6 +185,26 @@ func buildMailEnv(t *testing.T, prepared bool, previewer owner.Previewer, pictur
 	return &env{inputs: inputs, prepared: prepared, t: t, server: srv, clock: clk, metrics: metrics, pool: pool, dbURL: url, app: a}
 }
 
+func separateAPI(cfg *config.Config) {
+	cfg.APIURL = "https://api.wishes.test"
+	if cfg.OIDC.Issuer != "" {
+		cfg.OIDC.RedirectURL = cfg.APIURL + "/auth/oidc/callback"
+	}
+}
+
+func (e *env) apiBase() string {
+	if e.inputs.Config.APIURL != "" {
+		return e.server.URL
+	}
+	return e.server.URL + "/api"
+}
+
+func (e *env) setHost(r *http.Request) {
+	if e.inputs.Config.APIURL != "" {
+		r.Host = "api.wishes.test"
+	}
+}
+
 // client is a browser: it keeps cookies and sends the CSRF token and the Origin header on its own.
 type client struct {
 	env     *env
@@ -236,17 +256,18 @@ func (c *client) do(method, path string, body any) response {
 // send sends one request. header is added to it.
 func (c *client) send(method, path string, reader io.Reader, contentType string, header http.Header) response {
 	c.env.t.Helper()
-	req, err := http.NewRequestWithContext(context.Background(), method, c.env.server.URL+"/api"+path, reader)
+	req, err := http.NewRequestWithContext(context.Background(), method, c.env.apiBase()+path, reader)
 	if err != nil {
 		c.env.t.Fatalf("request: %v", err)
 	}
+	c.env.setHost(req)
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
 	for name, values := range header {
 		req.Header[name] = values
 	}
-	if method != http.MethodGet {
+	if method != http.MethodGet || c.env.inputs.Config.APIURL != "" {
 		o := c.origin
 		if o == "" {
 			o = origin

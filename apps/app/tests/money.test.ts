@@ -63,7 +63,7 @@ describe('formatDateTime', () => {
 describe('mcpEndpoint', () => {
   it.each([
     ['', 'https://wishes.example', 'https://wishes.example/api/mcp'],
-    ['http://localhost:8080', 'http://localhost:3000', 'http://localhost:8080/api/mcp'],
+    ['http://localhost:8080', 'http://localhost:3000', 'http://localhost:8080/mcp'],
   ])('the API at %j on the page %s gives %s', (apiUrl, origin, want) => {
     expect(mcpEndpoint(apiUrl, origin)).toBe(want)
   })

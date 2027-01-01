@@ -44,3 +44,21 @@ it('prefers a display name and falls back to the available parts', () => {
   expect(accountName({ ...account, firstName: null })).toBe('Lovelace')
   expect(accountName()).toBe('')
 })
+
+it('discards a delayed private picture when the session changes', async () => {
+  vi.stubGlobal('location', { origin: 'https://app.example.test' })
+  try {
+    const picture = Promise.withResolvers<Blob>()
+    const read = vi.fn(() => picture.promise)
+    const state = sessionProfile('https://api.example.test', read)
+    const loading = state.load('first', async () => data, vi.fn())
+    await Promise.resolve()
+    expect(read).toHaveBeenCalledWith('first', 'old')
+    state.replace()
+    picture.resolve(new Blob())
+    await loading
+    expect(state.profile.value).toBeUndefined()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

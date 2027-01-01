@@ -1,7 +1,7 @@
 My Wishes {{ .Chart.AppVersion }} is installed as {{ .Release.Name }} in {{ .Release.Namespace }}.
 
-The app and the API answer on one host: https://{{ include "my-wishes.host" . }}
-The API is below {{ include "my-wishes.apiPath" . }}, the app is everywhere else.
+App https://{{ include "my-wishes.host" . }}
+API {{ include "my-wishes.apiBase" . }}
 
 {{- if .Values.landing.enabled }}
 The landing page answers on its own host: https://{{ include "my-wishes.landingHost" . }}
@@ -14,8 +14,11 @@ Wait for the deployments:
 Check the Services from inside the cluster:
   helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
 
-The session cookies are `__Host-` cookies. They need HTTPS and one host, so the route of
-the host must send {{ include "my-wishes.apiPath" . }} to the API and every other path to the app.
+Route {{ include "my-wishes.apiPath" . }} on the app host to the API Service and every other path to the app.
+{{- if .Values.api.host }}
+Route all paths on {{ .Values.api.host }} to the API Service. Use HTTPS on both hosts.
+The old API path returns 410. Users sign in again and guests cannot change earlier entries.
+{{- end }}
 {{- if include "my-wishes.oidcEnabled" . }}
 
 Sign-in through {{ .Values.oidc.name | default .Values.oidc.issuer }} is on. Register this redirect URL at the provider:

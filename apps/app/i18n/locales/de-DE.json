@@ -1,4 +1,22 @@
 {
+  "program": {
+    "heading": "Programm verbinden",
+    "terminal": "Kommandozeile",
+    "terminalIntro": "Mit dem Programm {command} verwaltest du deine Listen im Terminal und in eigenen Skripten.",
+    "install": "Installieren:",
+    "connect": "Verbinden. Nach dem Schlüssel wirst du gefragt:",
+    "try": "Ausprobieren:",
+    "terminalLink": "Alle Befehle",
+    "mcp": "KI-Programm (MCP)",
+    "mcpIntro": "Jedes KI-Programm mit MCP kann deine Listen lesen und, wenn der Schlüssel es erlaubt, Wünsche eintragen.",
+    "address": "Adresse des MCP-Servers:",
+    "header": "Header für die Anmeldung, mit deinem Schlüssel:",
+    "mcpLink": "Anleitungen für einzelne Programme",
+    "placeholder": "DEIN_SCHLÜSSEL",
+    "copy": "Kopieren",
+    "copyStep": "Schritt {step} kopieren",
+    "copied": "Kopiert."
+  },
   "app": {
     "name": "My Wishes",
     "skip": "Zum Inhalt springen"
@@ -38,6 +56,7 @@
     "code": {
       "unauthenticated": "Die Anmeldung hat nicht geklappt oder ist abgelaufen. Prüfe E-Mail-Adresse und Passwort und melde dich noch einmal an.",
       "forbidden": "Diese Seite ist veraltet. Lade sie neu und versuche es noch einmal.",
+      "api_moved": "Die Adresse der API hat sich geändert.",
       "origin_not_allowed": "Die Anfrage kam von einer Seite, die dafür nicht zugelassen ist.",
       "not_found": "Diese Liste oder dieser Wunsch existiert nicht oder gehört dir nicht.",
       "validation_failed": "Einige Angaben stimmen nicht. Prüfe sie und versuche es noch einmal.",
@@ -250,8 +269,7 @@
       "invalid_input": "Eine Eingabe war nicht gültig.",
       "limit": "Ein Limit wurde erreicht.",
       "unknown": "Der Aufruf wurde abgelehnt."
-    },
-    "endpoint": "MCP-Endpunkt"
+    }
   },
   "guest": {
     "notFoundTitle": "Diese Liste ist nicht verfügbar",

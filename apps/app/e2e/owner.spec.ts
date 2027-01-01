@@ -204,7 +204,7 @@ test.describe('fill from a link', () => {
 
     await page.getByRole('button', { name: 'Save' }).click()
     await expect(page.getByRole('heading', { name: 'Espresso machine' })).toBeVisible()
-    const picture = page.locator('img[src*="/api/images/"]')
+    const picture = page.locator('img[src*="/images/"]')
     await expect(picture).toHaveCount(1)
     await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
 
@@ -215,7 +215,7 @@ test.describe('fill from a link', () => {
     await page.getByRole('button', { name: 'Save' }).click()
     expect((await removal).postDataJSON()).toEqual({ clear_image: true })
     await expect(page.getByRole('heading', { name: 'Espresso machine' })).toBeVisible()
-    await expect(page.locator('img[src*="/api/images/"]')).toHaveCount(0)
+    await expect(page.locator('img[src*="/images/"]')).toHaveCount(0)
 
     // A guest sees the picture of a wish that has one.
     await page.getByRole('link', { name: 'Edit: Espresso machine' }).click()
@@ -752,7 +752,7 @@ test.describe('with sign-up closed', () => {
   })
 
   test('the login page offers no sign-up and passes axe', async ({ page }) => {
-    const asked = page.waitForResponse((response) => response.url().endsWith('/api/v1/sign-in-methods'))
+    const asked = page.waitForResponse((response) => response.url().endsWith('/v1/sign-in-methods'))
     await page.goto('/en-US/login')
     await asked
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
@@ -1089,19 +1089,19 @@ test('rotated link is ready to copy before refresh', async ({ page, context }) =
   const field = page.getByLabel('Guest link', { exact: true })
   const gate = Promise.withResolvers<undefined>()
   const post = Promise.withResolvers<undefined>()
-  await page.route('**/api/lists/*/share', async (route) => {
+  await page.route('**/lists/*/share', async (route) => {
     if (route.request().method() !== 'POST') return route.continue()
     const response = await route.fetch()
     await post.promise
     await route.fulfill({ response, json: { ...(await response.json()), wish_count: 0 } })
   })
-  await page.route('**/api/lists/*', async (route) => {
+  await page.route('**/lists/*', async (route) => {
     if (route.request().method() === 'GET') await gate.promise
     await route.continue()
   })
   const rotation = page.waitForResponse((r) => r.url().endsWith('/share') && r.request().method() === 'POST')
   const refresh = page.waitForResponse(
-    (r) => /\/api\/lists\/[^/]+$/.test(r.url()) && r.request().method() === 'GET',
+    (r) => /\/lists\/[^/]+$/.test(r.url()) && r.request().method() === 'GET',
   )
   await button(page, 'Create a new link').click()
   await expect(button(page, 'Copy link')).toBeDisabled()
@@ -1191,7 +1191,7 @@ test('archive filters explain where the only wish and list went', async ({ page 
 test.describe('when owner comments fail to load', () => {
   test.use({ allowStatuses: [500] })
 
-  const commentsPath = /\/api\/lists\/[^/]+\/comments$/
+  const commentsPath = /\/lists\/[^/]+\/comments$/
   const failure = {
     status: 500,
     contentType: 'application/problem+json',

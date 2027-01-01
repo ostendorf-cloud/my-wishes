@@ -40,7 +40,7 @@ export async function seedLayout(page: Page, origin: string): Promise<LayoutData
   const context = page.context()
   async function call(method: string, path: string, data?: unknown) {
     const csrf = (await context.cookies(origin)).find((cookie) => cookie.name === 'wishlist_csrf')?.value
-    const response = await context.request.fetch((path.startsWith('/api/v1/') ? origin : apiOrigin) + path, {
+    const response = await context.request.fetch(apiOrigin + path, {
       method,
       headers: { Origin: origin, ...(csrf && { 'X-CSRF-Token': csrf }) },
       data,
@@ -50,16 +50,16 @@ export async function seedLayout(page: Page, origin: string): Promise<LayoutData
     return text ? JSON.parse(text) : undefined
   }
   for (const service of ['oidc', 'smtp']) await context.request.post(apiOrigin + '/__mock/' + service)
-  await call('POST', '/api/auth/signup', {
+  await call('POST', '/auth/signup', {
     email: 'maximiliane.wolkenstein-trostberg@family-and-friends.example.com',
     password: 'correct horse battery',
   })
-  await call('PUT', '/api/v1/accounts/current/profile', { display_name: longName })
+  await call('PUT', '/v1/accounts/current/profile', { display_name: longName })
   for (const [name, scope] of [
     ['Notes assistant on the computer in the study', 'read'],
     ['Terminal', 'full'],
   ])
-    await call('POST', '/api/tokens', { name, scope })
+    await call('POST', '/tokens', { name, scope })
   const lists = []
   for (const body of [
     {
@@ -73,7 +73,7 @@ export async function seedLayout(page: Page, origin: string): Promise<LayoutData
     { title: 'Wedding of Alex and Robin', occasion: 'Wedding', event_date: '2027-08-21' },
     { title: 'Empty for now' },
   ])
-    lists.push(await call('POST', '/api/lists', body))
+    lists.push(await call('POST', '/lists', body))
   const [full, birthday, , , empty] = lists
   // Every wish has a link, a price and a quantity, so the rows of a list offer the same controls.
   const wishes = []
@@ -95,18 +95,18 @@ export async function seedLayout(page: Page, origin: string): Promise<LayoutData
     { title: 'Seed packets', price_cents: 299, quantity: 12 },
   ])
     wishes.push(
-      await call('POST', '/api/lists/' + full.id + '/wishes', {
+      await call('POST', '/lists/' + full.id + '/wishes', {
         url: 'https://shop.example.com/gifts',
         quantity: 2,
         ...body,
       }),
     )
-  await call('PUT', '/api/wishes/' + wishes[1].id + '/picture', tinyPng.buffer)
-  const { share_token: token } = await call('POST', '/api/lists/' + full.id + '/share')
-  const { share_token: closedToken } = await call('POST', '/api/lists/' + birthday.id + '/share')
-  await call('PATCH', '/api/lists/' + birthday.id, { reserve_open: false })
+  await call('PUT', '/wishes/' + wishes[1].id + '/picture', tinyPng.buffer)
+  const { share_token: token } = await call('POST', '/lists/' + full.id + '/share')
+  const { share_token: closedToken } = await call('POST', '/lists/' + birthday.id + '/share')
+  await call('PATCH', '/lists/' + birthday.id, { reserve_open: false })
   // The visitor of the guest link keeps the cookie, so the page shows what this guest did.
-  const shared = '/api/shared/' + token + '/wishes/' + wishes[0].id
+  const shared = '/shared/' + token + '/wishes/' + wishes[0].id
   await call('POST', shared + '/comments', {
     name: 'Aunt Gertrud from the lake house',
     body: 'Is the hat for winter or for summer? https://shop.example.com/hats/captain/winter-edition-with-ear-flaps',

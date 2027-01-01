@@ -65,7 +65,7 @@ type Options struct {
 
 // App is the assembled server side.
 type App struct {
-	// Handler serves the API below /api.
+	// Handler serves the API at the configured origin or below /api on the app host.
 	Handler http.Handler
 	// Auth removes expired sessions, deleted accounts and old refusals.
 	Auth interface {
@@ -96,7 +96,7 @@ func New(ctx context.Context, opts Options) (*App, error) {
 		}
 	}
 	authOptions := auth.Options{
-		DB: opts.Pool, Cookies: cookies, Logger: opts.Logger,
+		APIURL: cfg.APIURL, DB: opts.Pool, Cookies: cookies, Logger: opts.Logger,
 		Limiter:         auth.NewLimiter(cfg.AuthAttempts, cfg.AuthWindow, opts.Now),
 		ClientIPHeader:  cfg.ClientIPHeader,
 		AccountsCreated: domain.AccountsCreated,
@@ -139,6 +139,8 @@ func New(ctx context.Context, opts Options) (*App, error) {
 		Metrics:        opts.Metrics,
 		AllowedOrigins: cfg.AllowedOrigins,
 		AllowedHosts:   cfg.AllowedHosts,
+		APIURL:         cfg.APIURL,
+		CSRFCookie:     cookies.CSRFName(),
 		API: Handlers{
 			ownerHandlers: ownerService,
 			guestHandlers: guest.New(guest.Options{

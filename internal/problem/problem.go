@@ -15,6 +15,7 @@ import (
 // StatusByCode is the one table of HTTP statuses per error code of the contract.
 var StatusByCode = map[gen.ErrorCode]int{
 	gen.Unauthenticated:   http.StatusUnauthorized,
+	gen.ApiMoved:          http.StatusGone,
 	gen.Forbidden:         http.StatusForbidden,
 	gen.OriginNotAllowed:  http.StatusForbidden,
 	gen.NotFound:          http.StatusNotFound,

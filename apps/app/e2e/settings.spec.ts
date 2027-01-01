@@ -292,13 +292,13 @@ test('Forward forgets a token after a session switch in another tab', async ({ p
   await expect(other).toHaveURL(/login/)
   await signUp(other, 'second@example.com')
 
-  const checking = page.waitForRequest('**/api/me')
+  const checking = page.waitForRequest('**/me')
   let resume!: () => void
   const paused = new Promise<void>((resolve) => {
     resume = resolve
   })
   await page.route(
-    '**/api/me',
+    '**/me',
     async (route) => {
       await paused
       await route.continue()
@@ -475,14 +475,18 @@ test('command line setup uses the configured instance and localized reference', 
 test('the API key card links to setup and supports full keys', async ({ page }) => {
   await signUp(page)
   await page.goto(accountPanel('api-keys'))
-  await page.getByRole('dialog').getByRole('link', { name: 'Command line' }).click()
-  await page.getByRole('link', { name: 'Open API keys.' }).click()
+  await expect(page.getByRole('tab', { name: 'Command line' })).toBeVisible()
   await button(page, 'Create API token').click()
   await page.getByLabel('Token name').fill('Terminal')
   await page.getByLabel('Scope').fill('full')
   await submit(page, 'Create API token')
   await expect(button(page, 'Copy token')).toBeVisible()
   await page.keyboard.press('Escape')
+  await page.getByRole('tab', { name: /MCP/ }).click()
+  await expect(page.getByRole('tabpanel').locator('code')).toHaveText([
+    apiOrigin + '/mcp',
+    'Authorization: Bearer YOUR_KEY',
+  ])
   await page.getByRole('button', { name: /Revoke.*Terminal/ }).click()
   await submit(page, 'Revoke')
   await expect(page.getByText('You have no active API tokens.')).toBeVisible()
@@ -541,13 +545,13 @@ test('only linked providers offer account management', async ({ page, request })
   })
   const copy = page.waitForResponse(
     (response) =>
-      response.url().startsWith(new URL(page.url()).origin + '/api/v1/accounts/') &&
-      response.url().includes('/pictures/'),
+      response.url().startsWith(apiOrigin + '/v1/accounts/') && response.url().includes('/pictures/'),
   )
   await request.post(apiOrigin + '/__mock/oidc')
   await providerLogin(page)
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
   expect((await copy).headers()['cache-control']).toBe('private, no-cache')
+  await expect(ownerMenu(page, 'oidc@example.com').locator('img')).toBeVisible()
   await page.goto(accountPanel('linked-sign-ins'))
   await expect(page.getByRole('link', { name: 'Manage sign-in at Example ID' })).toHaveAttribute(
     'href',
@@ -615,4 +619,43 @@ for (const paging of [false, true]) {
       },
     )
   }
+}
+
+for (const locale of ['de-DE', 'en-US'] as const) {
+  test('connect a program in ' + locale, async ({ page, context }) => {
+    const de = locale === 'de-DE'
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.setViewportSize({ width: 360, height: 800 })
+    await signUp(page)
+    const path = accountPanel('api-keys', locale)
+    await page.goto(path)
+    const tab = page.getByRole('tab', { name: de ? 'Kommandozeile' : 'Command line' })
+    await tab.focus()
+    const panel = page.getByRole('tabpanel')
+    async function check(values: string[]) {
+      for (const [i, value] of values.entries()) {
+        await panel.getByRole('button').nth(i).click()
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(value)
+      }
+      await expectNoSidewaysScroll(page)
+      await expectAccessible(page)
+    }
+    await check([
+      'brew install ostendorf-cloud/tap/my-wishes',
+      'my-wishes context create home --server ' + apiOrigin,
+      'my-wishes lists list',
+    ])
+    await tab.press('ArrowRight')
+    await expect(panel.getByRole('link')).toHaveAttribute(
+      'href',
+      'https://docs.example.com/' + locale + '/guides/connect-an-assistant-with-an-api-token',
+    )
+    await check([apiOrigin + '/mcp', 'Authorization: Bearer ' + (de ? 'DEIN_SCHLÜSSEL' : 'YOUR_KEY')])
+    await page.getByRole('tab', { name: /MCP/ }).press('ArrowLeft')
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    await page.route('**/config.json', (route) => route.fulfill({ json: { api_url: apiOrigin } }))
+    await page.reload()
+    await expect(tab).toBeVisible()
+    await expect(panel.getByRole('link')).toHaveCount(0)
+  })
 }

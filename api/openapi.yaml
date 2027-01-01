@@ -18,7 +18,7 @@ info:
     - JSON fields are snake_case.
     - An error is `application/problem+json` with a stable `code`.
     - A request body is at most 1 MiB, a picture upload at most 5 MiB. A client tolerates unknown fields and unknown enum values.
-    - The API is mounted below `/api` on the host of the app, so cookies stay on one origin.
+    - Use the API origin or the app origin with `/api` for a single host. Cookies stay on the API host. The app copies X-CSRF-Token from credentialed responses into a session cookie on its own host.
     - A browser writing request must carry an `Origin` header the server allows, or the answer is
       `origin_not_allowed`.
 
@@ -62,7 +62,7 @@ info:
     deleting lists. Authorization takes precedence over cookies. Bearer requests may
     omit Origin and CSRF proof. Any supplied Origin must be allowed.
 
-    Only `read` and `write` work at /api/mcp. Both read lists and wishes. Only `write`
+    Only `read` and `write` work at /mcp relative to the API base. Both read lists and wishes. Only `write`
     can create and update them and delete wishes. Neither can share or delete lists.
     The app shows refused MCP calls for valid keys for 90 days without arguments.
 
@@ -100,8 +100,10 @@ info:
     give the same answer.
 
 servers:
-  - url: /api
-    description: The API below the host of the app.
+  - url: '{base}'
+    variables:
+      base:
+        default: https://api.my-wishes.de
 
 tags:
   - name: owner
@@ -3198,6 +3200,7 @@ components:
       enum:
         - unauthenticated
         - forbidden
+        - api_moved
         - origin_not_allowed
         - not_found
         - validation_failed

@@ -19,7 +19,7 @@ func TestCLITracksOnlyOwnerChanges(t *testing.T) {
 	t.Setenv("MY_WISHES_CONTEXT", "")
 	t.Setenv("MY_WISHES_TOKEN_FILE", "")
 	t.Setenv("MY_WISHES_TOKEN", key.Token)
-	t.Setenv("MY_WISHES_SERVER", f.env.server.URL)
+	t.Setenv("MY_WISHES_SERVER", f.env.server.URL+"/api")
 	run := func(args ...string) string {
 		t.Helper()
 		var output bytes.Buffer

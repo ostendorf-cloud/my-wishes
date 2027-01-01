@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { AccountConfig } from '#ui/accounts'
-import { createApiClient } from '@my-wishes/api-client'
+import { apiBase, createApiClient } from '@my-wishes/api-client'
 
 // Loads /config.json before the app starts and builds the API client from it.
 export default defineNuxtPlugin({
@@ -20,7 +20,11 @@ export default defineNuxtPlugin({
     }
 
     let leaving = false
+    const base = apiBase(settings.api_url)
+    const csrfCookie = location.protocol === 'https:' ? '__Host-wishlist_csrf' : 'wishlist_csrf'
+    const transport = browserTransport(base, location.origin, csrfCookie)
     const api = createApiClient(settings.api_url, {
+      fetch: transport.send,
       onUnauthenticated(url) {
         // The calls of the sign-in, of the session check, of turning off the second factor, of changing
         // the password and of deleting the account handle their own answer: the last three answer
@@ -50,7 +54,8 @@ export default defineNuxtPlugin({
 
     const accounts: AccountConfig = {
       mount: '/api',
-      csrfCookie: location.protocol === 'https:' ? '__Host-wishlist_csrf' : 'wishlist_csrf',
+      csrfCookie,
+      fetch: transport.account,
       providerReturnPath: useRouter().options.history.base.replace(/\/$/, '') + '/account/return',
     }
     return { provide: { settings, api, accounts } }

@@ -2,8 +2,8 @@
 mode: spa
 
 variables:
-  # The origin of the API, which the browser calls. Empty means the API lives on the same host below
-  # /api, as it does in production. The app loads it from /config.json.
+  # The full base URL of the API, which the browser calls. Empty means the API lives on the same host below
+  # /api. The app loads it from /config.json.
   api_url: {type: url}
   # The imprint and the privacy policy: the pages of the landing page or any other address. Empty
   # means no link.

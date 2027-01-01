@@ -39,7 +39,7 @@ describe('picture addresses', () => {
   const id = '0192f0a0-0000-7000-8000-000000000001'
   it('builds the owner address below the API origin, with the version', () => {
     expect(ownerPictureUrl('http://localhost:8080', id, '2026-12-17T08:00:00Z')).toBe(
-      `http://localhost:8080/api/wishes/${id}/picture?v=2026-12-17T08%3A00%3A00Z`,
+      `http://localhost:8080/wishes/${id}/picture?v=2026-12-17T08%3A00%3A00Z`,
     )
   })
   it('builds a relative address when the API lives on the host of the app', () => {
@@ -47,7 +47,7 @@ describe('picture addresses', () => {
   })
   it('builds the guest address from the share token, without a version', () => {
     expect(sharedPictureUrl('http://localhost:8080', 'abc123', id)).toBe(
-      `http://localhost:8080/api/shared/abc123/wishes/${id}/picture`,
+      `http://localhost:8080/shared/abc123/wishes/${id}/picture`,
     )
   })
 })

@@ -79,7 +79,7 @@ func ownerServer(t *testing.T, key string) (string, *atomic.Int32) {
 		_, _ = fmt.Fprint(w, `{"email":"demo@example.test"}`)
 	}))
 	t.Cleanup(s.Close)
-	return s.URL, &requests
+	return s.URL + "/api", &requests
 }
 
 func TestEmptyContextList(t *testing.T) {
@@ -126,20 +126,20 @@ func TestImportAndDownload(t *testing.T) {
 	t.Setenv("MY_WISHES_TOKEN", key)
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
-		case "POST /api/wish-previews":
+		case "POST /wish-previews":
 			_, _ = fmt.Fprintf(w, `{"shop":"shop","image_id":%q,"price_cents":25}`, id)
-		case "POST /api/lists/" + id + "/wishes":
+		case "POST /lists/" + id + "/wishes":
 			var b map[string]any
 			if json.NewDecoder(r.Body).Decode(&b) != nil || b["title"] != "Toy" || b["image_id"] != id || b["price_cents"] != float64(25) {
 				t.Error("incorrect import")
 			}
 			_, _ = fmt.Fprint(w, `{"title":"Toy","unrelated":"hidden"}`)
-		case "GET /api/images/" + id:
+		case "GET /images/" + id:
 			w.Header().Set("Content-Type", "image/png")
 			_, _ = fmt.Fprint(w, "image")
-		case "GET /api/me":
+		case "GET /me":
 			http.Redirect(w, r, "/unexpected", http.StatusFound)
-		case "GET /api/lists":
+		case "GET /lists":
 			w.WriteHeader(403)
 			_, _ = fmt.Fprintf(w, `{"code":"forbidden","detail":%q}`, key)
 		default:
@@ -308,7 +308,7 @@ func TestOwnerOperations(t *testing.T) {
 		t.Run(tc.command, func(t *testing.T) {
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				body, err := io.ReadAll(r.Body)
-				if err != nil || r.Method != tc.method || r.URL.RequestURI() != "/api"+tc.path || string(body) != tc.body || r.Header.Get("Authorization") != "Bearer "+key {
+				if err != nil || r.Method != tc.method || r.URL.RequestURI() != tc.path || string(body) != tc.body || r.Header.Get("Authorization") != "Bearer "+key {
 					t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 				}
 				if tc.body == "pixels" && r.Header.Get("Content-Type") != "application/octet-stream" {
@@ -371,7 +371,7 @@ func TestExportPDF(t *testing.T) {
 			pdf := []byte("%PDF-1.7\n\xff\x00" + tc.name)
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				raw, err := io.ReadAll(r.Body)
-				if err != nil || r.Method != "POST" || r.URL.RequestURI() != "/api/lists/"+id+"/export-pdf" || r.Header.Get("Authorization") != "Bearer "+key || r.Header.Get("Content-Type") != "application/json" || string(raw) != tc.body {
+				if err != nil || r.Method != "POST" || r.URL.RequestURI() != "/lists/"+id+"/export-pdf" || r.Header.Get("Authorization") != "Bearer "+key || r.Header.Get("Content-Type") != "application/json" || string(raw) != tc.body {
 					t.Error("unexpected export request")
 				}
 				w.Header().Set("Content-Type", "application/pdf")
@@ -540,5 +540,32 @@ func TestDownloadLimits(t *testing.T) {
 			}
 			checkRejectedDownload(t, fmt.Sprintf("download exceeds %d MiB", tc.size), args...)
 		})
+	}
+}
+
+func TestMovedAPI(t *testing.T) {
+	key := setup(t)
+	t.Setenv("MY_WISHES_TOKEN", key)
+	if hosted != "https://api.my-wishes.de" {
+		t.Fatal("wrong hosted default")
+	}
+	for _, html := range []bool{false, true} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/me" {
+				t.Error("wrong path")
+			}
+			if html {
+				w.Header().Set("Content-Type", "text/html")
+				_, _ = fmt.Fprint(w, "<html></html>")
+				return
+			}
+			w.WriteHeader(http.StatusGone)
+			_, _ = fmt.Fprint(w, `{"code":"api_moved"}`)
+		}))
+		t.Cleanup(srv.Close)
+		diag := runCLI(t, 1, "", "whoami", "--server", srv.URL)
+		if !strings.Contains(diag, hosted) || !strings.Contains(diag, "https://wishes.example.com/api") || !strings.Contains(diag, "recreate") {
+			t.Fatal("missing migration instructions")
+		}
 	}
 }

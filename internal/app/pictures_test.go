@@ -29,10 +29,10 @@ type pictureFixture struct {
 	wish  gen.Wish
 }
 
-func newPictures(t *testing.T) pictureFixture {
+func newPictures(t *testing.T, opts ...option) pictureFixture {
 	t.Helper()
 	store := &picturetest.Memory{}
-	e := newEnvWithPictures(t, store)
+	e := newEnvWithPictures(t, store, opts...)
 	owner := e.client()
 	owner.signup("ada@example.com")
 	list := owner.createList("Birthday")
@@ -181,7 +181,7 @@ func TestPictureIsDeletedWithTheWishAndTheList(t *testing.T) {
 
 func TestPictureUploadRefusals(t *testing.T) {
 	t.Parallel()
-	f := newPictures(t)
+	f := newPictures(t, separateAPI)
 	padded := func(n int) []byte {
 		return append(picturetest.PNG(1, 1), make([]byte, n-len(picturetest.PNG(1, 1)))...)
 	}
@@ -232,7 +232,7 @@ func TestPictureUploadRefusals(t *testing.T) {
 
 func TestPictureRefusalsOfTheEdge(t *testing.T) {
 	t.Parallel()
-	f := newPictures(t)
+	f := newPictures(t, separateAPI)
 	png := picturetest.PNG(1, 1)
 
 	anon := f.env.client()

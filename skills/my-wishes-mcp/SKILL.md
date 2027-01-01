@@ -11,7 +11,7 @@ license: Apache-2.0
 - Use only `read` or `write` for MCP. The `full` scope belongs to the REST client described in `my-wishes`.
 
 - The user creates a token under "API keys" in "Your account", which the account menu at the top right opens (`/<locale>/account?panel=api-keys`), and gives it to you. It is shown once. Only a signed-in browser session can manage keys. MCP cannot read or change the profile.
-- Endpoint: `https://<host>/api/mcp`, Streamable HTTP, POST only, JSON answers.
+- Endpoint: `https://api.my-wishes.de/mcp` or on a shared host `https://wishes.example.com/api/mcp`, Streamable HTTP, POST only, JSON answers.
 - Send `Authorization: Bearer <token>` on every request. Send no `Origin` header.
 - Send `Content-Type: application/json` and `Accept: application/json, text/event-stream`.
 - A 401 means the token is missing, wrong or revoked. Ask the user for a new one.

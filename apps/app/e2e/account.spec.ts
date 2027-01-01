@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { secureApp } from './https'
 import {
+  tinyPng,
   accountPanel,
   actionDialog,
   apiOrigin,
@@ -232,4 +233,50 @@ test('invalid deletion fragments never offer confirmation', async ({ page }) => 
   await expect(page.getByText(/link no longer works/)).toBeVisible()
   await expect(page).toHaveURL(/account-deletion$/)
   await expect(button(page, 'Delete account for good')).toHaveCount(0)
+})
+
+test('HTTPS separates application and API cookies', async ({ request, baseURL }) => {
+  test.setTimeout(90000)
+  await request.post(apiOrigin + '/__mock/reset')
+  await secureApp(
+    baseURL!,
+    async (page) => {
+      const context = page.context()
+      context.setDefaultTimeout(12000)
+      const csrf = '__Host-wishlist_csrf'
+      await context.addCookies([
+        { name: csrf, value: 'old', domain: 'app.wishes.test', path: '/', secure: true },
+      ])
+      await signUp(page)
+      await page.reload()
+      await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+      const cookies = await context.cookies()
+      expect(cookies.find((c) => c.name === '__Host-wishlist_session')?.domain).toBe('api.wishes.test')
+      const proofs = cookies.filter((c) => c.name === csrf)
+      expect(proofs).toHaveLength(2)
+      expect(proofs.every((c) => c.secure && c.value !== 'old' && c.value === proofs[0]?.value)).toBe(true)
+      const link = await listWithWish(page)
+      const second = await context.newPage()
+      await second.goto(accountPanel('profile'))
+      await second.getByLabel('Upload picture').setInputFiles(tinyPng)
+      await button(second, 'Save picture').click()
+      await expect(button(second, 'Remove picture')).toBeVisible()
+      await second.reload()
+      await expect(button(second, 'Remove picture')).toBeVisible()
+      await second.goto('/en-US/')
+      await signOutOwner(second)
+      await expect.poll(async () => (await context.cookies()).filter((c) => c.name === csrf).length).toBe(0)
+      await page.goto(link)
+      await page.getByRole('button', { name: /^Take this wish/ }).click()
+      await page
+        .getByRole('button', { name: /^Take this wish/ })
+        .last()
+        .click()
+      await expect(page.getByText('You took 1 of this wish')).toBeVisible()
+      await page.reload()
+      await page.getByRole('button', { name: /Give it back/ }).click()
+      await expect(page.getByText('You took')).toHaveCount(0)
+    },
+    true,
+  )
 })

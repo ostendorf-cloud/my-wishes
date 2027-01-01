@@ -62,11 +62,11 @@ app.kubernetes.io/part-of: my-wishes
 {{- end }}
 
 {{/*
-The one host of the application. The API refuses to start without an allowed host and an allowed origin,
+The host of the app. The API refuses to start without an allowed host and an allowed origin,
 and both follow the host, so the chart needs it always.
 */}}
 {{- define "my-wishes.host" -}}
-{{- required "set host: the one host name of the app and the API" .Values.host -}}
+{{- required "set host: the host name of the app" .Values.host -}}
 {{- end }}
 
 {{/*
@@ -248,7 +248,25 @@ true
 
 {{/* The address the provider returns the browser to. The operator registers it at the provider. */}}
 {{- define "my-wishes.oidcRedirectUrl" -}}
-{{ printf "https://%s%s/auth/oidc/callback" (include "my-wishes.host" .) (include "my-wishes.apiPath" .) }}
+{{ printf "%s/auth/oidc/callback" (include "my-wishes.apiBase" .) }}
+{{- end }}
+
+{{- define "my-wishes.apiHost" -}}
+{{- $host := .Values.api.host -}}
+{{- if and $host (has (lower $host) (list (lower .Values.host) (lower .Values.docs.host) (lower .Values.landing.host))) -}}
+{{- fail "api.host must differ from host, docs.host and landing.host" -}}
+{{- end -}}
+{{- default (include "my-wishes.host" .) $host -}}
+{{- end }}
+
+{{- define "my-wishes.apiUrl" -}}
+{{- if .Values.api.host -}}
+{{- printf "https://%s" (include "my-wishes.apiHost" .) -}}
+{{- end -}}
+{{- end }}
+
+{{- define "my-wishes.apiBase" -}}
+{{- default (printf "https://%s%s" (include "my-wishes.host" .) (include "my-wishes.apiPath" .)) (include "my-wishes.apiUrl" .) -}}
 {{- end }}
 
 {{/*

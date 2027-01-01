@@ -3,7 +3,7 @@
 /** Settings that differ per deployment. They load at start from `/config.json`. */
 export interface RuntimeSettings {
   /**
-   * Origin of the API, for example `http://localhost:8080`. Empty when the API lives on the same host
+   * Full API base, for example `http://localhost:8080`. Empty when the API lives on the same host
    * as the app, below `/api`. No trailing slash.
    */
   api_url: string

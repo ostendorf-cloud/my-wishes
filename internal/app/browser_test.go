@@ -106,7 +106,8 @@ func TestSharedBrowserAccounts(t *testing.T) {
 func TestSharedProviderReturn(t *testing.T) {
 	t.Parallel()
 	p := newFakeProvider(t)
-	e := newEnv(t, withOIDC(p), func(cfg *config.Config) {
+	p.redirect = "https://api.wishes.test/auth/oidc/callback"
+	e := newEnv(t, withOIDC(p), separateAPI, func(cfg *config.Config) {
 		cfg.SignupEnabled = false
 		cfg.OIDC.Kind = "keycloak"
 		cfg.OIDC.RequiredClaim = "groups"
@@ -905,5 +906,34 @@ func TestRealmProfileImport(t *testing.T) {
 	e.server.Close()
 	if contains(logs.Bytes(), "private-avatar.png") {
 		t.Fatal("picture URL logged")
+	}
+}
+
+func TestSeparateAPISession(t *testing.T) {
+	t.Parallel()
+	c := newEnv(t, separateAPI).client()
+	signup := c.post("/v1/accounts", map[string]string{"email": "owner@example.test", "password": password})
+	proof := signup.Header.Get("X-CSRF-Token")
+	if signup.Status != 201 || proof == "" || proof != c.cookies["wishlist_csrf"].Value {
+		t.Fatal("missing sign-up proof")
+	}
+	if res := c.get("/me"); res.Status != 200 || res.Header.Get("X-CSRF-Token") != proof {
+		t.Fatal("session proof changed")
+	}
+	c.noCSRF = true
+	if c.post("/lists", map[string]string{"title": "Test"}).Status != 403 {
+		t.Fatal("accepted missing proof")
+	}
+	if res := c.send(http.MethodPost, "/lists", strings.NewReader("{}"), "application/json", http.Header{"X-Csrf-Token": {"wrong"}}); res.Status != 403 {
+		t.Fatal("accepted wrong proof")
+	}
+	c.noCSRF = false
+	c.origin = "https://elsewhere.example"
+	if res := c.delete("/v1/sessions/current"); res.Status != 403 || res.Header.Values("X-CSRF-Token") != nil {
+		t.Fatal("foreign origin")
+	}
+	c.origin = origin
+	if res := c.delete("/v1/sessions/current"); res.Status != 204 || len(res.Header.Values("X-CSRF-Token")) != 1 || res.Header.Get("X-CSRF-Token") != "" {
+		t.Fatal("sign-out did not clear the proof")
 	}
 }

@@ -262,7 +262,7 @@ function handle(
       body: { attempt_id: attempt, authorization_url: 'https://provider.example/authorize' },
     }
   }
-  if (path === '/api/v1/oidc/results') {
+  if (path === '/v1/oidc/results') {
     const kind = providerAttempts.get(String(body.attempt_id))
     providerAttempts.delete(String(body.attempt_id))
     if (!kind) return problem(410, 'oidc_stale')
@@ -299,16 +299,16 @@ function handle(
         body: { kind: 'login', challenge, expires_at: new Date(Date.now() + 300000).toISOString() },
       }
     }
-    const result = handle('GET', '/api/auth/oidc/login', {}, request, rawBody)
+    const result = handle('GET', '/auth/oidc/login', {}, request, rawBody)
     const owner = owners.find((o) => o.email === 'oidc@example.com')!
     linked.add(owner.id)
     return { status: 200, body: ownerBody(owner), cookies: result.cookies }
   }
-  if (path === '/api/v1/accounts/current/oidc/unlink' && ownerId) {
+  if (path === '/v1/accounts/current/oidc/unlink' && ownerId) {
     linked.delete(ownerId)
     return { status: 204 }
   }
-  if (path === '/api/v1/sign-in-methods')
+  if (path === '/v1/sign-in-methods')
     return {
       status: 200,
       body: {
@@ -319,13 +319,13 @@ function handle(
         providers: oidc === 'off' ? [] : [{ id: 'keycloak', display_name: 'Example ID', kind: 'keycloak' }],
       },
     }
-  if (path === '/api/v1/sessions/complete') {
+  if (path === '/v1/sessions/complete') {
     const key = String(body.challenge)
     const account = owners.find((o) => o.id === challenges.get(key))
     if (!account) return problem(401, 'unauthorized')
     const response = handle(
       'POST',
-      '/api/auth/login',
+      '/auth/login',
       {
         email: account.email,
         password: account.password,
@@ -338,7 +338,7 @@ function handle(
     if (response.status === 200) challenges.delete(key)
     return response
   }
-  if (path === '/api/v1/sessions' && method === 'GET') {
+  if (path === '/v1/sessions' && method === 'GET') {
     if (!ownerId) return problem(401, 'unauthorized')
     const now = new Date().toISOString()
     const items = [...sessions]
@@ -358,32 +358,32 @@ function handle(
       },
     }
   }
-  if (path === '/api/v1/sessions/logout-all' && method === 'POST') {
+  if (path === '/v1/sessions/logout-all' && method === 'POST') {
     if (!ownerId) return problem(401, 'unauthorized')
     if (!jar.wishlist_csrf || request.headers['x-csrf-token'] !== jar.wishlist_csrf)
       return problem(403, 'forbidden')
     for (const [key, id] of sessions) if (id === ownerId) sessions.delete(key)
-    path = '/api/auth/logout'
+    path = '/auth/logout'
   }
-  if (path === '/api/v1/sessions') {
+  if (path === '/v1/sessions') {
     const account = owners.find((o) => o.email === body.email && o.password === body.password)
     if (account?.totp?.confirmed) {
       const challenge = randomUUID()
       challenges.set(challenge, account.id)
       return { status: 202, body: { challenge, expires_at: new Date(Date.now() + 300000).toISOString() } }
     }
-    path = '/api/auth/login'
+    path = '/auth/login'
   }
-  if (path === '/api/v1/accounts') path = '/api/auth/signup'
-  if (path === '/api/v1/sessions/current') path = writing ? '/api/auth/logout' : '/api/me'
-  const profile = '/api/v1/accounts/current/profile'
+  if (path === '/v1/accounts') path = '/auth/signup'
+  if (path === '/v1/sessions/current') path = writing ? '/auth/logout' : '/me'
+  const profile = '/v1/accounts/current/profile'
   if (path === profile || path === profile + '/picture' || path.includes('/pictures/')) {
     const owner = owners.find((o) => o.id === ownerId)
     if (!owner) return problem(401, 'unauthorized')
     if (writing && (!jar.wishlist_csrf || request.headers['x-csrf-token'] !== jar.wishlist_csrf))
       return problem(403, 'forbidden')
     if (path.includes('/pictures/')) {
-      if (!owner.avatar || path !== '/api/v1/accounts/' + owner.id + '/pictures/' + owner.avatar.version)
+      if (!owner.avatar || path !== '/v1/accounts/' + owner.id + '/pictures/' + owner.avatar.version)
         return problem(404, 'missing')
       return {
         status: 200,
@@ -413,7 +413,7 @@ function handle(
       },
     }
   }
-  if (path === '/api/v1/accounts/current/sign-in-methods') {
+  if (path === '/v1/accounts/current/sign-in-methods') {
     const o = owners.find((o) => o.id === ownerId)
     if (!o) return problem(401, 'unauthorized')
     return {
@@ -439,12 +439,12 @@ function handle(
       },
     }
   }
-  if (path === '/api/v1/accounts/current/email-confirmation') return { status: 202 }
-  if (path === '/api/v1/email-confirmations/confirm') {
+  if (path === '/v1/accounts/current/email-confirmation') return { status: 202 }
+  if (path === '/v1/email-confirmations/confirm') {
     verified = owners[0]!.id
     return { status: 204 }
   }
-  if (path.startsWith('/api/v1/account-deletions/')) {
+  if (path.startsWith('/v1/account-deletions/')) {
     const target = owners.find((o) => o.id === pendingDeletion)
     if (!target || body.token !== 'A'.repeat(43)) return problem(400, 'invalid')
     if (path.endsWith('/preview'))
@@ -453,8 +453,8 @@ function handle(
     pendingDeletion = ''
     return { status: 202, body: { status: 'accepted' } }
   }
-  if (path.startsWith('/api/v1/accounts/current/')) {
-    const op = path.slice('/api/v1/accounts/current/'.length)
+  if (path.startsWith('/v1/accounts/current/')) {
+    const op = path.slice('/v1/accounts/current/'.length)
     if (op === 'deletion' && ownerId) {
       if (method === 'GET')
         return {
@@ -477,7 +477,7 @@ function handle(
       deletion: 'delete',
       password: 'password',
     }
-    const target = op.startsWith('api-keys') ? op.replace('api-keys', '/api/tokens') : '/api/me/' + routes[op]
+    const target = op.startsWith('api-keys') ? op.replace('api-keys', '/tokens') : '/me/' + routes[op]
     if (op === 'deletion' && ownerId && linked.has(ownerId) && body.challenge === 'A'.repeat(43))
       body.email = 'oidc@example.com'
     const answer = handle(
@@ -504,11 +504,11 @@ function handle(
     if (op === 'deletion') return { ...answer, status: 202, body: { status: 'accepted' } }
     return answer
   }
-  if (path === '/api/auth/signup') {
+  if (path === '/auth/signup') {
     if (method === 'GET') return { status: 200, body: { enabled: signupOpen } }
     if (!signupOpen) return problem(403, 'signup_closed')
   }
-  if (path === '/api/auth/signup' || path === '/api/auth/login') {
+  if (path === '/auth/signup' || path === '/auth/login') {
     const email = String(body.email ?? '').trim()
     const password = String(body.password ?? '')
     const errors: { field: string; code: string }[] = []
@@ -521,7 +521,7 @@ function handle(
       owner = { id: randomUUID(), email, password, totp: null }
       owners.push(owner)
     } else if (!owner || owner.password !== password) {
-      return problem(401, path.startsWith('/api/auth/') ? 'unauthorized' : 'unauthenticated')
+      return problem(401, path.startsWith('/auth/') ? 'unauthorized' : 'unauthenticated')
     } else if (owner.totp?.confirmed) {
       const code = typeof body.code === 'string' ? body.code.replaceAll(' ', '') : ''
       const recovery = typeof body.recovery_code === 'string' ? body.recovery_code : ''
@@ -546,10 +546,10 @@ function handle(
     }
   }
 
-  if (path === '/api/auth/oidc') {
+  if (path === '/auth/oidc') {
     return { status: 200, body: { enabled: oidc !== 'off', name: oidc === 'off' ? '' : 'Example ID' } }
   }
-  if (path === '/api/auth/oidc/login') {
+  if (path === '/auth/oidc/login') {
     if (oidc === 'off') return problem(404, 'not_found')
     // The real flow goes through the provider and the callback. The mock answers as the callback does at the end.
     const locale =
@@ -579,21 +579,21 @@ function handle(
   }
 
   // The picture of a shared wish. It sets no cookie and does not look at reservations.
-  const sharedPicture = /^\/api\/shared\/([^/]+)\/wishes\/([^/]+)\/picture$/.exec(path)
+  const sharedPicture = /^\/shared\/([^/]+)\/wishes\/([^/]+)\/picture$/.exec(path)
   if (sharedPicture) {
     const list = lists.find((l) => l.share_token === sharedPicture[1])
     const wish = wishes.find((w) => w.id === sharedPicture[2] && w.listId === list?.id && !w.archived)
     return pictureAnswer(wish, request)
   }
 
-  const sharedImage = /^\/api\/shared\/([^/]+)\/images\/([^/]+)$/.exec(path)
+  const sharedImage = /^\/shared\/([^/]+)\/images\/([^/]+)$/.exec(path)
   if (sharedImage) {
     const list = lists.find((l) => l.share_token === sharedImage[1])
     const shown = wishes.some((w) => w.listId === list?.id && !w.archived && w.image_id === sharedImage[2])
     return shown ? { status: 200, image: picture } : problem(404, 'not_found')
   }
   const shared =
-    /^\/api\/shared\/([^/]+)(?:\/wishes\/([^/]+)\/(reservation|pledge|comments)(?:\/([^/]+))?)?$/.exec(path)
+    /^\/shared\/([^/]+)(?:\/wishes\/([^/]+)\/(reservation|pledge|comments)(?:\/([^/]+))?)?$/.exec(path)
   if (shared) {
     const list = lists.find((l) => l.share_token === shared[1])
     if (!list) return problem(404, 'not_found')
@@ -684,7 +684,7 @@ function handle(
 
   // Everything else is the owner.
   if (!ownerId) return problem(401, 'unauthenticated')
-  if (path === '/api/auth/logout') {
+  if (path === '/auth/logout') {
     if (jar.wishlist_csrf !== undefined && request.headers['x-csrf-token'] !== jar.wishlist_csrf)
       return problem(403, 'forbidden')
     sessions.delete(jar.wishlist_session ?? '')
@@ -695,10 +695,10 @@ function handle(
   }
   if (writing && request.headers['x-csrf-token'] !== jar.wishlist_csrf) return problem(403, 'forbidden')
 
-  if (path === '/api/me') {
+  if (path === '/me') {
     return { status: 200, body: ownerBody(owners.find((o) => o.id === ownerId)!) }
   }
-  if (path === '/api/me/totp/setup') {
+  if (path === '/me/totp/setup') {
     const owner = owners.find((o) => o.id === ownerId)!
     if (owner.password === '') return problem(409, 'conflict')
     if (owner.totp?.confirmed) return problem(409, 'totp_enabled')
@@ -711,7 +711,7 @@ function handle(
       },
     }
   }
-  if (path === '/api/me/totp/confirm') {
+  if (path === '/me/totp/confirm') {
     const owner = owners.find((o) => o.id === ownerId)!
     if (!owner.totp || owner.totp.confirmed) return problem(409, 'totp_not_pending')
     if (String(body.code ?? '').replaceAll(' ', '') !== mockCode) return problem(401, 'totp_invalid')
@@ -721,7 +721,7 @@ function handle(
       if (id === ownerId && token !== jar.wishlist_session) sessions.delete(token)
     return { status: 200, body: { codes: owner.totp.recovery } }
   }
-  if (path === '/api/me/totp/disable') {
+  if (path === '/me/totp/disable') {
     const owner = owners.find((o) => o.id === ownerId)!
     if (owner.password !== body.password) return problem(401, 'unauthenticated')
     if (!owner.totp?.confirmed) return problem(409, 'conflict')
@@ -734,7 +734,7 @@ function handle(
     owner.totp = null
     return { status: 204 }
   }
-  if (path === '/api/me/password' && method === 'POST') {
+  if (path === '/me/password' && method === 'POST') {
     const owner = owners.find((o) => o.id === ownerId)!
     const refusal = confirmChange(owner, body)
     if (refusal) return refusal
@@ -743,7 +743,7 @@ function handle(
       if (id === ownerId && token !== jar.wishlist_session) sessions.delete(token)
     return { status: 204 }
   }
-  if (path === '/api/me/delete' && method === 'POST') {
+  if (path === '/me/delete' && method === 'POST') {
     const refusal = confirmDeletion(
       owners.find((o) => o.id === ownerId)!,
       body,
@@ -755,7 +755,7 @@ function handle(
       cookies: ['wishlist_session=; Path=/; Max-Age=0', 'wishlist_csrf=; Path=/; Max-Age=0'],
     }
   }
-  if (path === '/api/wish-previews' && method === 'POST') {
+  if (path === '/wish-previews' && method === 'POST') {
     const link = String(body.url ?? '')
     if (!/^https?:\/\//.test(link))
       return problem(400, 'validation_failed', [{ field: 'url', code: 'invalid_format' }])
@@ -779,7 +779,7 @@ function handle(
     }
     return { status: 200, body: found }
   }
-  const pictureLink = /^\/api\/wishes\/([^/]+)\/picture-link$/.exec(path)
+  const pictureLink = /^\/wishes\/([^/]+)\/picture-link$/.exec(path)
   if (pictureLink && method === 'POST') {
     const link = URL.parse(String(body.picture_url ?? ''))
     if (!link || !['http:', 'https:'].includes(link.protocol))
@@ -793,8 +793,8 @@ function handle(
     wish.image_id = null
     return { status: 200, body: publicWish(wish) }
   }
-  if (path === `/api/images/${imageId}` && method === 'GET') return { status: 200, image: picture }
-  if (path === '/api/tokens') {
+  if (path === `/images/${imageId}` && method === 'GET') return { status: 200, image: picture }
+  if (path === '/tokens') {
     if (method === 'GET') {
       return {
         status: 200,
@@ -824,14 +824,14 @@ function handle(
       body: { ...rest, last_used_at: undefined, token: `wl_${randomUUID().replaceAll('-', '')}` },
     }
   }
-  const tokenRoute = /^\/api\/tokens\/([^/]+)$/.exec(path)
+  const tokenRoute = /^\/tokens\/([^/]+)$/.exec(path)
   if (tokenRoute && method === 'DELETE') {
     const token = apiTokens.find((t) => t.id === tokenRoute[1] && t.ownerId === ownerId)
     if (!token) return problem(404, 'not_found')
     apiTokens = apiTokens.filter((t) => t !== token)
     return { status: 204 }
   }
-  if (path === '/api/mcp/refusals') {
+  if (path === '/mcp/refusals') {
     return {
       status: 200,
       body: {
@@ -842,7 +842,7 @@ function handle(
     }
   }
   const mine = (list: List | undefined) => (list && list.ownerId === ownerId ? list : undefined)
-  if (path === '/api/lists') {
+  if (path === '/lists') {
     if (method === 'GET')
       return { status: 200, body: { items: lists.filter((l) => l.ownerId === ownerId).map(publicList) } }
     if (!String(body.title ?? '').trim())
@@ -862,7 +862,7 @@ function handle(
     lists.push(list)
     return { status: 201, body: publicList(list) }
   }
-  const commentRoute = /^\/api\/comments\/([^/]+)(\/answers)?$/.exec(path)
+  const commentRoute = /^\/comments\/([^/]+)(\/answers)?$/.exec(path)
   if (commentRoute) {
     const comment = comments.find((c) => c.id === commentRoute[1])
     const wish = wishes.find((w) => w.id === comment?.wishId)
@@ -882,7 +882,7 @@ function handle(
     }
     return problem(404, 'not_found')
   }
-  const listRoute = /^\/api\/lists\/([^/]+)(\/share|\/wishes|\/comments|\/export-pdf)?$/.exec(path)
+  const listRoute = /^\/lists\/([^/]+)(\/share|\/wishes|\/comments|\/export-pdf)?$/.exec(path)
   if (listRoute) {
     const list = mine(lists.find((l) => l.id === listRoute[1]))
     if (!list) return problem(404, 'not_found')
@@ -952,7 +952,7 @@ function handle(
       return { status: 204 }
     }
   }
-  const pictureRoute = /^\/api\/wishes\/([^/]+)\/picture$/.exec(path)
+  const pictureRoute = /^\/wishes\/([^/]+)\/picture$/.exec(path)
   if (pictureRoute) {
     const wish = wishes.find((w) => w.id === pictureRoute[1])
     if (!wish || !mine(lists.find((l) => l.id === wish.listId))) return problem(404, 'not_found')
@@ -972,7 +972,7 @@ function handle(
       return { status: 200, body: publicWish(wish) }
     }
   }
-  const wishRoute = /^\/api\/wishes\/([^/]+)$/.exec(path)
+  const wishRoute = /^\/wishes\/([^/]+)$/.exec(path)
   if (wishRoute) {
     const wish = wishes.find((w) => w.id === wishRoute[1])
     if (!wish || !mine(lists.find((l) => l.id === wish.listId))) return problem(404, 'not_found')
@@ -1175,6 +1175,14 @@ export const mockApi = createServer(async (request, response) => {
   try {
     const raw = await readRaw(request)
     const answer = handle(method, url.pathname, parseBody(raw, url.pathname), request, raw)
+    if (request.headers.origin === appOrigin) {
+      const csrf = answer.cookies
+        ?.find((c) => c.startsWith('wishlist_csrf='))
+        ?.split(';')[0]
+        ?.slice('wishlist_csrf='.length)
+      response.setHeader('X-CSRF-Token', csrf ?? cookiesOf(request).wishlist_csrf ?? '')
+      response.setHeader('Access-Control-Expose-Headers', 'X-CSRF-Token')
+    }
     send(response, answer, request.headers['x-split-body'] === 'yes')
   } catch (error) {
     console.error(error)

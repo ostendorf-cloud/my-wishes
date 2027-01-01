@@ -78,6 +78,13 @@ serviceMonitorInterval: "15s"
 serviceMonitorLabels:
   release: prometheus
 api:
+  host: "api.example.com"
+  ingress:
+    annotations:
+      example.com/annotation: "api"
+    tls:
+      - secretName: api-tls
+        hosts: ["api.example.com"]
   image:
     digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
   replicaCount: 2
@@ -159,7 +166,7 @@ docs:
   enabled: true
   host: "docs.example.com"
   path: ""
-  apiUrl: "https://wishes.example.com"
+  apiUrl: "https://api.example.com"
   image:
     digest: "sha256:2222222222222222222222222222222222222222222222222222222222222222"
   replicaCount: 2

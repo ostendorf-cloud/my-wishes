@@ -50,9 +50,9 @@ spec:
               protocol: TCP
           env:
             {{- include "my-wishes.staticListenEnv" . | nindent 12 }}
-            # Empty: the browser calls the API on the same host below the API path.
+            # Empty without api.host: the browser then calls the API on the same host below the API path.
             - name: STATIC_SERVER_VAR_API_URL
-              value: ""
+              value: {{ include "my-wishes.apiUrl" . | quote }}
             {{- with include "my-wishes.legalEnv" . }}
             {{- . | nindent 12 }}
             {{- end }}

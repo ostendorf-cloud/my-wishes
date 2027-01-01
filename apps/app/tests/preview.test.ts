@@ -99,7 +99,7 @@ describe('imageUrl', () => {
   })
   it('uses the API address of the settings', () => {
     expect(imageUrl('https://api.example/', 'https://app.example', 'abc')).toBe(
-      'https://api.example/api/images/abc',
+      'https://api.example/images/abc',
     )
   })
   it('points a guest to the picture below the share token', () => {

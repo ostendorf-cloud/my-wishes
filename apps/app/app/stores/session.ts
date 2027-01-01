@@ -8,7 +8,17 @@ import { ApiError } from '@my-wishes/api-client'
 // Client state of the session. Filled from GET /me.
 export const useSessionStore = defineStore('session', () => {
   const owner = ref<Owner | null>(null)
-  const identity = sessionProfile()
+  const { $settings, $accounts: accounts } = useNuxtApp()
+  const identity = sessionProfile($settings.api_url, async (id, version) => {
+    const { data } = await accountClient(accounts).GET(
+      '/v1/accounts/{account_id}/pictures/{picture_version}',
+      {
+        params: { path: { account_id: id, picture_version: version } },
+        parseAs: 'blob',
+      },
+    )
+    return data
+  })
   const generation = ref(0)
   const loaded = ref(false)
   let pending: Promise<Owner | null> | null = null
