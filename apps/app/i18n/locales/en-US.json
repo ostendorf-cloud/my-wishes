@@ -5,7 +5,6 @@
   },
   "nav": {
     "lists": "Your lists",
-    "settings": "Settings",
     "userMenu": "Account menu"
   },
   "auth": {
@@ -239,7 +238,6 @@
     "pictureUrlHint": "The address of the picture file, not of the product page. The server downloads the picture once when you save."
   },
   "tokens": {
-    "title": "API tokens",
     "lead": "For MCP, read lets an assistant view lists and wishes. With write it can also edit them. Only full opens the REST API for the command line and allows sharing and deleting lists.",
     "refusedHeading": "Refused calls",
     "refusedText": "Refused MCP calls stay visible for 90 days. You see the tool and the reason.",
@@ -323,12 +321,31 @@
     "newTab": "(opens in a new tab)"
   },
   "settings": {
-    "title": "Settings",
     "totp": {
       "fileName": "my-wishes-recovery-codes.txt"
     },
     "passwordHelp": "Changing your password ends all sessions. Your API tokens stay valid.",
     "manageTokens": "Go to API tokens"
+  },
+  "account": {
+    "title": "Your account",
+    "lead": "Everything that belongs to you.",
+    "signIn": "Sign-in",
+    "devices": "Signed-in devices",
+    "appearance": "Language and appearance",
+    "data": "Access and data",
+    "editProfile": "Edit profile",
+    "passkeys": "Passkeys",
+    "passwordSet": "Password set",
+    "secondFactor": "Second factor",
+    "secondFactorText": "Code from an app",
+    "linked": "Linked sign-ins",
+    "linkedNone": "None linked",
+    "keyCount": "None active | {n} active | {n} active",
+    "created": "created {date}",
+    "deleteNow": "Immediate and permanent",
+    "deleteByEmail": "With confirmation by email",
+    "deletePending": "Waiting for your confirmation"
   },
   "accounts": {
     "login": "Sign in",

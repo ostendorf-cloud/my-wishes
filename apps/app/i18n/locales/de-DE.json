@@ -5,7 +5,6 @@
   },
   "nav": {
     "lists": "Deine Listen",
-    "settings": "Einstellungen",
     "userMenu": "Kontomenü"
   },
   "auth": {
@@ -239,7 +238,6 @@
     "pictureUrlHint": "Die Adresse der Bilddatei, nicht der Produktseite. Der Server lädt das Bild beim Speichern einmal herunter."
   },
   "tokens": {
-    "title": "API-Token",
     "lead": "Für MCP liest read deine Listen und Wünsche. Mit write kann ein Assistent sie auch bearbeiten. Nur full öffnet die REST-API für die Kommandozeile und erlaubt auch das Teilen und Löschen von Listen.",
     "refusedHeading": "Abgelehnte Aufrufe",
     "refusedText": "Abgelehnte MCP-Aufrufe bleiben 90 Tage sichtbar. Du siehst das Werkzeug und den Grund.",
@@ -323,12 +321,31 @@
     "newTab": "(öffnet in einem neuen Tab)"
   },
   "settings": {
-    "title": "Einstellungen",
     "totp": {
       "fileName": "my-wishes-wiederherstellungscodes.txt"
     },
     "passwordHelp": "Wenn du dein Passwort änderst, enden alle Sitzungen. Deine API-Tokens bleiben gültig.",
     "manageTokens": "Zu den API-Tokens"
+  },
+  "account": {
+    "title": "Dein Konto",
+    "lead": "Alles, was zu dir gehört.",
+    "signIn": "Anmeldung",
+    "devices": "Angemeldete Geräte",
+    "appearance": "Sprache und Aussehen",
+    "data": "Zugriff und Daten",
+    "editProfile": "Profil bearbeiten",
+    "passkeys": "Passkeys",
+    "passwordSet": "Passwort festgelegt",
+    "secondFactor": "Zweiter Faktor",
+    "secondFactorText": "Code aus einer App",
+    "linked": "Verbundene Anmeldungen",
+    "linkedNone": "Keine verbunden",
+    "keyCount": "Keine aktiv | {n} aktiv | {n} aktiv",
+    "created": "erstellt am {date}",
+    "deleteNow": "Sofort und endgültig",
+    "deleteByEmail": "Mit Bestätigung per E-Mail",
+    "deletePending": "Wartet auf deine Bestätigung"
   },
   "accounts": {
     "login": "Anmelden",

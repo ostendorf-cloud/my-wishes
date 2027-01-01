@@ -3,6 +3,8 @@
 import { expectIcons } from './brand.ts'
 import { expectFooterVersion } from './footer-version.ts'
 import {
+  accountPanel,
+  actionDialog,
   addWish,
   enableFactor,
   enterCode,
@@ -90,9 +92,10 @@ test('an owner who signs in only through the provider can set up a second factor
   await request.post(`${apiOrigin}/__mock/oidc?mode=on`)
   await providerLogin(page)
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
-  await page.goto('/en-US/account/security')
+  await page.goto(accountPanel('second-factor'))
   await expect(button(page, 'Set up an authenticator')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Change password' })).toHaveCount(0)
+  await button(page, 'Close').click()
+  await expect(page.getByRole('button', { name: /^Password/ })).toHaveCount(0)
 })
 
 test.describe('provider errors', () => {
@@ -370,7 +373,7 @@ test('an owner creates a token, sees it once and revokes it', async ({ page, con
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await signUp(page)
   await page.goto('/en-US/settings?tab=tokens')
-  await expect(page.getByRole('heading', { name: 'API tokens' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'API keys' })).toBeVisible()
   await expect(page.getByText('You have no active API tokens.')).toBeVisible()
   await expect(page.getByText('No refused calls')).toBeVisible()
   await expectAccessible(page)
@@ -379,7 +382,7 @@ test('an owner creates a token, sees it once and revokes it', async ({ page, con
   await page.getByLabel('Token name').fill('Notes assistant')
   await page.getByLabel('Scope').fill('write')
   await submit(page, 'Create API token')
-  const panel = page.getByRole('dialog')
+  const panel = actionDialog(page)
   await expect(panel).toContainText('appears only once')
   const secret = (await panel.innerText()).match(/wl_[0-9a-f]{32}/)?.[0]
   expect(!!secret).toBe(true)
@@ -1361,11 +1364,12 @@ test('password sign-in preserves an encoded query and fragment', async ({ page }
   await button(page, 'Sign in').click()
   await expect(page).toHaveURL(
     (url) =>
-      url.pathname === '/en-US/account/profile/' &&
+      url.pathname === '/en-US/account' &&
+      url.searchParams.get('panel') === 'profile' &&
       url.searchParams.get('filter') === 'a/b' &&
       url.hash === '#name',
   )
-  await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Edit profile' })).toBeVisible()
 })
 
 test('a provider ignores an external return destination', async ({ page, request }) => {
@@ -1388,8 +1392,8 @@ test('provider sign-in returns once to the profile path despite an encoded query
   })
   await page.goto(profileLogin)
   await button(page, 'Sign in with Example ID').click()
-  await expect(page).toHaveURL(/\/en-US\/account\/profile\/$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible()
+  await expect(page).toHaveURL(/\/en-US\/account\?panel=profile$/)
+  await expect(page.getByRole('dialog', { name: 'Edit profile' })).toBeVisible()
   expect(starts).toBe(1)
   expect(exchanges).toBe(1)
 })
@@ -1413,8 +1417,8 @@ test('a directory return asks for the factor inline and redeems only once', asyn
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await enterCode(page)
   await button(page, 'Confirm sign-in').click()
-  await expect(page).toHaveURL(/\/en-US\/account\/profile\/$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible()
+  await expect(page).toHaveURL(/\/en-US\/account\?panel=profile$/)
+  await expect(page.getByRole('dialog', { name: 'Edit profile' })).toBeVisible()
   await page.goto('/account/return/')
   await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible()
   expect(exchanges).toBe(1)

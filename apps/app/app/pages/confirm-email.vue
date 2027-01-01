@@ -26,9 +26,7 @@ watch(
       <h1 class="text-2xl font-semibold">{{ t('accounts.confirmEmail') }}</h1>
       <AccountPanel v-if="link" :key="revision" mode="confirm" :link="link" />
       <p v-else>{{ t('accounts.invalidLink') }}</p>
-      <NuxtLink class="underline" :to="localePath('/account/security')">{{
-        t('accounts.security')
-      }}</NuxtLink>
+      <NuxtLink class="underline" :to="localePath('/account')">{{ t('account.title') }}</NuxtLink>
     </section>
   </CustomPageFrame>
 </template>

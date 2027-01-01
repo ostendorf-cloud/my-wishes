@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { secureApp } from './https'
 import {
+  accountPanel,
+  actionDialog,
   apiOrigin,
   signOutOwner,
   button,
@@ -18,7 +20,7 @@ import {
 const action = 'Delete account'
 test('a password confirms deletion and all sessions end', async ({ page }) => {
   await signUp(page)
-  await page.goto('/en-US/settings?tab=data')
+  await page.goto(accountPanel('delete'))
   let sent = 0
   page.on('request', (req) => {
     if (req.method() === 'POST' && req.url().endsWith('/current/deletion')) sent++
@@ -44,7 +46,7 @@ test('a password confirms deletion and all sessions end', async ({ page }) => {
 test('deletion with an enrolled factor and a recovery code', async ({ page }) => {
   await signUp(page)
   await enableFactor(page)
-  await page.goto('/en-US/settings?tab=data')
+  await page.goto(accountPanel('delete'))
   await button(page, action).click()
   await button(page, 'Recovery code').click()
   await page.getByLabel('Current password').fill('correct horse battery')
@@ -56,7 +58,7 @@ test('a provider owner confirms deletion with a fresh provider sign-in', async (
   await request.post(apiOrigin + '/__mock/oidc')
   await providerLogin(page)
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
-  await page.goto('/en-US/settings?tab=data')
+  await page.goto(accountPanel('delete'))
   await button(page, action).click()
   await submit(page, 'Example ID')
   await expect(page).toHaveURL(/account\/return$/)
@@ -64,7 +66,10 @@ test('a provider owner confirms deletion with a fresh provider sign-in', async (
   await submit(page, action)
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
 })
-test('provider confirmation returns to Data with the pending deletion email', async ({ page, request }) => {
+test('provider confirmation returns to the deletion with the pending deletion email', async ({
+  page,
+  request,
+}) => {
   await request.post(apiOrigin + '/__mock/oidc')
   await request.post(apiOrigin + '/__mock/smtp')
   await providerLogin(page)
@@ -72,26 +77,26 @@ test('provider confirmation returns to Data with the pending deletion email', as
   await page.goto('/en-US/confirm-email#' + 'B'.repeat(43))
   await button(page, 'Confirm email').click()
   await submit(page, 'Confirm email')
-  await expect(page.getByRole('dialog')).toBeHidden()
-  await page.goto('/en-US/settings?tab=data')
+  await expect(actionDialog(page)).toBeHidden()
+  await page.goto(accountPanel('delete'))
   await button(page, action).click()
   await submit(page, 'Example ID')
   await expect(page).toHaveURL(/account\/return$/)
   await submit(page, 'Send link')
-  await expect(page).toHaveURL(/account\/security$/)
+  await expect(page).toHaveURL(/account\?panel=delete$/)
   await expect(page.getByText('We sent an email to oidc@example.com')).toBeVisible()
   await expect(button(page, 'Withdraw request')).toBeVisible()
 })
 test('explicit linking, return to settings and unlinking', async ({ page, request }) => {
   await signUp(page)
   await request.post(apiOrigin + '/__mock/oidc')
-  await page.goto('/en-US/account/security')
+  await page.goto(accountPanel('linked-sign-ins'))
   const connect = button(page, 'Connect Example ID')
   await expect(connect.locator('img:visible')).toBeVisible()
   await connect.click()
   const unlink = page.getByRole('button', { name: /Disconnect.*Example ID/ })
   await expect(unlink).toBeVisible()
-  await expect(button(page, 'Change password')).toBeVisible()
+  await expect(page).toHaveURL(/account\?panel=linked-sign-ins$/)
   await unlink.click()
   await submit(page, 'Disconnect')
   await expect(unlink).toBeHidden()
@@ -108,7 +113,7 @@ test('closed signup hides registration but keeps sign-in available', async ({ pa
 test('a guest taking a wish does not change the deletion warning', async ({ page, browser }) => {
   await signUp(page)
   const link = await listWithWish(page)
-  await page.goto('/en-US/settings?tab=data')
+  await page.goto(accountPanel('delete'))
   await button(page, action).click()
   const dialog = page.getByRole('dialog')
   const text = await dialog.innerText()
@@ -138,14 +143,15 @@ for (const [locale, label] of [
   test('deletion dialog fits a phone in ' + locale, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 })
     await signUp(page)
-    await page.goto('/' + locale + '/settings?tab=data')
+    await page.goto(accountPanel('delete', locale))
     await button(page, label).focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('dialog')).toBeVisible()
     await expectAccessible(page)
     await expectNoSidewaysScroll(page)
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog')).toBeHidden()
+    await expect(actionDialog(page)).toBeHidden()
+    await expect(button(page, label)).toBeFocused()
   })
 }
 
@@ -160,7 +166,6 @@ test('HTTPS binds the owner cookies to the app host and signs out with CSRF', as
     expect(cookies.some((c) => c.name === '__Host-wishlist_session' && c.secure && c.httpOnly)).toBe(true)
     expect(cookies.some((c) => c.name === '__Host-wishlist_csrf' && c.secure && !c.httpOnly)).toBe(true)
     await enableFactor(page)
-    await page.goto('/en-US/settings?tab=data')
     await signOutOwner(page)
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
     await login(page)
@@ -178,14 +183,14 @@ test('verify first, withdraw a pending request and explicitly confirm a new link
 }) => {
   await request.post(apiOrigin + '/__mock/smtp')
   await signUp(page)
-  const data = '/en-US/settings?tab=data'
+  const data = accountPanel('delete')
   await page.goto(data)
   await button(page, action).click()
   await expect(page.getByRole('dialog')).toContainText('deleted at once')
   await button(page, 'Cancel').click()
+  await page.goto(accountPanel('profile'))
   await button(page, 'Send confirmation').click()
-  await submit(page, 'Send confirmation')
-  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(page.getByRole('dialog').getByRole('status').first()).toHaveText(/.+/)
   await page.goto('/en-US/confirm-email#' + 'B'.repeat(43))
   await expect(page).toHaveURL(/confirm-email$/)
   await button(page, 'Confirm email').click()
@@ -216,8 +221,8 @@ test('verify first, withdraw a pending request and explicitly confirm a new link
   await expect(button(page, 'Withdraw request')).toBeVisible()
   await button(other, 'Delete account for good').click()
   await expect(other.getByText(/closed/)).toBeVisible()
-  await other.goto('/en-US/account/profile')
-  await expect(other.getByText('second@example.com', { exact: true })).toBeVisible()
+  await other.goto('/en-US/account')
+  await expect(other.getByText('second@example.com', { exact: true }).first()).toBeVisible()
   await other.close()
   await page.reload()
   await expect(page).toHaveURL(/login/)
