@@ -96,7 +96,7 @@ func New(ctx context.Context, opts Options) (*App, error) {
 		}
 	}
 	authOptions := auth.Options{
-		DB: opts.Pool, Cookies: cookies, Logger: opts.Logger,
+		APIURL: cfg.APIURL, DB: opts.Pool, Cookies: cookies, Logger: opts.Logger,
 		Limiter:         auth.NewLimiter(cfg.AuthAttempts, cfg.AuthWindow, opts.Now),
 		ClientIPHeader:  cfg.ClientIPHeader,
 		AccountsCreated: domain.AccountsCreated,
@@ -139,6 +139,8 @@ func New(ctx context.Context, opts Options) (*App, error) {
 		Metrics:        opts.Metrics,
 		AllowedOrigins: cfg.AllowedOrigins,
 		AllowedHosts:   cfg.AllowedHosts,
+		APIURL:         cfg.APIURL,
+		CSRFCookie:     cookies.CSRFName(),
 		API: Handlers{
 			ownerHandlers: ownerService,
 			guestHandlers: guest.New(guest.Options{

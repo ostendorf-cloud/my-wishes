@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	// APIBasePath is where the API is mounted. The host of the app routes this prefix to the server.
+	// APIBasePath is the internal mount and the public prefix on a single host.
 	APIBasePath = "/api"
 	// MCPPath is where the MCP endpoint is mounted.
 	MCPPath           = APIBasePath + "/mcp"
@@ -87,6 +87,8 @@ type Options struct {
 	Metrics        *Metrics
 	AllowedOrigins []string
 	AllowedHosts   []string
+	APIURL         string
+	CSRFCookie     string
 	// API answers the operations of the contract.
 	API gen.StrictServerInterface
 	// Sessions authenticates the operations that need a session.
@@ -177,12 +179,13 @@ func New(opts Options) (http.Handler, error) {
 		}
 	}
 	return chain(root,
+		publicAPI(opts),
 		recoverMiddleware(),
 		requestIDMiddleware(opts.Logger, opts.NewID),
 		observeMiddleware(opts.Metrics, route),
-		hostMiddleware(opts.AllowedHosts),
+		hostMiddleware(publicHosts(opts)),
 		securityHeadersMiddleware(),
-		corsMiddleware(opts.AllowedOrigins),
+		corsMiddleware(opts),
 		originMiddleware(opts.AllowedOrigins, func(r *http.Request) bool { _, pattern := mux.Handler(r); return bearerRoutes[pattern] }),
 		bodyLimitMiddleware(),
 		lifecycleMiddleware(opts.Lifecycle),

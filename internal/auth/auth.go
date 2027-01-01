@@ -42,6 +42,7 @@ const (
 
 // Options configures a Service.
 type Options struct {
+	APIURL  string
 	Mail    accounts.Mail
 	DB      *pgxpool.Pool
 	Cookies Cookies

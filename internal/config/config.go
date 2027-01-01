@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,6 +59,7 @@ type Config struct {
 	DatabaseURL Secret
 	// DatabaseWait is how long a command waits for the database at start.
 	DatabaseWait time.Duration
+	APIURL       string
 	// AllowedOrigins are the origins of the app, for example https://app.my-wishes.de.
 	AllowedOrigins []string
 	// AllowedHosts are the host names the API answers to, with an optional port.
@@ -167,6 +169,10 @@ func Load(lookup Lookup) (Config, error) {
 		r.fail("ALLOWED_ORIGINS", err)
 	}
 	cfg.AllowedOrigins = origins
+	cfg.APIURL, err = parseAPIURL(r.value("API_URL", ""), origins)
+	if err != nil {
+		r.fail("API_URL", err)
+	}
 
 	hosts, err := parseHosts(splitList(r.value("ALLOWED_HOSTS", "")))
 	if err != nil {
@@ -463,6 +469,25 @@ func isLocal(origin string) bool {
 		return false
 	}
 	return u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1")
+}
+
+func parseAPIURL(raw string, origins []string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	parsed, err := parseOrigins([]string{raw})
+	if err != nil {
+		return "", err
+	}
+	base := parsed[0]
+	_, host, _ := strings.Cut(base, "://")
+	if base != strings.ToLower(raw) || !validHost(host) || (!strings.HasPrefix(base, "https://") && !isLocal(base)) {
+		return "", errors.New("use an HTTPS origin without a path, or HTTP on localhost")
+	}
+	if slices.Contains(origins, base) {
+		return "", errors.New("the API origin must differ from every app origin")
+	}
+	return base, nil
 }
 
 func parseOrigins(list []string) ([]string, error) {

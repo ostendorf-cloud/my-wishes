@@ -3,6 +3,7 @@
 package app_test
 
 import (
+	"cmp"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -28,9 +29,10 @@ const oidcClientID = "my-wishes"
 // fakeProvider is an OpenID Connect provider written by hand. A test decides which claims the ID
 // token of a sign-in carries.
 type fakeProvider struct {
-	t      *testing.T
-	server *httptest.Server
-	key    *rsa.PrivateKey
+	redirect string
+	t        *testing.T
+	server   *httptest.Server
+	key      *rsa.PrivateKey
 
 	mu    sync.Mutex
 	codes map[string]pendingCode
@@ -94,7 +96,7 @@ func (p *fakeProvider) token(w http.ResponseWriter, r *http.Request) {
 	delete(p.codes, r.PostForm.Get("code"))
 	p.mu.Unlock()
 	sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
-	if !ok || base64.RawURLEncoding.EncodeToString(sum[:]) != pending.challenge || r.PostForm.Get("redirect_uri") != oidcRedirect {
+	if !ok || base64.RawURLEncoding.EncodeToString(sum[:]) != pending.challenge || r.PostForm.Get("redirect_uri") != cmp.Or(p.redirect, oidcRedirect) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))

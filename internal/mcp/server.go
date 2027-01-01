@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package mcp serves the Model Context Protocol on /api/mcp, behind the API tokens of an owner. A
+// Package mcp serves the Model Context Protocol at /mcp relative to the API base, behind the API tokens of an owner. A
 // client reads the lists and wishes of the owner, and with a token of the scope write it changes them.
 //
 // The endpoint is as blind as the rest of the owner side: it never learns what guests took or

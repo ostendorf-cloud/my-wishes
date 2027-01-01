@@ -277,12 +277,12 @@ func securityHeadersMiddleware() Middleware {
 }
 
 // corsMiddleware answers CORS requests with credentials for the allowed origins of the app, and for
-// no other origin. On the real host the app and the API share one origin and need none of this.
-func corsMiddleware(origins []string) Middleware {
+// no other origin.
+func corsMiddleware(opts Options) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			origin := r.Header.Get("Origin")
-			allowed := origin != "" && slices.Contains(origins, strings.ToLower(origin))
+			allowed := len(r.Header.Values("Origin")) == 1 && origin != "" && slices.Contains(opts.AllowedOrigins, strings.ToLower(origin))
 			// The answer depends on the Origin header, so a cache must know.
 			w.Header().Add("Vary", "Origin")
 			if allowed {
@@ -290,6 +290,13 @@ func corsMiddleware(origins []string) Middleware {
 				h.Set("Access-Control-Allow-Origin", origin)
 				h.Set("Access-Control-Allow-Credentials", "true")
 				h.Set("Access-Control-Expose-Headers", headerRequestID)
+				if opts.APIURL != "" {
+					h.Set("Access-Control-Expose-Headers", headerRequestID+", "+headerCSRF)
+					w = withProof(w, r, opts.CSRFCookie)
+				}
+			}
+			if rejectMovedAPI(w, r, opts.APIURL) {
+				return
 			}
 			if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 				if allowed {

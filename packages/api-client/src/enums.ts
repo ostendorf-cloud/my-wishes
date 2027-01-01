@@ -14,6 +14,7 @@ function listOf<T extends string>(record: Record<T, true>): T[] {
 export const errorCodes = listOf<Schemas['ErrorCode']>({
   unauthenticated: true,
   forbidden: true,
+  api_moved: true,
   origin_not_allowed: true,
   not_found: true,
   validation_failed: true,

@@ -68,10 +68,11 @@ func (e *env) rpc(secret, method string, params any, mutate ...func(*http.Reques
 	if err != nil {
 		e.t.Fatalf("marshal: %v", err)
 	}
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, e.server.URL+"/api/mcp", bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, e.apiBase()+"/mcp", bytes.NewReader(raw))
 	if err != nil {
 		e.t.Fatalf("request: %v", err)
 	}
+	e.setHost(req)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	if secret != "" {
@@ -295,7 +296,7 @@ func TestAnOwnerHasAtMostTwentyActiveTokens(t *testing.T) {
 
 func TestMCPNeedsAValidToken(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := newEnv(t, separateAPI)
 	owner := e.client()
 	owner.signup("ada@example.com")
 	revoked := owner.createToken("old", "write")
@@ -352,7 +353,7 @@ func TestMCPFailedTokensAreRateLimited(t *testing.T) {
 
 func TestMCPReadTokenReadsAndIsRefusedWrites(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := newEnv(t, separateAPI)
 	owner := e.client()
 	owner.signup("ada@example.com")
 	list := owner.createList("Birthday")
@@ -417,7 +418,7 @@ func TestMCPReadTokenReadsAndIsRefusedWrites(t *testing.T) {
 
 func TestMCPWriteTokenChangesWishes(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := newEnv(t, separateAPI)
 	owner := e.client()
 	owner.signup("ada@example.com")
 	list := owner.createList("Birthday")
@@ -603,7 +604,7 @@ func TestMCPNeverShowsWhatGuestsTook(t *testing.T) {
 
 func TestMCPChecksTheOrigin(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
+	e := newEnv(t, separateAPI)
 	owner := e.client()
 	owner.signup("ada@example.com")
 	tok := owner.createToken("Reader", "read")
@@ -620,10 +621,11 @@ func TestMCPChecksTheOrigin(t *testing.T) {
 		t.Errorf("an allowed Origin = %d %s, want 200", allowed.Status, allowed.Body)
 	}
 	// The exception is for /api/mcp alone: a writing request elsewhere still needs an Origin.
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.server.URL+"/api/auth/login", strings.NewReader("{}"))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, e.apiBase()+"/auth/login", strings.NewReader("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.setHost(req)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

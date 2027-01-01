@@ -86,8 +86,12 @@ func NewBrowserAccounts(ctx context.Context, opts Options, origin string, deleti
 		return nil, fmt.Errorf("build account handler: %w", err)
 	}
 	if opts.OIDC != nil {
-		if opts.OIDC.AppOrigin != origin || opts.OIDC.RedirectURL != origin+"/api"+providerCallback {
-			return nil, errors.New("provider callback must use the app origin")
+		base := opts.APIURL
+		if base == "" {
+			base = origin + "/api"
+		}
+		if opts.OIDC.AppOrigin != origin || opts.OIDC.RedirectURL != base+providerCallback {
+			return nil, errors.New("provider callback must use the API base")
 		}
 		h, err = withProvider(h, opts, box, allow, svc)
 		if err != nil {

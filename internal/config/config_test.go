@@ -639,3 +639,14 @@ func TestSMTP(t *testing.T) {
 		t.Fatal("accepted both password sources")
 	}
 }
+
+func TestAPIURL(t *testing.T) {
+	for raw, valid := range map[string]bool{"": true, "https://api.example.com": true, "http://localhost:8080": true, "http://api.example.com": false, "https://api.example.com/api": false, "https://app.example.com": false} {
+		t.Run(raw, func(t *testing.T) {
+			cfg, err := config.Load(lookup(map[string]string{"MY_WISHES_DATABASE_URL": dsn, "MY_WISHES_ALLOWED_ORIGINS": "https://app.example.com", "MY_WISHES_API_URL": raw}))
+			if valid != (err == nil) || valid && cfg.APIURL != raw {
+				t.Fatalf("APIURL=%q, error %v", cfg.APIURL, err)
+			}
+		})
+	}
+}

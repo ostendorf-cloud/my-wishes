@@ -179,7 +179,7 @@ func TestARefusedActionSetsNoCookie(t *testing.T) {
 
 func TestGuestReserveAndRelease(t *testing.T) {
 	t.Parallel()
-	f := newShared(t)
+	f := newSharedWith(t, separateAPI)
 	g := f.env.client()
 	f.view(t, g)
 
