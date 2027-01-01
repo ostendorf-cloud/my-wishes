@@ -35,6 +35,9 @@ func (s *Server) Handler(authn Authenticator, fail func(http.ResponseWriter, *ht
 		Stateless:    true,
 		JSONResponse: true,
 		Logger:       s.opts.Logger,
+		// This check refuses every public host name behind a proxy on the same machine. The router
+		// of httpserver has already compared Host with the configured hosts, on any address.
+		DisableLocalhostProtection: true,
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sess, ti, err := authn.AuthenticateToken(r.Context(), r)
