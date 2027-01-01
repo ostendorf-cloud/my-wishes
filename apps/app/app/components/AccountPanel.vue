@@ -15,6 +15,7 @@ const labels = useAccountLabels(props.mode === 'profile')
 
 const { $accounts } = useNuxtApp()
 const session = useSessionStore()
+const generation = session.generation
 const initialOwner = session.owner?.id
 const route = useRoute()
 const localePath = useLocalePath()
@@ -40,7 +41,10 @@ const actions = {
   apiKeys: props.mode === 'tokens' || props.mode === 'return',
   deletion: props.mode === 'security' || props.mode === 'return',
 }
-const binding = props.mode === 'profile' || props.mode === 'tokens' ? useAccountSession(config) : undefined
+const binding =
+  props.mode === 'profile' || props.mode === 'tokens' || props.mode === 'security'
+    ? useAccountSession(config)
+    : undefined
 const state = useAccounts(
   binding?.config ?? config,
   () => labels.value,
@@ -108,24 +112,26 @@ watch(
   async (snapshot) => {
     // The callback clears the session before redemption. The destination guard loads it.
     if (!snapshot || props.mode === 'confirm' || props.mode === 'return') return
+    if (signIn && !snapshot.account) return
     if (signIn && snapshot.account) {
       session.clear()
       await navigateTo(back)
       return
     }
-    if (session.owner?.id !== initialOwner) return
+    if (generation !== session.generation || session.owner?.id !== initialOwner) return
     if (snapshot.account && snapshot.methods && snapshot.account.id === initialOwner) {
       if (props.mode === 'profile') {
+        if (!binding?.current()) return
         session.updateProfile(snapshot.account)
         return
       }
-      session.set({
+      session.owner = {
         ...snapshot.account,
         email_confirmation_enabled:
           session.owner?.id === snapshot.account.id ? session.owner.email_confirmation_enabled : undefined,
         has_password: snapshot.methods.password_set,
         totp_enabled: snapshot.methods.totp_enabled,
-      })
+      }
     } else {
       session.clear()
       if (!signIn) await navigateTo(localePath('/login'))
@@ -165,7 +171,22 @@ function rememberTrigger(event: MouseEvent) {
   <section v-else class="grid min-w-0 gap-4">
     <p role="status">{{ state.message }}</p>
     <UiButton v-if="!state.snapshot && !state.pending" @click="state.reload">{{ labels.retry }}</UiButton>
-    <template v-if="state.snapshot">
+    <template v-if="state.snapshot && generation === session.generation">
+      <template
+        v-if="mode === 'security' && state.snapshot.account?.id === initialOwner && state.snapshot.methods"
+      >
+        <CustomAccountProviders
+          :identities="state.snapshot.methods.identities.items"
+          :unknown-provider="labels.unknownProvider"
+          :manage="t('sessions.manage')"
+        />
+        <CustomAccountSessions
+          v-if="labels.sessions"
+          :state="state"
+          :labels="labels.sessions"
+          :locale="locale"
+        />
+      </template>
       <p v-if="mode === 'security' && state.snapshot.methods?.totp_enabled">
         {{ labels.remaining }} {{ state.snapshot.methods.recovery_codes_remaining }}
       </p>

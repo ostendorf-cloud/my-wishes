@@ -19,11 +19,13 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
+	"github.com/ostendorf-cloud/accounts-go"
 	"golang.org/x/oauth2"
 
 	"github.com/ostendorf-cloud/my-wishes/internal/api/gen"
 	"github.com/ostendorf-cloud/my-wishes/internal/db"
 	"github.com/ostendorf-cloud/my-wishes/internal/db/sqlcgen"
+	"github.com/ostendorf-cloud/my-wishes/internal/preview"
 	"github.com/ostendorf-cloud/my-wishes/internal/problem"
 	"github.com/ostendorf-cloud/my-wishes/internal/reqctx"
 	"github.com/ostendorf-cloud/my-wishes/internal/token"
@@ -38,7 +40,8 @@ const (
 type OIDCOptions struct {
 	Kind string
 	// Transport defaults to http.DefaultTransport when nil.
-	Transport http.RoundTripper
+	Transport     http.RoundTripper
+	AvatarOptions preview.Options
 	// Issuer is the URL of the provider. The discovery document is read from it.
 	Issuer string
 	// ClientID and ClientSecret are the credentials of this server at the provider.
@@ -93,7 +96,7 @@ func (f *oidcFlow) discover(ctx context.Context) (*oidc.Provider, error) {
 func (f *oidcFlow) oauth(p *oidc.Provider) *oauth2.Config {
 	return &oauth2.Config{
 		ClientID: f.opts.ClientID, ClientSecret: f.opts.ClientSecret, RedirectURL: f.opts.RedirectURL,
-		Endpoint: p.Endpoint(), Scopes: []string{oidc.ScopeOpenID, "email"},
+		Endpoint: p.Endpoint(), Scopes: []string{oidc.ScopeOpenID, "email", "profile"},
 	}
 }
 
@@ -248,6 +251,7 @@ func (s *Service) FinishOidcLogin(ctx context.Context, req gen.FinishOidcLoginRe
 
 // idClaims are the claims of a checked ID token that the sign-in uses.
 type idClaims struct {
+	optional      map[string]any
 	Issuer        string
 	Subject       string
 	Email         string
@@ -307,15 +311,15 @@ func (f *oidcFlow) exchange(ctx context.Context, verifier string, nonce [32]byte
 		return idClaims{}, "no subject", errors.New("the subject is empty")
 	}
 	allowed := true
+	var all map[string]any
+	if err := idToken.Claims(&all); err != nil {
+		return idClaims{}, "claims are not readable", err
+	}
 	if f.opts.RequiredClaim != "" {
-		var all map[string]any
-		if err := idToken.Claims(&all); err != nil {
-			return idClaims{}, "claims are not readable", err
-		}
 		allowed = holds(all[f.opts.RequiredClaim], f.opts.RequiredValue)
 	}
 	verified := body.EmailVerified == true || body.EmailVerified == "true"
-	return idClaims{Issuer: idToken.Issuer, Subject: idToken.Subject, Email: email, EmailVerified: verified, Allowed: allowed}, "", nil
+	return idClaims{optional: all, Issuer: idToken.Issuer, Subject: idToken.Subject, Email: email, EmailVerified: verified, Allowed: allowed}, "", nil
 }
 
 // holds reports whether a claim is the text want, or a list that has it as a text.
@@ -444,4 +448,35 @@ func takeOver(ctx context.Context, q *sqlcgen.Queries, owner uuid.UUID, now time
 		return fmt.Errorf("revoke the API tokens: %w", err)
 	}
 	return nil
+}
+
+// A Keycloak realm may sit under a reverse proxy prefix. The optional
+// sign-in icon alone does not establish a realm account destination.
+func (o OIDCOptions) realm() bool {
+	u, err := url.Parse(o.Issuer)
+	if err != nil || o.Kind == "google" || o.Kind == "microsoft" || !preview.AvatarURL(o.Issuer, o.Issuer) {
+		return false
+	}
+	path := strings.TrimSuffix(u.Path, "/")
+	i := strings.LastIndex(path, "/realms/")
+	if i < 0 {
+		return false
+	}
+	realm := path[i+len("/realms/"):]
+	return realm != "" && realm != "." && realm != ".." && !strings.Contains(realm, "/")
+}
+
+func (c idClaims) seed() *accounts.ProfileSeed {
+	field := func(key string) *string {
+		v, ok := c.optional[key].(string)
+		if !ok {
+			return nil
+		}
+		return &v
+	}
+	seed := &accounts.ProfileSeed{GivenName: field("given_name"), FamilyName: field("family_name"), Name: field("name")}
+	if pic := field("picture"); pic != nil && preview.AvatarURL(c.Issuer, *pic) {
+		seed.PictureURL = pic
+	}
+	return seed
 }

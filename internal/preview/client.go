@@ -4,6 +4,8 @@ package preview
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -54,6 +56,8 @@ type Options struct {
 	// Allow decides which addresses a connection may reach. It is Allowed when nil. Tests replace
 	// it to reach an httptest server on loopback.
 	Allow func(netip.Addr) bool
+	// RootCAs defaults to the system trust store.
+	RootCAs *x509.CertPool
 	// Timeout bounds the whole preview, the picture included.
 	Timeout       time.Duration
 	DialTimeout   time.Duration
@@ -100,9 +104,14 @@ func New(o Options) *Client {
 			return nil
 		},
 	}
+	var tlsConfig *tls.Config
+	if o.RootCAs != nil {
+		tlsConfig = &tls.Config{RootCAs: o.RootCAs, MinVersion: tls.VersionTLS12}
+	}
 	c.http = &http.Client{
 		Transport: &http.Transport{
 			Proxy:                 nil,
+			TLSClientConfig:       tlsConfig,
 			DialContext:           dialer.DialContext,
 			ForceAttemptHTTP2:     true,
 			TLSHandshakeTimeout:   orDefault(o.TLSTimeout, defaultTLSTimeout),

@@ -10,6 +10,8 @@ const port = Number(process.env.E2E_API_PORT ?? 8787)
 const appOrigin = process.env.E2E_APP_ORIGIN ?? `http://127.0.0.1:${process.env.E2E_APP_PORT ?? 4173}`
 
 interface Owner {
+  firstName?: string | null
+  lastName?: string | null
   displayName?: string | null
   avatar?: { version: string; bytes: Buffer }
   id: string
@@ -336,6 +338,33 @@ function handle(
     if (response.status === 200) challenges.delete(key)
     return response
   }
+  if (path === '/api/v1/sessions' && method === 'GET') {
+    if (!ownerId) return problem(401, 'unauthorized')
+    const now = new Date().toISOString()
+    const items = [...sessions]
+      .filter(([, id]) => id === ownerId)
+      .map(([key]) => ({
+        created_at: now,
+        last_used_at: now,
+        expires_at: new Date(Date.now() + 3600000).toISOString(),
+        current: key === jar.wishlist_session,
+      }))
+    const offset = new URL(request.url ?? '/', 'http://mock').searchParams.has('cursor') ? 1 : 0
+    return {
+      status: 200,
+      body: {
+        items: offset ? items.slice(1) : items.slice(0, 1),
+        next_cursor: !offset && items.length > 1 ? 'a'.repeat(64) : '',
+      },
+    }
+  }
+  if (path === '/api/v1/sessions/logout-all' && method === 'POST') {
+    if (!ownerId) return problem(401, 'unauthorized')
+    if (!jar.wishlist_csrf || request.headers['x-csrf-token'] !== jar.wishlist_csrf)
+      return problem(403, 'forbidden')
+    for (const [key, id] of sessions) if (id === ownerId) sessions.delete(key)
+    path = '/api/auth/logout'
+  }
   if (path === '/api/v1/sessions') {
     const account = owners.find((o) => o.email === body.email && o.password === body.password)
     if (account?.totp?.confirmed) {
@@ -363,7 +392,11 @@ function handle(
       }
     }
     if (path === profile && method === 'PUT') {
-      owner.displayName = body.display_name === null ? null : String(body.display_name).trim()
+      if ('first_name' in body)
+        owner.firstName = body.first_name === null ? null : String(body.first_name).trim()
+      if ('last_name' in body) owner.lastName = body.last_name === null ? null : String(body.last_name).trim()
+      if ('display_name' in body)
+        owner.displayName = body.display_name === null ? null : String(body.display_name).trim()
     } else if (method === 'PUT') {
       if (sniff(rawBody) !== 'image/jpeg') return problem(400, 'invalid')
       owner.avatar = { version: randomUUID(), bytes: rawBody }
@@ -373,6 +406,8 @@ function handle(
       body: {
         account_id: owner.id,
         email: owner.email,
+        first_name: owner.firstName ?? null,
+        last_name: owner.lastName ?? null,
         display_name: owner.displayName ?? null,
         picture_version: owner.avatar?.version ?? null,
       },
@@ -391,6 +426,7 @@ function handle(
           items: linked.has(o.id)
             ? [
                 {
+                  account_url: 'https://example.com/realms/demo/account',
                   provider: { id: 'keycloak', display_name: 'Example ID', kind: 'keycloak' },
                   subject: 'example',
                   removable: !!o.password,
@@ -521,7 +557,13 @@ function handle(
     if (oidc === 'fail') return { status: 303, location: `${appOrigin}/${locale}/login?error=oidc` }
     let owner = owners.find((o) => o.email === 'oidc@example.com')
     if (!owner) {
-      owner = { id: randomUUID(), email: 'oidc@example.com', password: '', totp: null }
+      owner = {
+        id: randomUUID(),
+        email: 'oidc@example.com',
+        password: '',
+        totp: null,
+        avatar: { version: randomUUID(), bytes: picture },
+      }
       owners.push(owner)
     }
     const token = randomUUID()
@@ -1036,7 +1078,9 @@ function parseBody(raw: Buffer, path: string): Record<string, unknown> {
   return text && !path.endsWith('/picture') ? (JSON.parse(text) as Record<string, unknown>) : {}
 }
 
-function send(response: ServerResponse, answer: Answer) {
+let finishBody: (() => void) | undefined
+
+function send(response: ServerResponse, answer: Answer, split = false) {
   const headers: Record<string, string | string[]> = {
     'Access-Control-Allow-Origin': appOrigin,
     'Access-Control-Allow-Credentials': 'true',
@@ -1052,7 +1096,12 @@ function send(response: ServerResponse, answer: Answer) {
     response.writeHead(answer.status, headers).end(answer.image)
   } else if (answer.body !== undefined) {
     headers['Content-Type'] = answer.status >= 400 ? 'application/problem+json' : 'application/json'
-    response.writeHead(answer.status, headers).end(JSON.stringify(answer.body))
+    const json = JSON.stringify(answer.body)
+    response.writeHead(answer.status, headers)
+    if (split) {
+      response.write(json.slice(0, 1))
+      finishBody = () => response.end(json.slice(1))
+    } else response.end(json)
   } else {
     response.writeHead(answer.status, headers).end()
   }
@@ -1070,7 +1119,10 @@ export const mockApi = createServer(async (request, response) => {
     smtp = true
     return send(response, { status: 204 })
   }
-  if (url.pathname === '/__mock/reset') {
+  if (url.pathname === '/__mock/finish-body' || url.pathname === '/__mock/reset') {
+    finishBody?.()
+    finishBody = undefined
+    if (url.pathname === '/__mock/finish-body') return void response.writeHead(204).end()
     reset()
     return void response.writeHead(204).end()
   }
@@ -1122,7 +1174,8 @@ export const mockApi = createServer(async (request, response) => {
   }
   try {
     const raw = await readRaw(request)
-    send(response, handle(method, url.pathname, parseBody(raw, url.pathname), request, raw))
+    const answer = handle(method, url.pathname, parseBody(raw, url.pathname), request, raw)
+    send(response, answer, request.headers['x-split-body'] === 'yes')
   } catch (error) {
     console.error(error)
     send(response, problem(500, 'internal'))

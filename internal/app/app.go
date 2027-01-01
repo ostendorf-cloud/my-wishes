@@ -58,6 +58,7 @@ type Options struct {
 	Previewer owner.Previewer
 	// OIDCTransport defaults to http.DefaultTransport when nil.
 	OIDCTransport http.RoundTripper
+	AvatarOptions preview.Options
 	// Now is the clock of the services. It is time.Now when nil.
 	Now func() time.Time
 }
@@ -87,8 +88,9 @@ func New(ctx context.Context, opts Options) (*App, error) {
 			return nil, fmt.Errorf("build the sign-in: OIDC needs an allowed origin to return to")
 		}
 		oidcOptions = &auth.OIDCOptions{
-			Transport: opts.OIDCTransport,
-			Issuer:    o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret.Reveal(),
+			Transport:     opts.OIDCTransport,
+			AvatarOptions: opts.AvatarOptions,
+			Issuer:        o.Issuer, ClientID: o.ClientID, ClientSecret: o.ClientSecret.Reveal(),
 			Kind: o.Kind, Name: o.Name, RedirectURL: o.RedirectURL, AppOrigin: cfg.AllowedOrigins[0],
 			RequiredClaim: o.RequiredClaim, RequiredValue: o.RequiredValue,
 		}

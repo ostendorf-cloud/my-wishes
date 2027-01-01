@@ -186,6 +186,9 @@ func (p *providerHandler) methods(w http.ResponseWriter, r *http.Request) {
 		}
 		if link.Issuer == p.opts.Issuer {
 			item["provider"] = p.label()
+			if dest, ok := p.service.ProviderAccountURL(link.Issuer); ok {
+				item["account_url"] = dest
+			}
 			item["removable"] = m.Remains(true)
 		}
 		items = append(items, item)

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ostendorf-cloud/accounts-go"
 	"github.com/prometheus/client_golang/prometheus"
@@ -25,6 +26,9 @@ type accountBackend interface {
 	accounts.OIDCReturnStore
 	accounts.DeletionStore
 	accounts.ProfileStore
+	accounts.ProfileUpdateStore
+	accounts.SeedIdentityStore
+	accounts.SessionManagementStore
 	accounts.ProfileIdentityStore
 	accounts.MailStore
 }
@@ -51,8 +55,8 @@ func (s ownerStore) Create(ctx context.Context, c accounts.Credential, session a
 	return err
 }
 
-func (s ownerStore) CreateIdentity(ctx context.Context, c accounts.Credential, identity accounts.Identity, email string, session accounts.Session) error {
-	err := s.accountBackend.CreateIdentity(ctx, c, identity, email, session)
+func (s ownerStore) CreateIdentityWithSeed(ctx context.Context, c accounts.Credential, identity accounts.Identity, email string, session accounts.Session, profile accounts.PreparedProfile, created func(context.Context, pgx.Tx, accounts.Account) error) error {
+	err := s.accountBackend.CreateIdentityWithSeed(ctx, c, identity, email, session, profile, created)
 	if err == nil && s.created != nil {
 		s.created.Inc()
 	}

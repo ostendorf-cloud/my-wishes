@@ -71,7 +71,7 @@ async function signOut() {
             v-if="session.owner"
             variant="button"
             :account-id="session.owner.id"
-            :name="session.profile?.displayName || session.owner.email"
+            :name="accountName(session.profile) || session.owner.email"
             :picture-url="session.profile?.pictureUrl"
             :model-value="locale"
             :locales="languages"
@@ -85,10 +85,10 @@ async function signOut() {
               settings: t('nav.settings'),
               signOut: t('auth.signOut'),
             }"
-            @update:model-value="choose"
+            @update:model-value="$event && choose($event)"
             @sign-out="signOut"
           >
-            <UiDropdownMenuLabel v-if="session.profile?.displayName" class="break-all font-normal">{{
+            <UiDropdownMenuLabel v-if="accountName(session.profile)" class="break-all font-normal">{{
               session.owner.email
             }}</UiDropdownMenuLabel>
             <UiDropdownMenuItem v-for="link in links" :key="link.to" as-child>

@@ -43,6 +43,11 @@ type pendingCode struct {
 
 func newFakeProvider(t *testing.T) *fakeProvider {
 	t.Helper()
+	return fakeIssuer(t, nil)
+}
+
+func fakeIssuer(t *testing.T, avatar http.HandlerFunc) *fakeProvider {
+	t.Helper()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +71,14 @@ func newFakeProvider(t *testing.T) *fakeProvider {
 		}}})
 	})
 	mux.HandleFunc("POST /token", p.token)
-	p.server = httptest.NewServer(mux)
+	if avatar == nil {
+		p.server = httptest.NewServer(mux)
+	} else {
+		const realm = "/realms/demo"
+		mux.HandleFunc("GET /private-avatar.png", avatar)
+		p.server = httptest.NewTLSServer(http.StripPrefix(realm, mux))
+		p.server.URL += realm
+	}
 	t.Cleanup(p.server.Close)
 	return p
 }
@@ -157,7 +169,7 @@ func (s signIn) run(t *testing.T, p *fakeProvider, c *client) response {
 	}
 	q := auth.Query()
 	if q.Get("code_challenge_method") != "S256" || q.Get("response_type") != "code" || q.Get("client_id") != oidcClientID ||
-		q.Get("scope") != "openid email" || q.Get("redirect_uri") != oidcRedirect || q.Get("state") == "" || q.Get("nonce") == "" {
+		q.Get("scope") != "openid email profile" || q.Get("redirect_uri") != oidcRedirect || q.Get("state") == "" || q.Get("nonce") == "" {
 		t.Fatalf("authorization URL = %s", auth)
 	}
 	claims := map[string]any{

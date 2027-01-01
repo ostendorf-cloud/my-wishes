@@ -204,3 +204,8 @@ it.each(['profile', 'security', 'api-keys'])('protects both spellings of %s', as
     expect(safeReturnPath(fullPath, locales)).toBe(fullPath)
   }
 })
+
+it.each(locales)('allows the logout destination in %s without an owner', async (locale) => {
+  const path = '/' + locale + '/login'
+  expect(await guardSession({ path, fullPath: path }, null, { ...deps(null), locale })).toBeNull()
+})

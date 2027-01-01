@@ -5,6 +5,7 @@ package preview
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"image"
@@ -544,5 +545,54 @@ func TestFetchPictureGuard(t *testing.T) {
 	}
 	if _, err := c.FetchPicture(t.Context(), "file:///etc/passwd", 1<<20); !errors.Is(err, ErrInvalidURL) {
 		t.Errorf("file link = %v, want ErrInvalidURL", err)
+	}
+}
+
+func TestAvatarOriginAndDial(t *testing.T) {
+	t.Parallel()
+	const issuer = "https://EXAMPLE.org:443/realms/demo"
+	if !AvatarURL(issuer, "https://example.org/a.png") {
+		t.Fatal("default HTTPS port")
+	}
+	for _, raw := range []string{"http://example.org/a", "https://example.org:8443/a", "https://example.org.evil.test/a", "https://user@example.org/a", "https://example.org/a?", "https://example.org/a#", "https://example.org/a;session=1", "https://example.org/a?code=x"} {
+		if AvatarURL(issuer, raw) {
+			t.Errorf("accepted %s", raw)
+		}
+	}
+	var calls atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Method != "GET" || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+			t.Error("non-anonymous request")
+		}
+		switch r.URL.Path {
+		case "/redirect":
+			http.Redirect(w, r, "/ok", http.StatusFound)
+		case "/slow":
+			<-r.Context().Done()
+		case "/large":
+			_, _ = w.Write([]byte("abcd"))
+		default:
+			_, _ = w.Write([]byte("abc"))
+		}
+	}))
+	defer srv.Close()
+	fetch := func(c *Client, path string) []byte { return c.Avatar(t.Context(), srv.URL, srv.URL+path) }
+	if fetch(New(Options{}), "/ok") != nil || calls.Load() != 0 {
+		t.Fatal("loopback reached")
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	c := New(Options{Allow: func(a netip.Addr) bool { return a.IsLoopback() }, RootCAs: roots, MaxImage: 3, Timeout: time.Second})
+	if string(fetch(c, "/ok")) != "abc" {
+		t.Fatal("missing image bytes")
+	}
+	for _, path := range []string{"/redirect", "/large", "/slow"} {
+		if fetch(c, path) != nil {
+			t.Errorf("accepted %s", path)
+		}
+	}
+	if calls.Load() != 4 {
+		t.Fatal("followed redirect or retried")
 	}
 }

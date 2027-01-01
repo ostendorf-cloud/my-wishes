@@ -53,6 +53,8 @@ GET /me, the signup and provider settings reads and GET /mcp/refusals remain ava
 
 Before upgrading the shared accounts library, stop deletion traffic, stop all API pods, run `/server migrate` and upgrade all workers and replicas together. My Wishes runs migrations in `public`. For the upgrade from accounts-go v0.3.0 to v0.6.0, reserve all seven schemas in rows 1 through 7 of the [Rollback for public column](https://github.com/ostendorf-cloud/accounts-go/blob/v0.6.0/docs/design.md#L356-L364). The deletion links migration uses `accounts_go_deletion_links_rollback`.
 
+For accounts-go v0.9.0 and UI 0.19.0, drain traffic and stop all replicas and workers. Back up PostgreSQL and reserve `accounts_go_mobile_rollback` and `accounts_go_profile_seed_rollback` in addition to the earlier schemas. Run `/server migrate` once under the existing cutover lock. Verify version `20261229211020` in `accounts_go_version` and check account IDs, linked identities, display names and private picture versions before restarting. Keep the original factor key as `initial`. Restart the API and browser together. Existing browser sessions remain valid. Restart any interrupted provider sign-in. My Wishes issues no mobile credentials. The shared mobile approval change does not affect browser sign-in.
+
 During SMTP changes, keep the API stopped until all replicas have the same configuration. A request to send a link can otherwise delete the account immediately.
 
 ## Upgrade from My Wishes 0.4.0 to shared accounts

@@ -9,7 +9,7 @@ const { t } = useI18n()
 <template>
   <div class="grid min-w-0 gap-5">
     <CustomSettingsCard id="account" :title="t('accounts.account')">
-      <p v-if="!session.profile || session.profile.displayName" class="break-all">
+      <p v-if="!session.profile || accountName(session.profile)" class="break-all">
         {{ t('accounts.email') }} <span dir="auto">{{ session.owner?.email }}</span>
       </p>
       <AccountPanel mode="profile" />

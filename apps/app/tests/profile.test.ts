@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { expect, it, vi } from 'vitest'
-import { sessionProfile } from '../app/utils/profile'
+import { accountName, sessionProfile } from '../app/utils/profile'
 
 const data = { account_id: 'first', email: 'one@example.com', display_name: 'First', picture_version: 'old' }
 
@@ -35,4 +35,12 @@ it('clears expired and mismatched sessions but keeps navigation on transient err
   await state.load('second', async () => data, expire)
   expect(expire).toHaveBeenCalledTimes(2)
   expect(state.profile.value).toBeUndefined()
+})
+
+it('prefers a display name and falls back to the available parts', () => {
+  const account = { id: 'a', email: 'a@example.org', firstName: 'Ada', lastName: 'Lovelace' }
+  expect(accountName({ ...account, displayName: 'A' })).toBe('A')
+  expect(accountName(account)).toBe('Ada Lovelace')
+  expect(accountName({ ...account, firstName: null })).toBe('Lovelace')
+  expect(accountName()).toBe('')
 })
