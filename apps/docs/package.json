@@ -9,7 +9,7 @@
     "@kirchdev/duxt": "0.29.0",
     "@kirchdev/duxt-api-reference": "0.29.0",
     "@my-wishes/theme": "workspace:*",
-    "@ostendorf-cloud/ui": "0.19.0",
+    "@ostendorf-cloud/ui": "0.20.0",
     "@shikijs/transformers": "4.8.2",
     "nuxt": "4.7.1",
     "vue": "3.5.48"
