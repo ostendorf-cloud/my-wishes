@@ -2,6 +2,8 @@
 import { readFile } from 'node:fs/promises'
 import { encode } from 'uqr'
 import {
+  accountPanel,
+  actionDialog,
   signOutOwner,
   button,
   enableFactor,
@@ -31,7 +33,7 @@ test('turn on, sign in with a code and with a recovery code, then turn off', asy
   await page.getByLabel('Recovery code').fill('mockc-00001')
   await button(page, 'Confirm sign-in').click()
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
-  await page.goto('/en-US/account/security')
+  await page.goto(accountPanel('second-factor'))
   await expect(page.getByText('Recovery codes left 9')).toBeVisible()
   const action = 'Turn off two-step verification'
   await button(page, action).click()
@@ -45,12 +47,12 @@ test('turn on, sign in with a code and with a recovery code, then turn off', asy
 })
 test('cancel returns to the first step', async ({ page }) => {
   await signUp(page)
-  await page.goto('/en-US/account/security')
+  await page.goto(accountPanel('second-factor'))
   await button(page, 'Set up an authenticator').click()
   await submit(page, 'Set up an authenticator')
   await expect(page.getByRole('dialog')).toContainText('otpauth://')
   await button(page, 'Cancel').click()
-  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(actionDialog(page)).toBeHidden()
   await expect(button(page, 'Set up an authenticator')).toBeVisible()
 })
 
@@ -90,11 +92,11 @@ for (const [locale, text] of [
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.setViewportSize({ width: 360, height: 740 })
     await signUp(page)
-    await page.goto('/' + locale + '/account/security')
+    await page.goto(accountPanel('second-factor', locale))
     await button(page, text.setup).click()
     await submit(page, text.setup)
 
-    const dialog = page.getByRole('dialog')
+    const dialog = actionDialog(page)
     const uri = await dialog.getByRole('link', { name: text.link }).getAttribute('href')
     expect(uri).toMatch(/^otpauth:\/\/totp\/.*[?&]secret=JBSWY3DPEHPK3PXP&/)
     await expect(dialog.getByTestId('totp-key')).toHaveText('JBSW Y3DP EHPK 3PXP')

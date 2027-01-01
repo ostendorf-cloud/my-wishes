@@ -2,10 +2,8 @@
 <script setup lang="ts">
 definePageMeta({
   middleware: (to) => {
-    const query = { ...to.query }
-    const path = useLocalePath()(accountDestination('tokens', to.hash))
-    delete query.tab
-    return navigateTo({ path, query, hash: to.hash }, { replace: true })
+    const target = accountDestination(to, 'tokens')
+    return navigateTo({ ...target, path: useLocalePath()(target.path) }, { replace: true })
   },
 })
 </script>

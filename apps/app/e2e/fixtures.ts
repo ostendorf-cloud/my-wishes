@@ -202,8 +202,20 @@ export async function enterCode(page: Page) {
   await page.getByLabel('Authenticator code', { exact: true }).first().focus()
   await page.keyboard.type('123456')
 }
-export async function enableFactor(page: Page, navigate = true) {
-  if (navigate) await page.goto('/en-US/account/security')
+/** The address of one panel of Your account. */
+export function accountPanel(panel: string, locale = 'en-US') {
+  return `/${locale}/account?panel=${panel}`
+}
+/** The dialog of an account action, which lies above the open panel. */
+export function actionDialog(page: Page) {
+  return page.getByRole('dialog').filter({ hasNot: page.locator('[data-ui-account-panel]') })
+}
+/** The account menu, also while an open panel covers it. */
+export function ownerMenu(page: Page, name: string) {
+  return page.getByRole('button', { name: 'Account menu ' + name, exact: true, includeHidden: true })
+}
+export async function enableFactor(page: Page) {
+  await page.goto(accountPanel('second-factor'))
   await button(page, 'Set up an authenticator').click()
   await submit(page, 'Set up an authenticator')
   await expect(page.getByRole('dialog')).toContainText('otpauth://')
@@ -211,5 +223,7 @@ export async function enableFactor(page: Page, navigate = true) {
   await submit(page, 'Confirm setup')
   await expect(page.getByRole('dialog')).toContainText('mockc-00000')
   await button(page, 'Close').first().click()
+  await expect(actionDialog(page)).toBeHidden()
+  await button(page, 'Close').click()
   await expect(page.getByRole('dialog')).toBeHidden()
 }

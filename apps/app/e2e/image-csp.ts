@@ -158,20 +158,12 @@ async function signedIn(page: Page, apiOrigin: string) {
   await check('the page with a person signed in', () =>
     page.getByRole('link', { name: 'Birthday' }).waitFor({ timeout: 10_000 }),
   )
-  // Escape closes the entire account menu, including the open submenu.
-  for (const [option, choice] of [
-    ['Language', 'Deutsch'],
-    ['Theme', 'Dark'],
-  ] as const) {
-    await check(`the ${option} menu`, async () => {
-      await page.getByRole('button', { name: 'Account menu Ada', exact: true }).click()
-      await page.getByRole('menuitem', { name: option }).press('ArrowRight')
-      const item = page.getByRole('menuitemradio', { name: choice })
-      await item.waitFor({ timeout: 5000 })
-      await page.keyboard.press('Escape')
-      await page.getByRole('menu').first().waitFor({ state: 'hidden', timeout: 5000 })
-    })
-  }
+  await check('the account menu', async () => {
+    await page.getByRole('button', { name: 'Account menu Ada', exact: true }).click()
+    await page.getByRole('menuitem', { name: /^Your account/ }).waitFor({ timeout: 5000 })
+    await page.keyboard.press('Escape')
+    await page.getByRole('menu').waitFor({ state: 'hidden', timeout: 5000 })
+  })
   // The pictures of the API: one that a preview stored, and one that the owner uploaded. The policy
   // of the image decides whether the browser loads them, and a violation is reported by the listener.
   await check('the pictures of a wish', async () => {
@@ -255,24 +247,24 @@ async function accountLinks(page: Page, apiOrigin: string) {
         const document = await returned
         expect(document.status()).toBe(suffix ? 200 : 301)
         if (!suffix) expect(new URL(document.headers().location!, callback).href).toBe(callback + '/')
-        await expect(page.getByRole('heading', { level: 1, name: de ? 'Profil' : 'Profile' })).toBeVisible()
-        await expect(page).toHaveURL(profile)
+        await expect(
+          page.getByRole('dialog', { name: de ? 'Profil bearbeiten' : 'Edit profile' }),
+        ).toBeVisible()
+        await expect(page).toHaveURL(at('/' + locale + '/account?panel=profile'))
         expect(exchanges).toBe(1)
         await page.goto(at('/account/return/'))
         await expect(page.getByRole('link', { name: /^(Sign in|Anmelden)$/ })).toBeVisible()
         expect(exchanges).toBe(1)
         exchanges = 0
         for (const [path, name] of [
-          ['profile', de ? 'Profil' : 'Profile'],
-          ['security', de ? 'Anmeldung und Sicherheit' : 'Sign-in and security'],
+          ['profile', de ? 'Profil bearbeiten' : 'Edit profile'],
           ['api-keys', de ? 'API-Schlüssel' : 'API keys'],
         ] as const) {
-          await page.goto(at('/' + locale + '/account/' + path + suffix))
-          await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
-          await expect(page.getByRole('link', { name, exact: true }).first()).toHaveAttribute(
-            'aria-current',
-            'page',
-          )
+          // The address of a panel and its old address, both straight from the image.
+          for (const address of ['/account' + suffix + '?panel=' + path, '/account/' + path + suffix]) {
+            await page.goto(at('/' + locale + address))
+            await expect(page.getByRole('dialog', { name, exact: true })).toBeVisible()
+          }
         }
         queueDeletion()
         for (const [path, fragment, name] of [

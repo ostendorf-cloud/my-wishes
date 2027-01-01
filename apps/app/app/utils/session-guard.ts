@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import type { AccountPanel } from '#ui/account-page'
 import type { Schemas } from '@my-wishes/api-client'
+import type { RouteLocation } from 'vue-router'
 
 export type Owner = Schemas['Owner']
 
@@ -115,9 +117,43 @@ export function bareSharePath(path: string, locales: readonly string[]): string 
   return match?.[1] ?? null
 }
 
-export function accountDestination(tab: unknown, hash: string) {
-  if (tab === 'tokens' || hash === '#api-tokens' || hash === '#refused-calls') return '/account/api-keys'
-  if (tab === 'data' || tab === 'security' || hash === '#security' || hash === '#delete')
-    return '/account/security'
-  return '/account/profile'
+const accountPanels: readonly AccountPanel[] = [
+  'profile',
+  'passkeys',
+  'password',
+  'second-factor',
+  'linked-sign-ins',
+  'api-keys',
+  'delete',
+]
+
+/** The panel of Your account with this name in the address. */
+export function accountPanel(name: unknown): AccountPanel | undefined {
+  return accountPanels.find((panel) => panel === name)
+}
+
+/**
+ * Where an address from before Your account leads. `name` is the old page or settings tab. Areas that
+ * are now several groups open the page without a panel. The query and the fragment stay.
+ */
+export function accountDestination(to: Pick<RouteLocation, 'query' | 'hash'>, name?: string) {
+  const { tab, ...query } = to.query
+  const old = name ?? tab
+  const panel =
+    old === 'tokens' || to.hash === '#api-tokens' || to.hash === '#refused-calls'
+      ? 'api-keys'
+      : to.hash === '#delete'
+        ? 'delete'
+        : accountPanel(old)
+  return { path: '/account', query: { ...query, ...(panel && { panel }) }, hash: to.hash }
+}
+
+/**
+ * The path that a provider returns to. The account library keeps only a path, so a panel goes back
+ * through its own address `/account/<panel>`, which opens it again.
+ */
+export function providerReturnPath(href: string): string {
+  const { pathname, searchParams } = new URL(href, base)
+  const panel = accountPanel(searchParams.get('panel'))
+  return panel && /\/account\/?$/.test(pathname) ? pathname.replace(/\/$/, '') + '/' + panel : pathname
 }

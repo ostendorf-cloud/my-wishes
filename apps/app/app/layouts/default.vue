@@ -2,18 +2,17 @@
 <script setup lang="ts">
 import { productName } from '#shared/brand'
 
-// The owner menu holds preferences, settings and sign-out.
-const { locale, languages, choose } = useLanguageChoice()
+// The menu of the owner leads to Your account and signs out. The shared menu always has an entry for
+// settings. My Wishes has none of its own, so the entry opens the language and the appearance.
 const { t } = useI18n()
 const localePath = useLocalePath()
 const session = useSessionStore()
-const links = useAccountLinks()
 const route = useRoute()
 watch(
   () => session.owner?.id,
   (id) => {
-    // The editor loads its own profile through useAccounts.
-    if (!id || session.profile || route.path.replace(/\/$/, '') === localePath('/account/profile')) return
+    // Your account loads the profile itself through useAccounts.
+    if (!id || session.profile || route.path.replace(/\/$/, '') === localePath('/account')) return
     const here = route.fullPath
     void session.loadProfile(id, () => {
       if (route.fullPath === here) void navigateTo({ path: localePath('/login'), query: { return_to: here } })
@@ -73,8 +72,11 @@ async function signOut() {
             :account-id="session.owner.id"
             :name="accountName(session.profile) || session.owner.email"
             :picture-url="session.profile?.pictureUrl"
-            :model-value="locale"
-            :locales="languages"
+            :account-navigation="{
+              accountTo: localePath('/account'),
+              settingsTo: { path: localePath('/account'), hash: '#appearance' },
+              label: t('account.title'),
+            }"
             :labels="{
               menu: t('nav.userMenu'),
               language: t('accounts.language'),
@@ -82,19 +84,11 @@ async function signOut() {
               light: t('theme.light'),
               dark: t('theme.dark'),
               system: t('theme.system'),
-              settings: t('nav.settings'),
+              settings: t('account.appearance'),
               signOut: t('auth.signOut'),
             }"
-            @update:model-value="$event && choose($event)"
             @sign-out="signOut"
-          >
-            <UiDropdownMenuLabel v-if="accountName(session.profile)" class="break-all font-normal">{{
-              session.owner.email
-            }}</UiDropdownMenuLabel>
-            <UiDropdownMenuItem v-for="link in links" :key="link.to" as-child>
-              <NuxtLink :to="link.to">{{ link.label }}</NuxtLink>
-            </UiDropdownMenuItem>
-          </CustomUserMenu>
+          />
         </div>
       </div>
     </header>

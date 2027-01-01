@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   accountDestination,
+  providerReturnPath,
   bareSharePath,
   guardSession,
   pathBelowLocale,
@@ -178,14 +179,29 @@ it.each(['profile', 'security', 'api-keys'])('requires sign-in for %s and keeps 
 })
 
 it.each([
-  ['general', '#appearance', 'profile'],
-  ['tokens', '', 'api-keys'],
-  ['data', '', 'security'],
-  [undefined, '#security', 'security'],
-  [undefined, '#refused-calls', 'api-keys'],
-  ['https://example.com', '', 'profile'],
-])('redirects tab %s and anchor %s within the account area', (tab, hash, page) => {
-  expect(accountDestination(tab, hash)).toBe('/account/' + page)
+  [{ tab: 'general' }, '#appearance', undefined, {}],
+  [{ tab: 'tokens' }, '', undefined, { panel: 'api-keys' }],
+  [{ tab: 'data' }, '', undefined, {}],
+  [{}, '#delete', 'data', { panel: 'delete' }],
+  [{}, '#security', undefined, {}],
+  [{ keep: '1', tab: 'x' }, '#refused-calls', undefined, { keep: '1', panel: 'api-keys' }],
+  [{ tab: 'https://example.com' }, '', undefined, {}],
+  [{ filter: 'a/b' }, '#name', 'profile', { filter: 'a/b', panel: 'profile' }],
+  [{}, '', 'api-keys', { panel: 'api-keys' }],
+  [{}, '', 'security', {}],
+  [{}, '', 'unknown', {}],
+])('leads query %o with anchor %s of page %s to Your account', (query, hash, name, wanted) => {
+  expect(accountDestination({ query, hash }, name)).toEqual({ path: '/account', query: wanted, hash })
+})
+
+it.each([
+  ['/en-US/account?panel=api-keys#x', '/en-US/account/api-keys'],
+  ['/base/de-DE/account/?panel=delete', '/base/de-DE/account/delete'],
+  ['/en-US/account?panel=unknown', '/en-US/account'],
+  ['/en-US/lists/1?panel=api-keys', '/en-US/lists/1'],
+  ['/en-US/account/profile/?filter=a%2Fb#name', '/en-US/account/profile/'],
+])('a provider returns from %s to %s', (href, path) => {
+  expect(providerReturnPath(href)).toBe(path)
 })
 
 it('opens CLI setup without loading a session', async () => {

@@ -1,13 +1,6 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 const { t, locale } = useI18n()
-const props = defineProps<{ active: boolean }>()
-watch(
-  () => props.active,
-  (active) => {
-    if (active) void refusals.refetch()
-  },
-)
 const refusals = useMcpRefusals()
 const reasonKeys: Record<string, string> = {
   scope: messageKey('tokens.reason.scope'),

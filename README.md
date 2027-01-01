@@ -34,9 +34,9 @@ You never see what the guests took. The API does not send it to you, the databas
 - Guests can pool money for a wish with a price and one piece. Each guest pledges an amount, the pledges stop at the price, and the owner sees none of it.
 - Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
 - Paste the link of a product page into the wish form to fill the wish. The server fetches the page, reads the title, the shop, the price and the picture, and stores the picture. You check the fields and save. Guests see the picture.
-- In Settings, import the setup address into an authenticator app and save your recovery codes. My Wishes then asks for a code after password and provider sign-in.
+- In Your account, turn on the second factor, import the setup address into an authenticator app and save your recovery codes. My Wishes then asks for a code after password and provider sign-in.
 - A password change ends all sessions. API tokens stay valid.
-- With mail delivery and a verified address, choose Send link under Settings → Data. Your account stays active until you confirm deletion within 30 minutes. You can withdraw the request while it is pending. Without either prerequisite, Delete account closes the account immediately. Once the account closes, all sessions and API tokens stop working. The server retries cleanup in the background.
+- With mail delivery and a verified address, choose Send link under Your account → Delete account. Your account stays active until you confirm deletion within 30 minutes. You can withdraw the request while it is pending. Without either prerequisite, Delete account closes the account immediately. Once the account closes, all sessions and API tokens stop working. The server retries cleanup in the background.
 
 The app is a rebuild of an earlier app on a Go API and a Nuxt app.
 
@@ -67,7 +67,7 @@ By default Compose binds these ports to 127.0.0.1: PostgreSQL 5432, the object s
 
 ## 🔌 API tokens and MCP
 
-An AI assistant or a script can read your lists and wishes through the Model Context Protocol. Open "API keys" in the account menu, choose "Create API token" and enter a name. Enter `read` or `write` for the scope. Confirm your identity when asked. The app shows the token once, with the endpoint. Connect the client to `https://<your host>/api/mcp` and send the token as `Authorization: Bearer <token>`.
+An AI assistant or a script can read your lists and wishes through the Model Context Protocol. Open "Your account" in the account menu, choose "API keys" and "Create API token" and enter a name. Enter `read` or `write` for the scope. Confirm your identity when asked. The app shows the token once, with the endpoint. Connect the client to `https://<your host>/api/mcp` and send the token as `Authorization: Bearer <token>`.
 
 A read token lists lists and reads a list with its wishes. A read and write token also creates and changes lists and wishes and deletes wishes. No MCP token deletes a list, shares it or shows what guests took. Calls the server refuses for a valid token show under "Refused calls" for 90 days. [`skills/my-wishes-mcp`](skills/my-wishes-mcp/SKILL.md) tells an agent how to connect, and [the decision record](decisions/0003-full-api-keys-for-owner-rest.md) gives the reasons.
 
@@ -89,7 +89,7 @@ sha256sum --ignore-missing -c "$sums"
 gh attestation verify "$archive" --repo "$repo"
 ```
 
-Create a `full` key under API keys in the browser. It can share and delete lists. Run `my-wishes context create home` and paste the key at the prompt. For your own server add `--server https://wishes.example.com`. See the [command line reference](https://docs.my-wishes.de/en-US/reference/command-line).
+Create a `full` key under Your account → API keys in the browser. It can share and delete lists. Run `my-wishes context create home` and paste the key at the prompt. For your own server add `--server https://wishes.example.com`. See the [command line reference](https://docs.my-wishes.de/en-US/reference/command-line).
 
 ## ⚙️ Configuration
 
@@ -158,7 +158,7 @@ An operator can set one OpenID Connect provider. Owners then sign in through it,
 - Register the redirect URL at the provider: `https://<host>/api/auth/oidc/callback`, and for `task dev` `http://localhost:3000/api/auth/oidc/callback`. `helm install` prints it too.
 - An owner is identified by the issuer and the subject of the provider, not by the email address.
 - Set `MY_WISHES_OIDC_NAME` for the button and `MY_WISHES_OIDC_ICON=keycloak` for Keycloak.
-- A new identity needs a verified address. If an account already uses it, sign in to that account and choose Connect in Settings. My Wishes never links by email. A linked account still requires its second factor.
+- A new identity needs a verified address. If an account already uses it, sign in to that account and choose Connect under Your account → Linked sign-ins. My Wishes never links by email. A linked account still requires its second factor.
 - Keycloak returns the browser to the app through the registered callback. Keep the same tab open. Connecting or disconnecting a provider requires fresh proof. Keycloak must return `auth_time` when asked to authenticate again.
 - With `MY_WISHES_OIDC_REQUIRED_VALUE` set, every sign-in needs the value in the claim of the **ID token**: a text equal to it, or a list that has it, with the same upper and lower case. Otherwise nothing is signed in, linked or created. The scopes stay `openid email`, so the provider must send the claim without another scope.
 - In Keycloak, add a mapper of the type "Group Membership" with the claim name `groups` and "Add to ID token" on. With "Full group path" on, the value is `/Name`, not `Name`.

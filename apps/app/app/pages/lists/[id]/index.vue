@@ -129,145 +129,146 @@ async function removeComment(commentId: string) {
 </script>
 
 <template>
-  <PageState :status="status" :error="error" @retry="refetch()">
-    <CustomPageFrame v-if="data" kind="split">
-      <template #header>
-        <div class="flex min-w-0 flex-col gap-2">
-          <h1 tabindex="-1" class="text-2xl font-semibold wrap-anywhere outline-none">
-            {{ data.list.title }}
-          </h1>
-          <p v-if="data.list.occasion || data.list.event_date" class="text-muted-foreground">
-            {{
-              [data.list.occasion, data.list.event_date ? formatDate(data.list.event_date, locale) : '']
-                .filter(Boolean)
-                .join(' · ')
-            }}
-          </p>
-          <p v-if="data.list.greeting" class="whitespace-pre-line">{{ data.list.greeting }}</p>
-          <div class="flex flex-wrap items-center gap-2">
-            <UiBadge v-if="data.list.archived" variant="outline">{{ t('list.archivedBadge') }}</UiBadge>
-            <span v-if="!data.list.reserve_open" class="text-sm text-muted-foreground">{{
-              t('list.guestsClosed')
-            }}</span>
-          </div>
-          <div class="flex flex-wrap gap-2">
-            <UiButton as-child variant="outline" size="sm" class="min-h-11 md:min-h-8">
-              <NuxtLink :to="localePath(`/lists/${data.list.id}/edit`)">{{ t('list.editList') }}</NuxtLink>
-            </UiButton>
-            <UiButton
-              variant="outline"
-              size="sm"
-              class="min-h-11 md:min-h-8"
-              @click="setListArchived(!data.list.archived)"
-            >
-              {{ data.list.archived ? t('list.unarchiveList') : t('list.archiveList') }}
-            </UiButton>
-            <UiButton
-              variant="outline"
-              size="sm"
-              class="min-h-11 text-destructive md:min-h-8"
-              @click="deleteOpen = true"
-            >
-              {{ t('list.deleteList') }}
-            </UiButton>
-          </div>
+  <CustomPageFrame v-if="status !== 'success' || !data" kind="full">
+    <PageState :status="status" :error="error" @retry="refetch()" />
+  </CustomPageFrame>
+  <CustomPageFrame v-else kind="split">
+    <template #header>
+      <div class="flex min-w-0 flex-col gap-2">
+        <h1 tabindex="-1" class="text-2xl font-semibold wrap-anywhere outline-none">
+          {{ data.list.title }}
+        </h1>
+        <p v-if="data.list.occasion || data.list.event_date" class="text-muted-foreground">
+          {{
+            [data.list.occasion, data.list.event_date ? formatDate(data.list.event_date, locale) : '']
+              .filter(Boolean)
+              .join(' · ')
+          }}
+        </p>
+        <p v-if="data.list.greeting" class="whitespace-pre-line">{{ data.list.greeting }}</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <UiBadge v-if="data.list.archived" variant="outline">{{ t('list.archivedBadge') }}</UiBadge>
+          <span v-if="!data.list.reserve_open" class="text-sm text-muted-foreground">{{
+            t('list.guestsClosed')
+          }}</span>
         </div>
-      </template>
-      <template #aside>
-        <div class="flex flex-col gap-6">
-          <SharePanel :list="data.list" />
-          <div class="flex flex-col gap-4">
-            <div v-if="data.list.share_token" class="flex flex-1 items-start gap-2">
-              <UiCheckbox id="pdf-link" v-model="includeLink" :disabled="exporting" />
-              <UiLabel for="pdf-link" class="flex-col items-start gap-1 leading-snug">
-                {{ t('list.pdfLink') }}
-                <span class="text-muted-foreground">{{ t('list.pdfWarning') }}</span>
-              </UiLabel>
-            </div>
-            <UiAlert v-if="pdfError" variant="destructive" role="alert">
-              <UiAlertDescription>{{ t(pdfError) }}</UiAlertDescription>
-            </UiAlert>
-            <UiButton variant="outline" class="min-h-11" :disabled="exporting" @click="downloadPdf">
-              {{ exporting ? t('list.pdfPending') : t('list.pdfExport') }}
-            </UiButton>
-          </div>
+        <div class="flex flex-wrap gap-2">
+          <UiButton as-child variant="outline" size="sm" class="min-h-11 md:min-h-8">
+            <NuxtLink :to="localePath(`/lists/${data.list.id}/edit`)">{{ t('list.editList') }}</NuxtLink>
+          </UiButton>
+          <UiButton
+            variant="outline"
+            size="sm"
+            class="min-h-11 md:min-h-8"
+            @click="setListArchived(!data.list.archived)"
+          >
+            {{ data.list.archived ? t('list.unarchiveList') : t('list.archiveList') }}
+          </UiButton>
+          <UiButton
+            variant="outline"
+            size="sm"
+            class="min-h-11 text-destructive md:min-h-8"
+            @click="deleteOpen = true"
+          >
+            {{ t('list.deleteList') }}
+          </UiButton>
         </div>
-      </template>
-      <div class="flex flex-col gap-6">
-        <CommentsLoadError
-          v-if="commentsStatus === 'error'"
-          :loading="commentsLoading"
-          @retry="refetchComments()"
-        />
-        <UiAlert v-else-if="comments?.truncated" role="status">
-          <MessageSquareWarning aria-hidden="true" />
-          <UiAlertDescription>{{ t('comments.truncated') }}</UiAlertDescription>
-        </UiAlert>
-
-        <div class="flex flex-col gap-3">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <h2 class="text-xl font-semibold">{{ t('list.wishesHeading') }}</h2>
-            <UiButton as-child class="min-h-11 md:min-h-9">
-              <NuxtLink :to="localePath(`/lists/${data.list.id}/wishes/new`)"
-                ><Plus aria-hidden="true" />{{ t('list.addWish') }}</NuxtLink
-              >
-            </UiButton>
-          </div>
-          <div v-if="hasArchived || visible.length > 0" class="flex flex-wrap items-center gap-3">
-            <div v-if="hasArchived" class="flex items-center gap-2">
-              <UiCheckbox id="show-archived-wishes" v-model="showArchived" />
-              <UiLabel for="show-archived-wishes">{{ t('list.showArchived') }}</UiLabel>
-            </div>
-            <WishViewSwitch v-if="visible.length > 0" v-model="view" class="ml-auto" />
-          </div>
-          <WishViews :view="view" :wishes="visible" :summary="ownerSummary">
-            <template #empty>
-              <div class="rounded-lg border border-dashed p-6">
-                <h3 class="text-lg font-semibold">
-                  {{ hasArchived ? t('list.noActiveTitle') : t('list.emptyTitle') }}
-                </h3>
-                <p class="text-muted-foreground">
-                  {{ hasArchived ? t('list.noActiveText') : t('list.emptyText') }}
-                </p>
-              </div>
-            </template>
-            <template #item="{ wish, itemClass }">
-              <WishItem
-                :class="itemClass"
-                :wish="wish"
-                :busy="
-                  wishes.update.isLoading.value ||
-                  wishes.remove.isLoading.value ||
-                  commentMutations.answerComment.isLoading.value ||
-                  commentMutations.deleteComment.isLoading.value
-                "
-                :comments="comments ? (commentsByWish.get(wish.id) ?? []) : undefined"
-                :show-empty-comments="commentsStatus === 'success'"
-                :send-answer="answer"
-                @remove-comment="removeComment"
-                @archive="setWishArchived(wish.id, true)"
-                @unarchive="setWishArchived(wish.id, false)"
-                @remove="removeWish(wish.id)"
-              >
-                <CommentsLoadError
-                  v-if="view !== 'list' && commentsStatus === 'error'"
-                  :loading="commentsLoading"
-                  @retry="refetchComments()"
-                />
-              </WishItem>
-            </template>
-          </WishViews>
-        </div>
-
-        <ConfirmDialog
-          v-model:open="deleteOpen"
-          :title="t('list.deleteTitle')"
-          :description="t('list.deleteText')"
-          :confirm-label="t('common.delete')"
-          :cancel-label="t('common.cancel')"
-          @confirm="removeList"
-        />
       </div>
-    </CustomPageFrame>
-  </PageState>
+    </template>
+    <template #aside>
+      <div class="flex flex-col gap-6">
+        <SharePanel :list="data.list" />
+        <div class="flex flex-col gap-4">
+          <div v-if="data.list.share_token" class="flex flex-1 items-start gap-2">
+            <UiCheckbox id="pdf-link" v-model="includeLink" :disabled="exporting" />
+            <UiLabel for="pdf-link" class="flex-col items-start gap-1 leading-snug">
+              {{ t('list.pdfLink') }}
+              <span class="text-muted-foreground">{{ t('list.pdfWarning') }}</span>
+            </UiLabel>
+          </div>
+          <UiAlert v-if="pdfError" variant="destructive" role="alert">
+            <UiAlertDescription>{{ t(pdfError) }}</UiAlertDescription>
+          </UiAlert>
+          <UiButton variant="outline" class="min-h-11" :disabled="exporting" @click="downloadPdf">
+            {{ exporting ? t('list.pdfPending') : t('list.pdfExport') }}
+          </UiButton>
+        </div>
+      </div>
+    </template>
+    <div class="flex flex-col gap-6" data-layout-frame="content">
+      <CommentsLoadError
+        v-if="commentsStatus === 'error'"
+        :loading="commentsLoading"
+        @retry="refetchComments()"
+      />
+      <UiAlert v-else-if="comments?.truncated" role="status">
+        <MessageSquareWarning aria-hidden="true" />
+        <UiAlertDescription>{{ t('comments.truncated') }}</UiAlertDescription>
+      </UiAlert>
+
+      <div class="flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-xl font-semibold">{{ t('list.wishesHeading') }}</h2>
+          <UiButton as-child class="min-h-11 md:min-h-9">
+            <NuxtLink :to="localePath(`/lists/${data.list.id}/wishes/new`)"
+              ><Plus aria-hidden="true" />{{ t('list.addWish') }}</NuxtLink
+            >
+          </UiButton>
+        </div>
+        <div v-if="hasArchived || visible.length > 0" class="flex flex-wrap items-center gap-3">
+          <div v-if="hasArchived" class="flex items-center gap-2">
+            <UiCheckbox id="show-archived-wishes" v-model="showArchived" />
+            <UiLabel for="show-archived-wishes">{{ t('list.showArchived') }}</UiLabel>
+          </div>
+          <WishViewSwitch v-if="visible.length > 0" v-model="view" class="ml-auto" />
+        </div>
+        <WishViews :view="view" :wishes="visible" :summary="ownerSummary">
+          <template #empty>
+            <div class="rounded-lg border border-dashed p-6">
+              <h3 class="text-lg font-semibold">
+                {{ hasArchived ? t('list.noActiveTitle') : t('list.emptyTitle') }}
+              </h3>
+              <p class="text-muted-foreground">
+                {{ hasArchived ? t('list.noActiveText') : t('list.emptyText') }}
+              </p>
+            </div>
+          </template>
+          <template #item="{ wish, itemClass }">
+            <WishItem
+              :class="itemClass"
+              :wish="wish"
+              :busy="
+                wishes.update.isLoading.value ||
+                wishes.remove.isLoading.value ||
+                commentMutations.answerComment.isLoading.value ||
+                commentMutations.deleteComment.isLoading.value
+              "
+              :comments="comments ? (commentsByWish.get(wish.id) ?? []) : undefined"
+              :show-empty-comments="commentsStatus === 'success'"
+              :send-answer="answer"
+              @remove-comment="removeComment"
+              @archive="setWishArchived(wish.id, true)"
+              @unarchive="setWishArchived(wish.id, false)"
+              @remove="removeWish(wish.id)"
+            >
+              <CommentsLoadError
+                v-if="view !== 'list' && commentsStatus === 'error'"
+                :loading="commentsLoading"
+                @retry="refetchComments()"
+              />
+            </WishItem>
+          </template>
+        </WishViews>
+      </div>
+
+      <ConfirmDialog
+        v-model:open="deleteOpen"
+        :title="t('list.deleteTitle')"
+        :description="t('list.deleteText')"
+        :confirm-label="t('common.delete')"
+        :cancel-label="t('common.cancel')"
+        @confirm="removeList"
+      />
+    </div>
+  </CustomPageFrame>
 </template>

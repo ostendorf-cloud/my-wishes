@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Page } from '@playwright/test'
 import {
+  accountPanel,
+  actionDialog,
   apiOrigin,
   button,
   enableFactor,
@@ -19,7 +21,7 @@ const oldPassword = 'correct horse battery'
 const newPassword = 'staple battery horse'
 
 async function openForm(page: Page) {
-  await page.goto('/en-US/account/security')
+  await page.goto(accountPanel('password'))
   await button(page, action).click()
   await page.locator('select').selectOption('password')
 }
@@ -72,18 +74,21 @@ test.describe('change password', () => {
     await request.post(apiOrigin + '/__mock/oidc')
     await providerLogin(page)
     await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
-    await page.goto('/en-US/account/security')
+    await page.goto('/en-US/account')
+    await expect(page.getByRole('button', { name: /^Second factor|^Linked sign-ins/ })).toHaveCount(1)
+    await expect(page.getByRole('button', { name: /^Password/ })).toHaveCount(0)
+    await page.goto(accountPanel('linked-sign-ins'))
     await expect(page.getByText(/provider manages your password/)).toBeVisible()
-    await expect(button(page, action)).toHaveCount(0)
     await page.goto('/en-US/settings?tab=data')
+    await page.getByRole('button', { name: /^Delete account/ }).click()
     await expect(button(page, 'Delete account')).toBeVisible()
   })
   test('links to tokens that stay valid', async ({ page }) => {
     await signUp(page)
-    await page.goto('/en-US/account/security')
+    await page.goto(accountPanel('password'))
     await expect(page.getByText(/Your API tokens stay valid/)).toBeVisible()
     await page.getByRole('link', { name: 'Go to API tokens' }).click()
-    await expect(page).toHaveURL(/account\/api-keys$/)
+    await expect(page).toHaveURL(/account\?panel=api-keys$/)
   })
   for (const [locale, label] of [
     ['de-DE', 'Passwort ändern'],
@@ -94,10 +99,10 @@ test.describe('change password', () => {
         await page.setViewportSize({ width: 360, height: 740 })
         await page.emulateMedia({ colorScheme })
         await signUp(page)
-        await page.goto('/' + locale + '/account/security')
+        await page.goto(accountPanel('password', locale))
         await button(page, label).focus()
         await page.keyboard.press('Enter')
-        await expect(page.getByRole('dialog')).toBeVisible()
+        await expect(actionDialog(page)).toBeVisible()
         await expectAccessible(page)
         await expectNoSidewaysScroll(page)
         await page.keyboard.press('Escape')

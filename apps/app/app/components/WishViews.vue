@@ -92,14 +92,14 @@ function returnFocus() {
     <CustomDialogContent
       :close-label="t('common.close')"
       :aria-describedby="undefined"
-      class="max-h-[90dvh] overflow-y-auto bg-card p-0 pt-6 sm:max-w-2xl"
+      class="max-h-[90dvh] overflow-y-auto bg-card p-0 pt-12 sm:max-w-2xl"
       @interact-outside.prevent
       @close-auto-focus.prevent="returnFocus"
     >
       <UiDialogTitle class="sr-only">{{ t('wish.details') }}</UiDialogTitle>
       <!-- A key for each wish: a form that is open for one wish never shows for the next one. -->
-      <div v-if="shownWish" :key="shownWish.id" class="min-w-0">
-        <slot name="item" :wish="shownWish" item-class="border-0 shadow-none" />
+      <div v-if="shownWish" :key="shownWish.id" class="min-w-0 wrap-anywhere">
+        <slot name="item" :wish="shownWish" item-class="border-0 pt-0 shadow-none" />
       </div>
     </CustomDialogContent>
   </UiDialog>

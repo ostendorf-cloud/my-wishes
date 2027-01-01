@@ -31,7 +31,9 @@ useHead({ title: () => t('cli.title') })
       </p>
       <h2 class="text-lg font-semibold">{{ t('cli.connect') }}</h2>
       <p>
-        <NuxtLink class="underline" :to="localePath('/account/api-keys')">{{ t('cli.keys') }}</NuxtLink>
+        <NuxtLink class="underline" :to="localePath({ path: '/account', query: { panel: 'api-keys' } })">{{
+          t('cli.keys')
+        }}</NuxtLink>
         {{ t('cli.prompt') }}
       </p>
       <pre

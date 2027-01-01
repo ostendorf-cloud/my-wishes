@@ -15,7 +15,7 @@ const hasArchived = computed(() => (data.value ?? []).some((list) => list.archiv
 <template>
   <CustomPageFrame kind="full">
     <section class="flex flex-col gap-6">
-      <div class="flex flex-wrap items-end justify-between gap-3">
+      <div class="flex flex-wrap items-end gap-x-8 gap-y-3">
         <div>
           <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('dashboard.title') }}</h1>
           <p class="text-muted-foreground">{{ t('dashboard.lead') }}</p>

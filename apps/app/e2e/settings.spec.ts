@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
+  accountPanel,
+  ownerMenu,
   tinyPng,
   signOutOwner,
   button,
@@ -14,76 +16,223 @@ import {
   expectAccessible,
   expectNoSidewaysScroll,
 } from './fixtures'
-for (const locale of ['en-US', 'de-DE']) {
-  test('account pages and old token link in ' + locale, async ({ page }) => {
+for (const locale of ['en-US', 'de-DE'] as const) {
+  const de = locale === 'de-DE'
+  test('old account and settings addresses open Your account in ' + locale, async ({ page }) => {
     await signUp(page)
-    await page.setViewportSize({ width: 360, height: 740 })
-    await page.goto('/' + locale + '/tokens?keep=1')
-    await expect(page).toHaveURL(/account\/api-keys\?keep=1/)
-    await expect(page.locator('main h1')).toHaveCount(1)
-    await expect(page.locator('main nav a')).toHaveText(
-      locale === 'en-US'
-        ? ['Profile', 'Sign-in and security', 'API keys']
-        : ['Profil', 'Anmeldung und Sicherheit', 'API-Schlüssel'],
-    )
-    for (const scheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme: scheme })
-      for (const id of ['api-tokens', 'security', 'account']) {
-        await page.goto('/' + locale + '/settings#' + id)
-        await expect(page.locator('#' + id)).toBeVisible()
+    const keys = de ? 'API-Schlüssel' : 'API keys'
+    const profile = de ? 'Profil bearbeiten' : 'Edit profile'
+    for (const [from, to, panel] of [
+      ['/account/profile', '?panel=profile', profile],
+      ['/account/security', ''],
+      ['/account/api-keys', '?panel=api-keys', keys],
+      ['/account/unknown', ''],
+      ['/settings', ''],
+      ['/settings?tab=general#appearance', '#appearance'],
+      ['/settings?tab=security', ''],
+      ['/settings?tab=tokens', '?panel=api-keys', keys],
+      ['/settings?tab=data#delete', '?panel=delete#delete', de ? 'Konto löschen' : 'Delete account'],
+      ['/settings-data', ''],
+      ['/settings#api-tokens', '?panel=api-keys#api-tokens', keys],
+      ['/tokens?keep=1', '?keep=1&panel=api-keys', keys],
+    ] as const) {
+      await page.goto('/' + locale + from)
+      await expect(page).toHaveURL(new URL('/' + locale + '/account' + to, page.url()).href)
+      // The sheet hides the page below it from the accessibility tree.
+      await expect(
+        page.getByRole('heading', {
+          level: 1,
+          name: de ? 'Dein Konto' : 'Your account',
+          includeHidden: true,
+        }),
+      ).toBeVisible()
+      if (panel) await expect(page.getByRole('dialog', { name: panel, exact: true })).toBeVisible()
+      else await expect(page.getByRole('dialog')).toHaveCount(0)
+    }
+  })
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test('Your account fits a phone in ' + locale + ' ' + colorScheme, async ({ page }) => {
+      await signUp(page)
+      await page.setViewportSize({ width: 360, height: 740 })
+      await page.emulateMedia({ colorScheme })
+      for (const panel of ['profile', 'password', 'second-factor', 'api-keys', 'delete']) {
+        await page.goto(accountPanel(panel, locale))
+        await expect(page.locator('[data-ui-account-panel]')).toBeVisible()
         await expectNoSidewaysScroll(page)
         await expectAccessible(page)
       }
+    })
+  }
+
+  test('Your account survives twice the text size in ' + locale, async ({ page }) => {
+    await signUp(page)
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.goto('/' + locale + '/account')
+    await expect(page.locator('[data-ui-account-page] time').first()).toBeVisible()
+    await expectAccessible(page)
+    await page.addStyleTag({ content: 'html { font-size: 200% }' })
+    await expectNoSidewaysScroll(page)
+    for (const name of de
+      ? ['Profil bearbeiten', 'Überall abmelden']
+      : ['Edit profile', 'Sign out everywhere']) {
+      await button(page, name).scrollIntoViewIfNeeded()
+      await expect(button(page, name)).toBeInViewport({ ratio: 1 })
     }
   })
 }
-test('account menu keyboard preferences and settings', async ({ page }) => {
+
+test('the account menu and the preferences work with the keyboard and survive a reload', async ({ page }) => {
   await signUp(page)
   await page.setViewportSize({ width: 360, height: 740 })
-  for (const [menu, option, choice] of [
-    ['Account menu', 'Language', 'Deutsch'],
-    ['Kontomenü', 'Darstellung', 'Dunkel'],
-  ] as const) {
-    await page.getByRole('button', { name: new RegExp(menu) }).press('Enter')
-    await expect(page.getByRole('menu')).toBeVisible()
-    await expectAccessible(page)
-    await expectNoSidewaysScroll(page)
-    await page.getByRole('menuitem', { name: option }).press('ArrowRight')
-    await page.getByRole('menuitemradio', { name: choice }).press('Enter')
-    await expect(page.getByRole('menu')).toHaveCount(0)
-  }
+  await page.getByRole('button', { name: /Account menu/ }).press('Enter')
+  await expect(page.getByRole('menu')).toBeVisible()
+  await expectAccessible(page)
+  await expectNoSidewaysScroll(page)
+  await page.getByRole('menuitem', { name: 'Language and appearance' }).press('Enter')
+  await expect(page).toHaveURL(/en-US\/account#appearance$/)
+  const appearance = page.locator('#appearance')
+  await expect(appearance).toBeInViewport({ ratio: 1 })
+  await appearance.getByRole('button', { name: 'Dark' }).press('Enter')
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await appearance.getByRole('button', { name: /Language/ }).press('Enter')
+  await page.getByRole('menuitemradio', { name: 'Deutsch' }).press('Enter')
+  await expect(page).toHaveURL(/de-DE\/account#appearance$/)
+  await page.reload()
+  await expect(appearance.getByRole('button', { name: 'Dunkel' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('html')).toHaveClass(/dark/)
   expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe('de-DE')
   await page.getByRole('button', { name: /Kontomenü/ }).press('Enter')
-  await page.getByRole('menuitem', { name: 'Profil' }).press('Enter')
-  await expect(page).toHaveURL(/de-DE\/account\/profile$/)
+  await page.getByRole('menuitem', { name: /^Dein Konto/ }).press('Enter')
+  await expect(page).toHaveURL(/de-DE\/account$/)
 })
 
-test('security uses the newly enrolled factor and Back closes the dialog', async ({ page }) => {
+for (const width of [360, 1280]) {
+  test(`language and appearance come into view at ${width} px`, async ({ page }) => {
+    await signUp(page)
+    await page.setViewportSize({ width, height: 740 })
+    const appearance = page.locator('#appearance')
+    const title = page.getByText('Language and appearance', { exact: true })
+    const expectShown = async () => {
+      await expect(appearance).toBeInViewport({ ratio: 1 })
+      await expect(title).toBeInViewport({ ratio: 1 })
+    }
+    const choose = async () => {
+      await page.getByRole('button', { name: /Account menu/ }).click()
+      await page.getByRole('menuitem', { name: 'Language and appearance' }).click()
+      await expect(page.getByRole('menu')).toHaveCount(0)
+    }
+    await choose()
+    await expect(page).toHaveURL(/en-US\/account#appearance$/)
+    await expectShown()
+
+    await page.evaluate(() => scrollTo(0, 0))
+    if (width === 360) await expect(appearance).not.toBeInViewport()
+    await choose()
+    await expectShown()
+    await page.keyboard.press('Tab')
+    await expect(appearance.getByRole('button', { name: /Language/ })).toBeFocused()
+
+    await page.goto('/en-US/')
+    await page.goto('/en-US/settings?tab=general#appearance')
+    await expect(page).toHaveURL(/en-US\/account#appearance$/)
+    await expectShown()
+  })
+}
+
+for (const hash of ['', '#appearance']) {
+  test(`/account${hash} keeps the position on Back, Forward and around a panel`, async ({ page }) => {
+    await signUp(page)
+    await page.setViewportSize({ width: 360, height: 740 })
+    // A slow account shows that the position waits for the content.
+    await page.route('**/v1/accounts/current/**', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await route.fallback()
+    })
+    const scrollY = () => page.evaluate(() => Math.round(window.scrollY))
+    const press = (name: string | RegExp, role: 'button' | 'link') =>
+      page
+        .getByRole(role, { name })
+        .first()
+        .evaluate((element) => {
+          // Like a click of a person, but without the scrolling of Playwright.
+          ;(element as HTMLElement).focus({ preventScroll: true })
+          ;(element as HTMLElement).click()
+        })
+    await page.goto('/en-US/')
+    await page.goto('/en-US/account' + hash)
+    await expect(page.locator('#appearance')).toBeVisible()
+    if (hash) await expect(page.locator('#appearance')).toBeInViewport({ ratio: 1 })
+    await page.evaluate(() => scrollTo(0, 400))
+    await press('Lists', 'link')
+    await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+    await page.goBack()
+    await expect.poll(scrollY).toBe(400)
+    await page.evaluate(() => scrollTo(0, 300))
+    await page.goForward()
+    await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+    await page.goBack()
+    await expect.poll(scrollY).toBe(300)
+
+    await press(/^Password/, 'button')
+    await expect(page.getByRole('dialog', { name: 'Password' })).toBeVisible()
+    expect(await scrollY()).toBe(300)
+    await page.goBack()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(await scrollY()).toBe(300)
+  })
+}
+
+test('panels open with the keyboard, follow the history and return the focus', async ({ page }) => {
   await signUp(page)
-  await page.goto('/en-US/settings?tab=data')
-  await expect(button(page, 'Delete account')).toBeVisible()
-  await page.getByRole('link', { name: 'Profile', exact: true }).click()
-  await page.getByRole('link', { name: 'Sign-in and security', exact: true }).click()
-  await enableFactor(page, false)
+  await page.goto('/en-US/account')
+  const password = page.getByRole('button', { name: /^Password/ })
+  await password.press('Enter')
+  await expect(page).toHaveURL(/account\?panel=password$/)
+  await expect(page.getByRole('dialog', { name: 'Password' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).toHaveURL(/account$/)
+  await expect(password).toBeFocused()
+  await page.getByRole('switch', { name: 'Second factor' }).press('Space')
+  await expect(button(page, 'Set up an authenticator')).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.goForward()
+  await expect(button(page, 'Set up an authenticator')).toBeVisible()
+  await page.reload()
+  await expect(button(page, 'Set up an authenticator')).toBeVisible()
+})
+
+test('deletion asks for the newly enrolled factor and Back closes the dialog', async ({ page }) => {
+  await signUp(page)
+  await enableFactor(page)
+  await expect(page.getByRole('switch', { name: 'Second factor' })).toBeChecked()
+  await page.getByRole('button', { name: /^Delete account/ }).click()
   await button(page, 'Delete account').click()
   await expect(button(page, 'Recovery code')).toBeVisible()
   await page.goBack()
-  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('appearance preserves the profile path and fragment', async ({ page }) => {
+test('a profile draft survives Back, Forward and another panel', async ({ page }) => {
   await signUp(page)
-  await page.goto('/en-US/settings?tab=general#appearance')
-  // Wait for the editor above the menu to take its space.
+  await page.goto('/en-US/account')
+  await button(page, 'Edit profile').click()
+  await page.getByLabel('Display name').fill('Half a name')
+  await page.goBack()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.goForward()
+  await expect(page.getByLabel('Display name')).toHaveValue('Half a name')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Password/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Password' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await button(page, 'Edit profile').click()
   await expect(page.getByLabel('Display name')).toBeVisible()
-  const card = page.locator('#appearance')
-  await card.getByRole('button', { name: /Theme/ }).click()
-  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
-  await expect(page.locator('html')).toHaveClass(/dark/)
-  await card.getByRole('button', { name: /Language/ }).click()
-  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
-  await expect(page).toHaveURL(/de-DE\/account\/profile#appearance$/)
+  await expect(page.getByLabel('Display name')).toHaveValue('Half a name')
+  await button(page, 'Save name').first().click()
+  await expect(ownerMenu(page, 'Half a name')).toBeVisible()
 })
 
 test('a provider token returns to tokens', async ({ page, request }) => {
@@ -99,36 +248,43 @@ test('a provider token returns to tokens', async ({ page, request }) => {
   await submit(page, 'Create API token')
   await expect(button(page, 'Copy token')).toBeVisible()
   await button(page, 'Close').first().click()
-  await expect(page).toHaveURL(/account\/api-keys$/)
+  await expect(page).toHaveURL(/account\?panel=api-keys$/)
 })
 
 test('a token stays available across browser history', async ({ page }) => {
   await signUp(page)
-  await page.goto('/en-US/settings')
-  await page.getByRole('link', { name: 'API keys', exact: true }).click()
+  await page.goto('/en-US/account')
+  await page.getByRole('button', { name: /^API keys/ }).click()
   await button(page, 'Create API token').click()
   await page.getByLabel('Token name').fill('Reader')
   await page.getByLabel('Scope').fill('read')
   await submit(page, 'Create API token')
   await expect(button(page, 'Copy token')).toBeVisible()
   await page.goBack()
-  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  // A value that is shown once does not appear over another panel's page before it is opened again.
+  await expect(page.getByText(/wl_[0-9a-f]{32}/)).toHaveCount(0)
   await page.goForward()
   await expect(button(page, 'Copy token')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.goBack()
+  await page.goForward()
+  await expect(button(page, 'Create API token')).toBeVisible()
+  await expect(button(page, 'Copy token')).toHaveCount(0)
 })
 
 test('Forward forgets a token after a session switch in another tab', async ({ page, context }) => {
   await signUp(page)
-  await page.goto('/en-US/account/security')
-  await page.getByRole('link', { name: 'API keys', exact: true }).click()
+  await page.goto('/en-US/account')
+  await page.getByRole('button', { name: /^API keys/ }).click()
   await button(page, 'Create API token').click()
   await page.getByLabel('Token name').fill('Reader')
   await page.getByLabel('Scope').fill('read')
   await submit(page, 'Create API token')
   await expect(button(page, 'Copy token')).toBeVisible()
   await page.goBack()
-  await expect(page).toHaveURL(/account\/security$/)
-  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(page).toHaveURL(/account$/)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
   const other = await context.newPage()
   await other.goto('/en-US/')
@@ -153,8 +309,8 @@ test('Forward forgets a token after a session switch in another tab', async ({ p
   await checking
   await expect(page.getByRole('dialog')).toHaveCount(0)
   resume()
-  await expect(page).toHaveURL(/account\/api-keys$/)
-  await expect(button(page, 'Account menu second@example.com')).toBeVisible()
+  await expect(page).toHaveURL(/account\?panel=api-keys$/)
+  await expect(ownerMenu(page, 'second@example.com')).toBeVisible()
   await expect(button(page, 'Create API token')).toBeEnabled()
   await expect(button(page, 'Copy token')).toHaveCount(0)
 })
@@ -166,23 +322,18 @@ test('sign-in keeps the original token destination', async ({ page }) => {
   await page.getByLabel('Email address').fill('reader@example.com')
   await page.getByLabel('New password').fill('correct horse battery')
   await button(page, 'Create account').click()
-  await expect(page).toHaveURL(/account\/api-keys$/)
+  await expect(page).toHaveURL(/account\?panel=api-keys$/)
   await expect(button(page, 'Create API token')).toBeVisible()
 })
 
 test('profile updates the menu, survives reload and clears private details', async ({ page }) => {
   await signUp(page)
-  await page.getByRole('button', { name: /Account menu/ }).press('Enter')
-  await page.getByRole('menuitem', { name: 'Profile' }).press('Enter')
+  await page.goto(accountPanel('profile'))
   const field = page.getByLabel('Display name')
   await field.fill('  Test Owner  ')
   await button(page, 'Save name').first().click()
-  const menu = button(page, 'Account menu Test Owner')
+  const menu = ownerMenu(page, 'Test Owner')
   await expect(menu).toBeVisible()
-  await menu.click()
-  await expect(page.getByRole('menu').getByText('ada@example.com')).toHaveCount(1)
-  await page.keyboard.press('Escape')
-  await expect(menu).toBeFocused()
   await page.getByLabel('Upload picture').setInputFiles(tinyPng)
   await button(page, 'Save picture').click()
   const image = menu.locator('img')
@@ -204,12 +355,12 @@ test('profile updates the menu, survives reload and clears private details', asy
   await button(page, 'Remove picture').click()
   await expect(menu).toHaveText('TO')
   await button(page, 'Clear name').click()
-  await expect(button(page, 'Account menu ada@example.com')).toBeVisible()
+  await expect(ownerMenu(page, 'ada@example.com')).toBeVisible()
 })
 for (const action of ['Save name', 'Save picture']) {
   test(action + ' keeps profile drafts with the original session', async ({ page, context }) => {
     await signUp(page)
-    await page.goto('/en-US/account/profile')
+    await page.goto(accountPanel('profile'))
     await page.getByLabel('Display name').fill('First draft')
     await page.getByLabel('Upload picture').setInputFiles(tinyPng)
     await expect(button(page, 'Save picture')).toBeEnabled()
@@ -219,10 +370,10 @@ for (const action of ['Save name', 'Save picture']) {
     await signOutOwner(other)
     await expect(other).toHaveURL(/login/)
     await signUp(other, 'second@example.com')
-    await other.goto('/en-US/account/profile')
+    await other.goto(accountPanel('profile'))
     await other.getByLabel('Display name').fill('Second owner')
     await button(other, 'Save name').first().click()
-    await expect(button(other, 'Account menu Second owner')).toBeVisible()
+    await expect(ownerMenu(other, 'Second owner')).toBeVisible()
 
     const writes: string[] = []
     page.on('request', (request) => {
@@ -251,9 +402,9 @@ test.describe('profile retry', () => {
         json: { code: 'internal', status: 500, detail: 'Unavailable' },
       }),
     )
-    await page.goto('/en-US/account/profile')
-    await button(page, 'Account menu ada@example.com').click()
-    await expect(page.getByRole('menuitem', { name: 'API keys' })).toBeVisible()
+    await page.goto(accountPanel('profile'))
+    await ownerMenu(page, 'ada@example.com').click()
+    await expect(page.getByRole('menuitem', { name: /^Your account/ })).toBeVisible()
     await page.keyboard.press('Escape')
     await page.unroute('**/current/profile')
     await button(page, 'Try again').click()
@@ -261,7 +412,7 @@ test.describe('profile retry', () => {
   })
   test('failed edit keeps saved identity and draft', async ({ page }) => {
     await signUp(page)
-    await page.goto('/en-US/account/profile')
+    await page.goto(accountPanel('profile'))
     const field = page.getByLabel('Display name')
     await field.fill('New name')
     await page.route(
@@ -276,25 +427,26 @@ test.describe('profile retry', () => {
     )
     await button(page, 'Save name').first().click()
     await expect(button(page, 'Save name').first()).toBeEnabled()
-    await expect(button(page, 'Account menu ada@example.com')).toBeVisible()
+    await expect(ownerMenu(page, 'ada@example.com')).toBeVisible()
     await expect(field).toHaveValue('New name')
     await button(page, 'Save name').first().click()
-    await expect(button(page, 'Account menu New name')).toBeVisible()
+    await expect(ownerMenu(page, 'New name')).toBeVisible()
   })
 })
 
 test('signing out clears the edited identity before another owner signs in', async ({ page }) => {
   await signUp(page)
-  await page.goto('/en-US/settings?tab=general')
+  await page.goto(accountPanel('profile'))
   await page.getByLabel('Display name').fill('First owner')
   await button(page, 'Save name').first().click()
-  await expect(button(page, 'Account menu First owner')).toBeVisible()
+  await expect(ownerMenu(page, 'First owner')).toBeVisible()
+  await button(page, 'Close').click()
   await signOutOwner(page)
   await button(page, 'Create account').click()
   await page.getByLabel('Email address').fill('next@example.com')
   await page.getByLabel('New password').fill('correct horse battery')
   await button(page, 'Create account').click()
-  await expect(button(page, 'Account menu next@example.com')).toBeVisible()
+  await expect(ownerMenu(page, 'next@example.com')).toBeVisible()
   await expect(page.getByText('First owner')).toHaveCount(0)
 })
 
@@ -322,8 +474,8 @@ test('command line setup uses the configured instance and localized reference', 
 
 test('the API key card links to setup and supports full keys', async ({ page }) => {
   await signUp(page)
-  await page.goto('/en-US/account/api-keys')
-  await page.locator('#api-tokens a[href$="/cli"]').click()
+  await page.goto(accountPanel('api-keys'))
+  await page.getByRole('dialog').getByRole('link', { name: 'Command line' }).click()
   await page.getByRole('link', { name: 'Open API keys.' }).click()
   await button(page, 'Create API token').click()
   await page.getByLabel('Token name').fill('Terminal')
@@ -345,16 +497,16 @@ test.describe('session management', () => {
       const second = await browser.newPage()
       await login(second)
       await expect(second.getByRole('heading', { name: 'Your lists' })).toBeVisible()
-      await page.goto('/' + locale + '/account/profile')
+      await page.goto(accountPanel('profile', locale))
       const field = page.getByLabel(de ? 'Vorname' : 'First name', { exact: true })
       await field.fill('Ada')
       await field.press('Enter')
-      await expect(page.getByRole('button', { name: /Ada/ })).toBeVisible()
+      await expect(page.getByRole('button', { name: /Ada/, includeHidden: true })).toBeVisible()
       await page.reload()
       await expect(field).toHaveValue('Ada')
       await button(page, de ? 'Vorname löschen' : 'Clear first name').click()
       await expect(field).toHaveValue('')
-      await page.goto('/' + locale + '/account/security')
+      await page.goto('/' + locale + '/account')
       await expect(page.getByText(de ? 'Dieses Gerät' : 'This device', { exact: true })).toBeVisible()
       await button(page, de ? 'Weitere Sitzungen anzeigen' : 'Show more sessions').click()
       await expect(page.locator('time')).toHaveCount(6)
@@ -396,21 +548,22 @@ test('only linked providers offer account management', async ({ page, request })
   await providerLogin(page)
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
   expect((await copy).headers()['cache-control']).toBe('private, no-cache')
-  await page.goto('/en-US/account/security')
+  await page.goto(accountPanel('linked-sign-ins'))
   await expect(page.getByRole('link', { name: 'Manage sign-in at Example ID' })).toHaveAttribute(
     'href',
     'https://example.com/realms/demo/account',
   )
-  await expect(button(page, 'Change password')).toHaveCount(0)
+  await button(page, 'Close').click()
+  await expect(page.getByRole('button', { name: /^Password/ })).toHaveCount(0)
   await signOutOwner(page)
   await expect(page).toHaveURL(/login/)
   await signUp(page)
-  await page.goto('/en-US/account/security')
-  await expect(button(page, 'Change password')).toBeVisible()
+  await page.goto(accountPanel('linked-sign-ins'))
   await expect(page.getByRole('link', { name: 'Manage sign-in at Example ID' })).toHaveCount(0)
   await button(page, 'Connect Example ID').click()
   await expect(page.getByRole('link', { name: 'Manage sign-in at Example ID' })).toBeVisible()
-  await expect(button(page, 'Change password')).toBeVisible()
+  await button(page, 'Close').click()
+  await expect(page.getByRole('button', { name: /^Password/ })).toBeVisible()
   expect(pictures).toEqual([])
 })
 
@@ -427,7 +580,7 @@ for (const paging of [false, true]) {
           await expect(second.getByRole('heading', { name: 'Your lists' })).toBeVisible()
           await second.close()
         }
-        await page.goto('/en-US/account/' + (paging ? 'security' : 'profile'))
+        await page.goto(paging ? '/en-US/account' : accountPanel('profile'))
         const target = paging ? '**/sessions?*cursor=*' : '**/current/profile'
         const field = page.getByLabel('Display name')
         if (!paging) await field.fill('Old draft')
@@ -449,12 +602,12 @@ for (const paging of [false, true]) {
           await login(other)
           await expect(other.getByRole('heading', { name: 'Your lists' })).toBeVisible()
         } else await signUp(other, 'second@example.com')
-        await other.goto('/en-US/account/profile')
+        await other.goto(accountPanel('profile'))
         await other.getByLabel('Display name').fill('Current name')
         await button(other, 'Save name').first().click()
-        await expect(button(other, 'Account menu Current name')).toBeVisible()
+        await expect(ownerMenu(other, 'Current name')).toBeVisible()
         await request.post(apiOrigin + '/__mock/finish-body')
-        await expect(button(page, 'Account menu Current name')).toBeVisible()
+        await expect(ownerMenu(page, 'Current name')).toBeVisible()
         if (paging) {
           await expect(page.locator('time')).toHaveCount(3)
           await expect(button(page, 'Show more sessions')).toHaveCount(owner === 'same owner' ? 1 : 0)

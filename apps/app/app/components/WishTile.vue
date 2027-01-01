@@ -40,7 +40,7 @@ watch(
           class="w-full text-left outline-none after:absolute after:inset-0"
           @click="emit('open')"
         >
-          <span class="line-clamp-2 break-words">{{ summary.title }}</span>
+          <span class="line-clamp-2 break-words text-ellipsis">{{ summary.title }}</span>
         </button>
       </h3>
       <p v-if="summary.price" class="text-sm tabular-nums">{{ summary.price }}</p>
