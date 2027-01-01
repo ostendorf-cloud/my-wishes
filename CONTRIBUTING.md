@@ -32,7 +32,9 @@ The settings of the API are in the table in the [README](README.md).
 
 ## Browser sign-in
 
-Use the app origin for `/api/v1`. Compose and the development server proxy that path. Plain HTTP is for localhost only. To test HTTPS, put a trusted TLS proxy in front of both services, point `MY_WISHES_ALLOWED_ORIGINS` at that origin and turn off insecure cookies. Register `https://<host>/api/auth/oidc/callback` in Keycloak. The callback redirects to `/account/return` on the same origin. The initiating tab redeems the result once.
+Compose serves the API at `http://localhost:8080`. With `task dev` the Nuxt proxy serves it at `http://localhost:3000/api`. Browser sign-in uses `/v1` below this base. Keep the app origin in `MY_WISHES_ALLOWED_ORIGINS`. The provider returns to the API, which redirects to `/account/return` on the app.
+
+Before setting `api.host`, prepare DNS, TLS and the Gateway listener, then register `https://<api-host>/auth/oidc/callback` in Keycloak. With one host keep `https://<host>/api/auth/oidc/callback`. Upgrade the app and API together. Everyone must sign in again after the move. Guests lose access to change or delete earlier reservations and comments. The entries stay visible. Recreate CLI contexts with the full API base and point MCP clients at its `/mcp` path.
 
 The generated API reference lists the request bodies. These routes replace the preparation endpoints under `/api`.
 

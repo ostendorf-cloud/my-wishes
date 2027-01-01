@@ -68,14 +68,11 @@ Before the first application write, you can stop the new release, restore the ve
 
 After any application write, or if you cannot rule one out, keep the old release stopped. Preserve the current database and fix the new release in place. Restoring the earlier backup could revive revoked access or deleted accounts.
 
-## One host
+## App and API hosts
 
-The session cookies are `__Host-` cookies. The browser sends them only over HTTPS, to the host that set them, and the app and the API must share that host. The chart therefore has one `host`:
+Leave `api.host` empty for one host. The app calls `/api` there. Set `api.host` to a separate host on the same site to serve the API at its root. The chart sets both `MY_WISHES_API_URL` and `STATIC_SERVER_VAR_API_URL` to its HTTPS origin. Allowed origins and hosts still name the app. The old path returns 410.
 
-- `apiPath` (default `/api`) goes to the API Service.
-- Every other path goes to the app Service.
-
-The API serves its routes below `/api` itself, so no route rewrites the path. The chart sets `MY_WISHES_ALLOWED_ORIGINS` to `https://` plus the host and `MY_WISHES_ALLOWED_HOSTS` to the host. It never sets `MY_WISHES_INSECURE_COOKIES`. The app calls the API on the same host, so `STATIC_SERVER_VAR_API_URL` is empty.
+Register the new callback at `https://<api-host>/auth/oidc/callback` before switching. Provide TLS and a listener for the host. Everyone signs in again. Guests lose access to edit or delete previous reservations and comments, which stay visible.
 
 The Ingress and the HTTPRoute both put the API path before `/`. If you route the host yourself, do the same, and end TLS in front of the Services.
 
@@ -142,7 +139,7 @@ With `networkPolicyEnabled` (default `true`) the API, the app, the docs and the 
 
 ## Test
 
-`helm test <release>` starts a pod that requests `/healthz` through the app Service and through each enabled docs and landing Service. It also requests `/me` under `apiPath` (by default `/api/me`) through the API Service. The API answers `401` without a session, which shows that the request reached it.
+`helm test <release>` starts a pod that requests `/healthz` through the app Service and through each enabled docs and landing Service. It also requests `/me` on `api.host` or `/api/me` on the shared host through the API Service. The API answers `401` without a session, which shows that the request reached it.
 
 {{ template "chart.sourcesSection" . }}
 

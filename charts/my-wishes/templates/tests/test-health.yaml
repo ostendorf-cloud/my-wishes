@@ -1,7 +1,7 @@
 {{- /* SPDX-License-Identifier: Apache-2.0 */ -}}
 {{- /*
 The test requests the app, the API and, when it is enabled, the landing page through their Services with curl. The API checks the host of a request, so
-the request to it carries the host of the chart. Without a session the API answers `/api/me` with 401, which shows
+the request to it carries the configured API host. Without a session the API answers the owner request with 401, which shows
 that the request got through the Service to the API and its routing. The app answers `/healthz` with 200, and so
 does the docs site when it is on.
 */}}
@@ -68,8 +68,8 @@ spec:
         - |
           for attempt in $(seq 1 30); do
             code=$(curl --silent --max-time 10 --output /dev/null --write-out '%{http_code}' \
-              --header {{ printf "Host: %s" (include "my-wishes.host" .) | quote }} \
-              {{ printf "http://%s:8080%s/me" (include "my-wishes.componentName" (dict "root" . "component" "api")) (include "my-wishes.apiPath" .) | quote }} || true)
+              --header {{ printf "Host: %s" (include "my-wishes.apiHost" .) | quote }} \
+              {{ printf "http://%s:8080%s/me" (include "my-wishes.componentName" (dict "root" . "component" "api")) (ternary "" (include "my-wishes.apiPath" .) (ne .Values.api.host "")) | quote }} || true)
             if [ "$code" = "401" ]; then exit 0; fi
             sleep 2
           done

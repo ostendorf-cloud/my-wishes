@@ -262,6 +262,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "host": { "type": "string" },
+        "ingress": { "$ref": "#/properties/docs/properties/ingress" },
         "image": {
           "type": "object",
           "additionalProperties": false,

@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: Apache-2.0
+suite: dedicated API host
+templates:
+  - templates/ingress-api.yaml
+  - templates/httproute-api.yaml
+  - templates/deployment-api.yaml
+  - templates/deployment-app.yaml
+values:
+  - ../ci/minimal-values.yaml
+set:
+  api.host: api.example.com
+tests:
+  - it: keeps both extra routes absent on one host
+    set:
+      api.host: ""
+      ingress.enabled: true
+      httpRoute.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/ingress-api.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/httproute-api.yaml
+  - it: serves the root with independent ingress settings
+    template: templates/ingress-api.yaml
+    set:
+      ingress.enabled: true
+      api.ingress.annotations:
+        example: api
+      api.ingress.tls:
+        - secretName: api-cert
+          hosts: [api.example.com]
+    asserts:
+      - equal: { path: metadata.annotations.example, value: api }
+      - equal: { path: "spec.tls[0].secretName", value: api-cert }
+      - equal: { path: "spec.rules[0].host", value: api.example.com }
+      - equal: { path: "spec.rules[0].http.paths[0].path", value: / }
+  - it: directs Gateway traffic to the API service
+    template: templates/httproute-api.yaml
+    set:
+      httpRoute.enabled: true
+    asserts:
+      - equal: { path: "spec.hostnames[0]", value: api.example.com }
+      - equal: { path: "spec.rules[0].backendRefs[0].port", value: 8080 }
+  - it: sets both bases and the provider callback
+    set:
+      oidc.issuer: https://id.example.com/realms/main
+      oidc.clientId: my-wishes
+      oidc.existingSecret: my-wishes-oidc
+      networkPolicyEnabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: MY_WISHES_API_URL, value: "https://api.example.com" }
+        template: templates/deployment-api.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: MY_WISHES_OIDC_REDIRECT_URL, value: "https://api.example.com/auth/oidc/callback" }
+        template: templates/deployment-api.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: STATIC_SERVER_VAR_API_URL, value: "https://api.example.com" }
+        template: templates/deployment-app.yaml
+  - it: refuses a collision with host
+    template: templates/deployment-app.yaml
+    set:
+      host: api.example.com
+    asserts:
+      - failedTemplate:
+          errorMessage: api.host must differ from host, docs.host and landing.host
+  - it: refuses a collision with landing.host
+    template: templates/deployment-app.yaml
+    set:
+      landing.host: api.example.com
+    asserts:
+      - failedTemplate:
+          errorMessage: api.host must differ from host, docs.host and landing.host
+  - it: refuses a collision with docs.host
+    template: templates/deployment-app.yaml
+    set:
+      docs.host: api.example.com
+    asserts:
+      - failedTemplate:
+          errorMessage: api.host must differ from host, docs.host and landing.host

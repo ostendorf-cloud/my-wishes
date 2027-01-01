@@ -59,6 +59,8 @@ spec:
             {{- include "my-wishes.objectStoreEnv" . | nindent 12 }}
             - name: MY_WISHES_ALLOWED_ORIGINS
               value: {{ printf "https://%s" (include "my-wishes.host" .) | quote }}
+            - name: MY_WISHES_API_URL
+              value: {{ include "my-wishes.apiUrl" . | quote }}
             - name: MY_WISHES_ALLOWED_HOSTS
               value: {{ include "my-wishes.host" . | quote }}
             - name: MY_WISHES_LOG_LEVEL

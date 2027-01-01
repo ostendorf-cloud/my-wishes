@@ -66,14 +66,11 @@ Before the first application write, you can stop the new release, restore the ve
 
 After any application write, or if you cannot rule one out, keep the old release stopped. Preserve the current database and fix the new release in place. Restoring the earlier backup could revive revoked access or deleted accounts.
 
-## One host
+## App and API hosts
 
-The session cookies are `__Host-` cookies. The browser sends them only over HTTPS, to the host that set them, and the app and the API must share that host. The chart therefore has one `host`:
+Leave `api.host` empty for one host. The app calls `/api` there. Set `api.host` to a separate host on the same site to serve the API at its root. The chart sets both `MY_WISHES_API_URL` and `STATIC_SERVER_VAR_API_URL` to its HTTPS origin. Allowed origins and hosts still name the app. The old path returns 410.
 
-- `apiPath` (default `/api`) goes to the API Service.
-- Every other path goes to the app Service.
-
-The API serves its routes below `/api` itself, so no route rewrites the path. The chart sets `MY_WISHES_ALLOWED_ORIGINS` to `https://` plus the host and `MY_WISHES_ALLOWED_HOSTS` to the host. It never sets `MY_WISHES_INSECURE_COOKIES`. The app calls the API on the same host, so `STATIC_SERVER_VAR_API_URL` is empty.
+Register the new callback at `https://<api-host>/auth/oidc/callback` before switching. Provide TLS and a listener for the host. Everyone signs in again. Guests lose access to edit or delete previous reservations and comments, which stay visible.
 
 The Ingress and the HTTPRoute both put the API path before `/`. If you route the host yourself, do the same, and end TLS in front of the Services.
 
@@ -140,7 +137,7 @@ With `networkPolicyEnabled` (default `true`) the API, the app, the docs and the 
 
 ## Test
 
-`helm test <release>` starts a pod that requests `/healthz` through the app Service and through each enabled docs and landing Service. It also requests `/me` under `apiPath` (by default `/api/me`) through the API Service. The API answers `401` without a session, which shows that the request reached it.
+`helm test <release>` starts a pod that requests `/healthz` through the app Service and through each enabled docs and landing Service. It also requests `/me` on `api.host` or `/api/me` on the shared host through the API Service. The API answers `401` without a session, which shows that the request reached it.
 
 ## Source Code
 
@@ -163,10 +160,13 @@ Kubernetes: `>=1.30.0-0`
 | api.guestWindow | string | `""` | Window of `guestWrites` (`MY_WISHES_GUEST_WINDOW`), for example `10m`. Empty uses the default of the server. |
 | api.guestWrites | string | `""` | Writes one guest address may make on one list in `guestWindow` (`MY_WISHES_GUEST_WRITES`). Behind a proxy without `clientIpHeader`, all guests share the address of the proxy and so one budget per list. Empty uses the default of the server. |
 | api.hardeningEnabled | bool | `true` | Harden the API pod and container: non-root user 65532, read-only root file system, no privilege escalation, all capabilities dropped, seccomp `RuntimeDefault`. With `false` the chart sets only `podSecurityContext` and `securityContext`. The migration Job and the test pod follow it. |
+| api.host | string | `""` | Optional API host on the same site as the app for SameSite=Lax cookies. Empty serves the API below /api on the app host. |
 | api.image.digest | string | `""` | Digest of the API image, for example `sha256:...`. It replaces the tag. |
 | api.image.pullPolicy | string | `"IfNotPresent"` | Pull policy of the API image. |
 | api.image.repository | string | `"ghcr.io/ostendorf-cloud/my-wishes-api"` | Repository of the API image. |
 | api.image.tag | string | `""` | Tag of the API image. Empty means the `appVersion` of the chart. |
+| api.ingress.annotations | object | `{}` | Annotations for the API Ingress. |
+| api.ingress.tls | list | `[]` | TLS entries for the API Ingress. |
 | api.logLevel | string | `"info"` | Log level: `debug`, `info`, `warn` or `error` (`MY_WISHES_LOG_LEVEL`). |
 | api.nodeSelector | object | `{}` | Node selector of the API pods. |
 | api.pdb | object | `{"enabled":false,"maxUnavailable":1}` | PodDisruptionBudget of the API. |
@@ -186,7 +186,7 @@ Kubernetes: `>=1.30.0-0`
 | api.shutdownDrainDelay | int | `5` | Seconds the server waits between failing `/readyz` and closing the listener (`MY_WISHES_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop. |
 | api.signupEnabled | bool | `false` | Let anyone who reaches the app create an account with an email address and a password (`MY_WISHES_SIGNUP_ENABLED`). With `false` the app shows no sign-up and the API refuses it. |
 | api.tolerations | list | `[]` | Tolerations of the API pods. |
-| apiPath | string | `"/api"` | Path of the API on the host. The API serves everything below `/api` itself, so the route does not rewrite it. Change it only with an image that serves another path. |
+| apiPath | string | `"/api"` | Path routed to the API on the app host. With api.host set, this path returns 410. |
 | app.affinity | object | `{}` | Affinity of the app pods. |
 | app.behindTlsProxy | bool | `true` | Tell the server that a proxy ends TLS in front of it, so it sends `Strict-Transport-Security` (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
 | app.docsUrl | string | `""` | Address of the documentation that the footer of the app links, an absolute `https` or `http` address (`STATIC_SERVER_VAR_DOCS_URL`). The app appends the language of the page. Empty means the docs of this chart when `docs.enabled` is on and `docs.host` is set, else no link. |
@@ -245,7 +245,7 @@ Kubernetes: `>=1.30.0-0`
 | docs.serviceAccount.name | string | `""` | Name of the ServiceAccount. Empty means the name of the component. |
 | docs.tolerations | list | `[]` | Tolerations of the docs pods. |
 | fullnameOverride | string | `""` | Replaces the whole resource name prefix. |
-| host | string | `""` | The one host name of the app and the API, for example `wishes.example.com`. The session cookies are `__Host-` cookies, so the browser must reach the app and the API on the same host over HTTPS. The API allows this host and the origin `https://` plus this host. Required. |
+| host | string | `""` | HTTPS host of the app, for example `wishes.example.com`. |
 | httpRoute.annotations | object | `{}` | Annotations of the HTTPRoute. |
 | httpRoute.enabled | bool | `false` | Create a Gateway API HTTPRoute for the host: `apiPath` goes to the API, `/` to the app. It also creates the HTTPRoute of `docs.host` when the docs are on. With the landing page enabled, a second HTTPRoute sends `/` on `landing.host` to the landing page. The chart does not create the Gateway. |
 | httpRoute.parentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |

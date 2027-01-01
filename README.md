@@ -67,7 +67,7 @@ By default Compose binds these ports to 127.0.0.1: PostgreSQL 5432, the object s
 
 ## 🔌 API tokens and MCP
 
-An AI assistant or a script can read your lists and wishes through the Model Context Protocol. Open "Your account" in the account menu, choose "API keys" and "Create API token" and enter a name. Enter `read` or `write` for the scope. Confirm your identity when asked. The app shows the token once, with the endpoint. Connect the client to `https://<your host>/api/mcp` and send the token as `Authorization: Bearer <token>`.
+An AI assistant or a script can read your lists and wishes through the Model Context Protocol. Open "Your account" in the account menu, choose "API keys" and "Create API token" and enter a name. Enter `read` or `write` for the scope. Confirm your identity when asked. The app shows the token once, with the endpoint. Connect the client to `https://api.my-wishes.de/mcp` and send the token as `Authorization: Bearer <token>`.
 
 A read token lists lists and reads a list with its wishes. A read and write token also creates and changes lists and wishes and deletes wishes. No MCP token deletes a list, shares it or shows what guests took. Calls the server refuses for a valid token show under "Refused calls" for 90 days. [`skills/my-wishes-mcp`](skills/my-wishes-mcp/SKILL.md) tells an agent how to connect, and [the decision record](decisions/0003-full-api-keys-for-owner-rest.md) gives the reasons.
 
@@ -102,7 +102,8 @@ The API reads its settings from environment variables. Invalid settings stop sta
 | `MY_WISHES_LISTEN_ADDR` | `:8080` | Address of the API. |
 | `MY_WISHES_METRICS_ADDR` | `:9090` | Address of `/healthz`, `/readyz` and `/metrics`. It must differ from the API address. |
 | `MY_WISHES_ALLOWED_ORIGINS` | required to serve | Origins of the app, for example `https://wishes.example.com`. A change from another origin is refused. |
-| `MY_WISHES_ALLOWED_HOSTS` | required to serve | Host names the API answers to, for example `wishes.example.com`. |
+| `MY_WISHES_API_URL` | empty | Optional HTTPS origin of the API, such as `https://api.my-wishes.de`. HTTP works on localhost. |
+| `MY_WISHES_ALLOWED_HOSTS` | required to serve | App host names, with the API host allowed automatically, for example `wishes.example.com`. |
 | `MY_WISHES_INSECURE_COOKIES` | `false` | Plain http on localhost only: drops `Secure` and the `__Host-` prefix of the cookies. The server refuses it for any other origin. |
 | `MY_WISHES_SESSION_TTL` | `720h` | How long a session lives. |
 | `MY_WISHES_SIGNUP_ENABLED` | `false` | Anyone may create an account with an email address and a password, see [Who gets an account](#-who-gets-an-account). |
@@ -122,7 +123,7 @@ The API reads its settings from environment variables. Invalid settings stop sta
 | `MY_WISHES_OIDC_ISSUER` | none | URL of the OpenID Connect issuer. Sign-in through a provider is on when this, the client ID, the secret and the redirect URL are set. A partial setting stops the start. The URL is `https`, or `http` for localhost. |
 | `MY_WISHES_OIDC_CLIENT_ID` | none | Client ID the provider gave to the API. |
 | `MY_WISHES_OIDC_CLIENT_SECRET` | none | Client secret. `MY_WISHES_OIDC_CLIENT_SECRET_FILE` reads it from a file. |
-| `MY_WISHES_OIDC_REDIRECT_URL` | none | The callback the provider returns the browser to: `https://<host>/api/auth/oidc/callback`. |
+| `MY_WISHES_OIDC_REDIRECT_URL` | none | The callback the provider returns the browser to: `https://api.my-wishes.de/auth/oidc/callback` or `https://<host>/api/auth/oidc/callback`. |
 | `MY_WISHES_SMTP_HOST` | empty | Enable [account mail](docs/04.reference/3.account-mail.md) with a host and `MY_WISHES_SMTP_FROM`. Stop all API replicas before changing mail settings. |
 | `MY_WISHES_OIDC_ICON` | empty | Set `keycloak` for the Keycloak logo. Google and Microsoft use the issuer host. Other issuers show a key. |
 | `MY_WISHES_OIDC_NAME` | host of the issuer | Name on the button "Sign in with …". |
@@ -133,7 +134,7 @@ The app image is [static-server](https://github.com/ostendorf-cloud/static-serve
 
 | Variable | Meaning |
 | --- | --- |
-| `STATIC_SERVER_VAR_API_URL` | Origin of the API. Leave it empty when the API answers on the same host below `/api`, as it does on the live site. |
+| `STATIC_SERVER_VAR_API_URL` | Full API base, such as `https://api.my-wishes.de`. Empty uses `/api` on the app host. |
 | `STATIC_SERVER_VAR_IMPRINT_URL` | Address of the imprint. The footer shows no link while it is empty. |
 | `STATIC_SERVER_VAR_PRIVACY_URL` | Address of the privacy policy. The footer shows no link while it is empty. |
 | `STATIC_SERVER_VAR_DOCS_URL` | Address of the documentation. The footer links it in the language of the page and shows no link while it is empty. |
@@ -155,7 +156,7 @@ Anyone who reaches the address can sign up between steps 1 and 3, so do this bef
 
 An operator can set one OpenID Connect provider. Owners then sign in through it, and a first sign-in creates an account, also while sign-up is closed. The flow is the authorization code flow with PKCE, `state` and `nonce`, and the scopes are `openid email`.
 
-- Register the redirect URL at the provider: `https://<host>/api/auth/oidc/callback`, and for `task dev` `http://localhost:3000/api/auth/oidc/callback`. `helm install` prints it too.
+- Register the redirect URL at the provider: `https://api.my-wishes.de/auth/oidc/callback` or `https://<host>/api/auth/oidc/callback`, and for `task dev` `http://localhost:3000/api/auth/oidc/callback`. `helm install` prints it too.
 - An owner is identified by the issuer and the subject of the provider, not by the email address.
 - Set `MY_WISHES_OIDC_NAME` for the button and `MY_WISHES_OIDC_ICON=keycloak` for Keycloak.
 - A new identity needs a verified address. If an account already uses it, sign in to that account and choose Connect under Your account → Linked sign-ins. My Wishes never links by email. A linked account still requires its second factor.
@@ -244,7 +245,7 @@ kubectl --namespace my-wishes create secret generic my-wishes-object-store \
   --set objectStore.existingSecret=my-wishes-object-store
 ```
 
-The app and the API share one host, because the session cookies are `__Host-` cookies. The API answers below `/api` and the app on every other path. The Ingress and the HTTPRoute of the chart route the host this way, and you do the same when you route it yourself. The chart sets the allowed host and origin from `host`. The landing page is off by default. Turn it on with `--set landing.enabled=true --set landing.host=my-wishes.de`. It needs a host of its own and is never served on `host`, because the `__Host-` cookies of the app belong to that host. With `ingress.enabled` the Ingress gets a second rule for `landing.host`, and with `httpRoute.enabled` a second HTTPRoute. The values `landing.appUrl`, `landing.repositoryUrl` and `legal.*` set the links of the page, and the buttons open `https://` plus `host` when `landing.appUrl` is empty. Add `landing.host` to `ingress.tls` for a certificate. Values, network policies, the signature of the chart and `helm test` are in [charts/my-wishes/README.md](charts/my-wishes/README.md).
+Set `api.host` to serve the API at the root of a different host on the same site. The app host still routes `/api` to the API Service for a 410 response. Leave `api.host` empty to serve the API there. See the [upgrade instructions](CONTRIBUTING.md#browser-sign-in) before switching. The landing page is off by default. Turn it on with `--set landing.enabled=true --set landing.host=my-wishes.de`. It needs a host of its own and is never served on `host`, because the `__Host-` cookies of the app belong to that host. With `ingress.enabled` the Ingress gets a second rule for `landing.host`, and with `httpRoute.enabled` a second HTTPRoute. The values `landing.appUrl`, `landing.repositoryUrl` and `legal.*` set the links of the page, and the buttons open `https://` plus `host` when `landing.appUrl` is empty. Add `landing.host` to `ingress.tls` for a certificate. Values, network policies, the signature of the chart and `helm test` are in [charts/my-wishes/README.md](charts/my-wishes/README.md).
 
 ## 📚 Documentation
 
