@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/ostendorf-cloud/accounts-go"
 
+	"github.com/ostendorf-cloud/my-wishes/internal/picture"
 	"github.com/ostendorf-cloud/my-wishes/internal/picture/picturetest"
 )
 
@@ -39,7 +40,6 @@ func (s *seedStore) LoginReturnIdentity(context.Context, accounts.Credential, ac
 }
 
 func TestProfileOnlyAtCreation(t *testing.T) {
-	t.Parallel()
 	const issuer = "https://login.example.org/realms/demo"
 	const pic = "https://login.example.org/photo"
 	claims := idClaims{Issuer: issuer, optional: map[string]any{"given_name": " Ada ", "family_name": false, "name": "Ignored", "picture": pic}}
@@ -64,6 +64,23 @@ func TestProfileOnlyAtCreation(t *testing.T) {
 		t.Fatal("seeded existing account")
 	}
 	store.known = false
+	t.Run("busy decoder", func(t *testing.T) {
+		release, err := picture.AcquireDecodeTurn(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(release)
+		data = picturetest.PNG(2, 2)
+		store.profile = nil
+		if err := login(); err != nil {
+			t.Fatal(err)
+		}
+		profile := store.profile
+		if fetches != 1 || profile == nil || profile.FirstName == nil || *profile.FirstName != "Ada" || profile.PictureVersion != nil || len(profile.JPEG) != 0 {
+			t.Fatal("expected only the name when the decoder is busy")
+		}
+	})
+	fetches = 0
 	for i, image := range [][]byte{picturetest.PNG(2, 2), picturetest.PNG(8193, 1), []byte("broken")} {
 		data = image
 		if err := login(); err != nil {
@@ -76,6 +93,11 @@ func TestProfileOnlyAtCreation(t *testing.T) {
 		if (profile.PictureVersion != nil) != (i == 0) || (http.DetectContentType(profile.JPEG) == "image/jpeg") != (i == 0) {
 			t.Fatal("unexpected normalization")
 		}
+		release, ok := picture.TryAcquireDecodeTurn()
+		if !ok {
+			t.Fatal("profile import kept the decode turn")
+		}
+		release()
 	}
 }
 

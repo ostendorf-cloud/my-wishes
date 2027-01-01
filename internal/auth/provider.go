@@ -23,6 +23,7 @@ import (
 	"github.com/ostendorf-cloud/accounts-go"
 	"golang.org/x/oauth2"
 
+	"github.com/ostendorf-cloud/my-wishes/internal/picture"
 	"github.com/ostendorf-cloud/my-wishes/internal/preview"
 	"github.com/ostendorf-cloud/my-wishes/internal/token"
 )
@@ -367,6 +368,16 @@ func (p *providerHandler) redeem(w http.ResponseWriter, r *http.Request, input p
 	}
 }
 
+func prepareProfile(seed accounts.ProfileSeed, data []byte) accounts.PreparedProfile {
+	if len(data) != 0 {
+		if release, ok := picture.TryAcquireDecodeTurn(); ok {
+			defer release()
+			return accounts.PrepareProfileSeed(seed, http.DetectContentType(data), bytes.NewReader(data))
+		}
+	}
+	return accounts.PrepareProfileSeed(seed, "", nil)
+}
+
 func (p *providerHandler) login(ctx context.Context, w http.ResponseWriter, result accounts.OIDCReturn) error {
 	c, err := p.store.Owner(ctx, result.Identity)
 	create := errors.Is(err, accounts.ErrUnauthorized)
@@ -396,7 +407,7 @@ func (p *providerHandler) login(ctx context.Context, w http.ResponseWriter, resu
 			if seed.PictureURL != nil && p.opts.realm() {
 				data = p.fetchAvatar(ctx, p.opts.Issuer, *seed.PictureURL)
 			}
-			profile = accounts.PrepareProfileSeed(*seed, http.DetectContentType(data), bytes.NewReader(data))
+			profile = prepareProfile(*seed, data)
 			if profile.FirstName != nil || profile.LastName != nil {
 				profile.DisplayName = nil
 			}

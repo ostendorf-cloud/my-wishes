@@ -25,9 +25,19 @@ import (
 // jpegQuality is the quality of a JPEG that was turned.
 const jpegQuality = 90
 
-// turning serializes upload orientation and PDF thumbnail decoding: a picture of MaxPixels takes
+// turning serializes uploads, avatar imports and PDF thumbnail decoding: a picture of MaxPixels takes
 // well over 100 MB meanwhile. Whoever sends into it has the turn and receives to give it back.
 var turning = make(chan struct{}, 1)
+
+// TryAcquireDecodeTurn takes the shared turn without waiting for other decoders.
+func TryAcquireDecodeTurn() (release func(), ok bool) {
+	select {
+	case turning <- struct{}{}:
+		return func() { <-turning }, true
+	default:
+		return nil, false
+	}
+}
 
 // turnWait is how long a picture waits for its turn. It is well below the time the server has to
 // write its answer.
