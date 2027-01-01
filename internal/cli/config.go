@@ -27,7 +27,7 @@ type settings struct {
 	Contexts map[string]string `json:"contexts"`
 }
 
-const hosted = "https://app.my-wishes.de"
+const hosted = "https://api.my-wishes.de"
 
 var valid = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 

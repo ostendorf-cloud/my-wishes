@@ -86,7 +86,7 @@ func command(version, revision string) *cobra.Command {
 	root.SetFlagErrorFunc(func(*cobra.Command, error) error { return errUsage })
 	f := root.PersistentFlags()
 	f.StringVar(&o.name, "context", "", "Saved context")
-	f.StringVar(&o.server, "server", "", "Server URL")
+	f.StringVar(&o.server, "server", "", "Full API base URL (include /api on a shared host)")
 	f.StringVar(&o.file, "token-file", "", "Private key file")
 	f.StringVarP(&o.output, "output", "o", "text", "text or json")
 	root.PersistentPreRunE = func(c *cobra.Command, _ []string) error {
@@ -232,7 +232,7 @@ func (a client) request(c *cobra.Command, method, path string, body, result any)
 			return err
 		}
 	}
-	req, err := http.NewRequestWithContext(c.Context(), method, a.server+"/api"+path, bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(c.Context(), method, a.server+path, bytes.NewReader(data))
 	if err != nil {
 		return errors.New("invalid request")
 	}
@@ -246,6 +246,10 @@ func (a client) request(c *cobra.Command, method, path string, body, result any)
 		return errors.New("request failed, check the server address and connection")
 	}
 	defer func() { _ = res.Body.Close() }()
+	wrongBase := errors.New("use the API address as the server (https://api.my-wishes.de or https://wishes.example.com/api). Delete and recreate the old context")
+	if strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/html") {
+		return wrongBase
+	}
 	if d, ok := result.(download); ok && res.StatusCode/100 == 2 {
 		return d.save(c.Context(), res)
 	}
@@ -253,9 +257,15 @@ func (a client) request(c *cobra.Command, method, path string, body, result any)
 	if err != nil {
 		return errors.New("could not read response")
 	}
+	if bytes.HasPrefix(bytes.TrimSpace(raw), []byte("<")) {
+		return wrongBase
+	}
 	if res.StatusCode/100 != 2 {
 		var problem struct{ Code string }
 		if json.Unmarshal(raw, &problem) == nil && problem.Code != "" && !strings.Contains(problem.Code, string(a.key)) {
+			if problem.Code == "api_moved" {
+				return wrongBase
+			}
 			return fmt.Errorf("HTTP %d (%q)", res.StatusCode, problem.Code)
 		}
 		return fmt.Errorf("HTTP %d", res.StatusCode)
