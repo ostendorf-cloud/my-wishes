@@ -18,13 +18,13 @@ export function browserTransport(base: string, origin: string, cookie: string) {
     const url = new URL(request.url)
     if (url.origin !== origin || !url.pathname.startsWith('/api/'))
       throw new TypeError('Invalid account address')
-    // A streaming request body requires HTTP/2 in Chromium.
-    const body = request.body ? await request.arrayBuffer() : undefined
+    // A streaming request body requires HTTP/2 in Chromium, and Firefox before 162 has no Request.body.
+    const body = await request.arrayBuffer()
     return send(base + url.pathname.slice(4) + url.search, {
       method: request.method,
       headers: request.headers,
       signal: request.signal,
-      body,
+      body: body.byteLength ? body : undefined,
       mode: 'cors',
       credentials: 'include',
       redirect: 'error',

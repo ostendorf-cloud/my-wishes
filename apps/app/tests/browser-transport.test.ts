@@ -5,7 +5,10 @@ import { browserTransport } from '../app/utils/browser-transport'
 const origin = 'https://app.example.test'
 const api = 'https://api.example.test'
 const cookie = '__Host-wishlist_csrf'
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 it('copies, replaces and removes only a cross-origin proof', async () => {
   const doc = { cookie: '' }
@@ -47,3 +50,27 @@ it('buffers account writes and refuses foreign requests', async () => {
     account(new Request(origin + '/api/v1', { signal: AbortSignal.abort() })),
   ).rejects.toMatchObject({ name: 'AbortError' })
 })
+
+it.each([api, origin + '/api'])(
+  'keeps account bodies for %s in browsers without Request.body',
+  async (base) => {
+    vi.stubGlobal('document', { cookie: '' })
+    vi.spyOn(Request.prototype, 'body', 'get').mockReturnValue(undefined as unknown as Request['body'])
+    const sent: [string | undefined, string | undefined][] = []
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      const body = init.body as ArrayBuffer | undefined
+      sent.push([init.method, body && new TextDecoder().decode(body)])
+      return new Response()
+    })
+    const { account } = browserTransport(base, origin, cookie)
+    const url = origin + '/api/v1/sessions'
+    await account(new Request(url, { method: 'POST', body: '{"email":"a"}' }))
+    await account(new Request(url, { method: 'DELETE' }))
+    await account(new Request(url))
+    expect(sent).toEqual([
+      ['POST', '{"email":"a"}'],
+      ['DELETE', undefined],
+      ['GET', undefined],
+    ])
+  },
+)
