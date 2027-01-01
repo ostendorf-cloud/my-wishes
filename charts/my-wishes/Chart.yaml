@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 apiVersion: v2
 name: my-wishes
-description: The API server and web app of My Wishes on one host. PostgreSQL is not part of the chart.
+description: The API server and web app of My Wishes, on one host or on two. PostgreSQL is not part of the chart.
 type: application
 # The release sets version and appVersion to the release version.
 version: 0.5.0

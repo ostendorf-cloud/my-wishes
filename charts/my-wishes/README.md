@@ -1,6 +1,6 @@
 # my-wishes
 
-The API server and web app of My Wishes on one host. PostgreSQL is not part of the chart.
+The API server and web app of My Wishes, on one host or on two. PostgreSQL is not part of the chart.
 
 **Homepage:** <https://github.com/ostendorf-cloud/my-wishes>
 
