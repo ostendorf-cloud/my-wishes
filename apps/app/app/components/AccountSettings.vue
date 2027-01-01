@@ -321,7 +321,10 @@ const endpoint = new URL('/api/mcp', location.origin).href
       <template v-if="account" #appearance>
         <div
           id="appearance"
-          class="divide-y [&_button]:min-h-11"
+          role="group"
+          tabindex="-1"
+          :aria-label="t('account.appearance')"
+          class="scroll-mt-20 divide-y outline-none [&_button]:min-h-11"
           data-ui-account-part="language and appearance"
         >
           <CustomSettingsRow

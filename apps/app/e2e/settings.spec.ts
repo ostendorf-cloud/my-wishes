@@ -92,6 +92,7 @@ test('the account menu and the preferences work with the keyboard and survive a 
   await page.getByRole('menuitem', { name: 'Language and appearance' }).press('Enter')
   await expect(page).toHaveURL(/en-US\/account#appearance$/)
   const appearance = page.locator('#appearance')
+  await expect(appearance).toBeInViewport({ ratio: 1 })
   await appearance.getByRole('button', { name: 'Dark' }).press('Enter')
   await expect(page.locator('html')).toHaveClass(/dark/)
   await appearance.getByRole('button', { name: /Language/ }).press('Enter')
@@ -105,6 +106,82 @@ test('the account menu and the preferences work with the keyboard and survive a 
   await page.getByRole('menuitem', { name: /^Dein Konto/ }).press('Enter')
   await expect(page).toHaveURL(/de-DE\/account$/)
 })
+
+for (const width of [360, 1280]) {
+  test(`language and appearance come into view at ${width} px`, async ({ page }) => {
+    await signUp(page)
+    await page.setViewportSize({ width, height: 740 })
+    const appearance = page.locator('#appearance')
+    const title = page.getByText('Language and appearance', { exact: true })
+    const expectShown = async () => {
+      await expect(appearance).toBeInViewport({ ratio: 1 })
+      await expect(title).toBeInViewport({ ratio: 1 })
+    }
+    const choose = async () => {
+      await page.getByRole('button', { name: /Account menu/ }).click()
+      await page.getByRole('menuitem', { name: 'Language and appearance' }).click()
+      await expect(page.getByRole('menu')).toHaveCount(0)
+    }
+    await choose()
+    await expect(page).toHaveURL(/en-US\/account#appearance$/)
+    await expectShown()
+
+    await page.evaluate(() => scrollTo(0, 0))
+    if (width === 360) await expect(appearance).not.toBeInViewport()
+    await choose()
+    await expectShown()
+    await page.keyboard.press('Tab')
+    await expect(appearance.getByRole('button', { name: /Language/ })).toBeFocused()
+
+    await page.goto('/en-US/')
+    await page.goto('/en-US/settings?tab=general#appearance')
+    await expect(page).toHaveURL(/en-US\/account#appearance$/)
+    await expectShown()
+  })
+}
+
+for (const hash of ['', '#appearance']) {
+  test(`/account${hash} keeps the position on Back, Forward and around a panel`, async ({ page }) => {
+    await signUp(page)
+    await page.setViewportSize({ width: 360, height: 740 })
+    // A slow account shows that the position waits for the content.
+    await page.route('**/v1/accounts/current/**', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await route.fallback()
+    })
+    const scrollY = () => page.evaluate(() => Math.round(window.scrollY))
+    const press = (name: string | RegExp, role: 'button' | 'link') =>
+      page
+        .getByRole(role, { name })
+        .first()
+        .evaluate((element) => {
+          // Like a click of a person, but without the scrolling of Playwright.
+          ;(element as HTMLElement).focus({ preventScroll: true })
+          ;(element as HTMLElement).click()
+        })
+    await page.goto('/en-US/')
+    await page.goto('/en-US/account' + hash)
+    await expect(page.locator('#appearance')).toBeVisible()
+    if (hash) await expect(page.locator('#appearance')).toBeInViewport({ ratio: 1 })
+    await page.evaluate(() => scrollTo(0, 400))
+    await press('Lists', 'link')
+    await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+    await page.goBack()
+    await expect.poll(scrollY).toBe(400)
+    await page.evaluate(() => scrollTo(0, 300))
+    await page.goForward()
+    await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+    await page.goBack()
+    await expect.poll(scrollY).toBe(300)
+
+    await press(/^Password/, 'button')
+    await expect(page.getByRole('dialog', { name: 'Password' })).toBeVisible()
+    expect(await scrollY()).toBe(300)
+    await page.goBack()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(await scrollY()).toBe(300)
+  })
+}
 
 test('panels open with the keyboard, follow the history and return the focus', async ({ page }) => {
   await signUp(page)
