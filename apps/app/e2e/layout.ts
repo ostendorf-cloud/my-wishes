@@ -292,6 +292,12 @@ export async function readyView(page: Page, view: LayoutView, theme: Theme) {
     await expect(page.locator('[data-ui-account-panel]')).toBeVisible()
     expect(new URL(page.url()).searchParams.get('panel')).toBe(view.panel)
   }
+  // A dialog scrolls on its own, so the page does not show that its content is too wide.
+  for (const dialog of await page.getByRole('dialog').all()) {
+    expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(
+      0,
+    )
+  }
   await expect(page.getByRole('status', { name: /^(Loading|Wird geladen)/ })).toHaveCount(0)
   await page.evaluate(() => document.fonts.ready)
 }

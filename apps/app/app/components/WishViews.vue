@@ -98,7 +98,7 @@ function returnFocus() {
     >
       <UiDialogTitle class="sr-only">{{ t('wish.details') }}</UiDialogTitle>
       <!-- A key for each wish: a form that is open for one wish never shows for the next one. -->
-      <div v-if="shownWish" :key="shownWish.id" class="min-w-0">
+      <div v-if="shownWish" :key="shownWish.id" class="min-w-0 wrap-anywhere">
         <slot name="item" :wish="shownWish" item-class="border-0 pt-0 shadow-none" />
       </div>
     </CustomDialogContent>
