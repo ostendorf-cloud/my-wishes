@@ -551,6 +551,7 @@ test('only linked providers offer account management', async ({ page, request })
   await providerLogin(page)
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
   expect((await copy).headers()['cache-control']).toBe('private, no-cache')
+  await expect(ownerMenu(page, 'oidc@example.com').locator('img')).toBeVisible()
   await page.goto(accountPanel('linked-sign-ins'))
   await expect(page.getByRole('link', { name: 'Manage sign-in at Example ID' })).toHaveAttribute(
     'href',
