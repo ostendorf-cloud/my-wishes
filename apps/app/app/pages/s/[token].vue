@@ -89,7 +89,7 @@ async function takeBack(wishId: string) {
 </script>
 
 <template>
-  <CustomPageFrame kind="full" class="max-w-none">
+  <CustomPageFrame kind="full">
     <section v-if="gone" class="flex flex-col gap-3">
       <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('guest.notFoundTitle') }}</h1>
       <p class="text-muted-foreground">{{ t('guest.notFound') }}</p>

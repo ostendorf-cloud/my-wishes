@@ -38,6 +38,7 @@ const describedBy = computed(
       v-model="model"
       :rows="rows"
       :maxlength="maxlength"
+      class="max-w-2xl"
       :class="mono ? 'font-mono text-sm' : undefined"
       :aria-required="required ? 'true' : undefined"
       :aria-invalid="!!error"

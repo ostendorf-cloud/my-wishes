@@ -33,10 +33,14 @@ useHead({
   title: () => `${t(titles[kind.value])} - ${t('app.name')}`,
   htmlAttrs: { lang: locale },
 })
+const session = useSessionStore()
 </script>
 
 <template>
-  <div class="fixed top-3 right-3 z-50 sm:top-4 sm:right-4"><ControlBar /></div>
+  <div class="fixed top-3 right-3 z-50 sm:top-4 sm:right-4">
+    <!-- A signed-in person finds language and theme in Your account. -->
+    <ControlBar v-if="!session.owner" />
+  </div>
   <main id="main" class="flex min-h-dvh flex-col justify-center p-4">
     <CustomPageFrame kind="reading">
       <div class="grid gap-4">

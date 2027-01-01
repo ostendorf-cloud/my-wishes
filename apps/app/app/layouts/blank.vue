@@ -7,7 +7,7 @@ import { productName } from '#shared/brand'
 useFocusMainHeading()
 const route = useRoute()
 const { locale } = useI18n()
-const login = computed(() => pathBelowLocale(route.path, [locale.value]) === '/login')
+const below = computed(() => pathBelowLocale(route.path, [locale.value]))
 </script>
 
 <template>
@@ -17,10 +17,17 @@ const login = computed(() => pathBelowLocale(route.path, [locale.value]) === '/l
       <ControlBar />
     </div>
     <main id="main" tabindex="-1" class="w-full flex-1 p-4 pt-16 outline-none md:pt-24">
-      <p :class="{ 'justify-center': login }" class="mb-8 flex items-center gap-2 font-semibold">
-        <GiftMark />
-        {{ productName }}
-      </p>
+      <!-- The name lines up with the frame of the page. The sign-in shows it above its heading. -->
+      <div
+        v-if="below !== '/login'"
+        class="mx-auto mb-8 w-full"
+        :class="below?.startsWith('/s/') ? 'max-w-[1280px]' : 'max-w-prose'"
+      >
+        <p class="flex items-center gap-2 font-semibold">
+          <GiftMark />
+          {{ productName }}
+        </p>
+      </div>
       <slot />
     </main>
     <footer class="p-4">
