@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { apiBase } from '@my-wishes/api-client'
 
 import { centsToInput } from './money'
 
@@ -64,7 +65,7 @@ export function imageChange(
 
 /** The address of a picture of the owner. An empty `apiUrl` is the host of the page. */
 export function imageUrl(apiUrl: string, origin: string, id: string, token?: string): string {
-  const base = `${apiUrl.replace(/\/+$/, '') || origin}/api`
+  const base = apiBase(apiUrl, origin)
   return token === undefined
     ? `${base}/images/${encodeURIComponent(id)}`
     : `${base}/shared/${encodeURIComponent(token)}/images/${encodeURIComponent(id)}`

@@ -437,9 +437,9 @@ test('a guest sees the picture of a wish, and it does not change when the wish i
   await expectAccessible(guest)
   await expectNoSidewaysScroll(guest)
   // The guest asks the API for it, below the share link, and the request carries no wish of the owner.
-  expect(
-    pictures.some((entry) => /^200 .*\/api\/shared\/[0-9a-f]{32}\/wishes\/[^/]+\/picture$/.test(entry)),
-  ).toBe(true)
+  expect(pictures.some((entry) => /^200 .*\/shared\/[0-9a-f]{32}\/wishes\/[^/]+\/picture$/.test(entry))).toBe(
+    true,
+  )
 
   await guest.getByRole('button', { name: 'Take this wish: Espresso machine' }).click()
   await guest.getByRole('button', { name: 'Take this wish', exact: true }).click()
@@ -577,7 +577,7 @@ for (const [view, outage] of [
     let attempts = 0
     const retry = Promise.withResolvers<undefined>()
     let offline = true
-    await guest.route('**/api/**', async (route) => {
+    await guest.route(`${apiOrigin}/**`, async (route) => {
       const request = route.request()
       const pledge = request.method() === 'PUT' && request.url().endsWith('/pledge')
       if (pledge) attempts++
@@ -668,7 +668,7 @@ test('long title fits a guest phone', async ({ page, browser }) => {
 
 test('an empty list title leaves just the app name in both languages', async ({ page }) => {
   const token = 'a'.repeat(32)
-  await page.route(`**/api/shared/${token}`, (route) =>
+  await page.route(`**/shared/${token}`, (route) =>
     route.fulfill({
       json: { title: '', occasion: '', event_date: null, greeting: '', reserve_open: true, wishes: [] },
     }),

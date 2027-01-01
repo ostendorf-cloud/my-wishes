@@ -8,7 +8,7 @@ import { ApiError } from '@my-wishes/api-client'
 // Client state of the session. Filled from GET /me.
 export const useSessionStore = defineStore('session', () => {
   const owner = ref<Owner | null>(null)
-  const identity = sessionProfile()
+  const identity = sessionProfile(useNuxtApp().$settings.api_url)
   const generation = ref(0)
   const loaded = ref(false)
   let pending: Promise<Owner | null> | null = null

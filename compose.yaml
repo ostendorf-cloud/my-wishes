@@ -13,6 +13,7 @@ x-api-environment: &api-environment
   MY_WISHES_DATABASE_URL: postgres://my_wishes:my_wishes@postgres:5432/my_wishes?sslmode=disable
   MY_WISHES_LISTEN_ADDR: ":8080"
   MY_WISHES_METRICS_ADDR: ":9090"
+  MY_WISHES_API_URL: http://localhost:${API_PORT:-8080}
   MY_WISHES_ALLOWED_ORIGINS: http://localhost:${APP_PORT:-3000}
   MY_WISHES_ALLOWED_HOSTS: localhost,127.0.0.1
   MY_WISHES_LOG_LEVEL: info
@@ -129,6 +130,8 @@ services:
         condition: service_completed_successfully
 
   app:
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
     profiles: [app]
     image: my-wishes-app:local
     build:
@@ -155,19 +158,6 @@ services:
       retries: 10
     depends_on:
       api:
-        condition: service_healthy
-
-  local-proxy:
-    profiles: [app]
-    image: node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
-    command: ["node", "/local-proxy.mjs"]
-    volumes:
-      - ./build/app/local-proxy.mjs:/local-proxy.mjs:ro
-    ports:
-      - "127.0.0.1:${APP_PORT:-3000}:3000"
-    read_only: true
-    depends_on:
-      app:
         condition: service_healthy
 
   docs:

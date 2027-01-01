@@ -198,7 +198,6 @@ function rememberTrigger(event: MouseEvent) {
 }
 // The panel unmounts its content when it closes. The editor moves into it and back, so a draft stays.
 const profileTarget = useTemplateRef<HTMLElement>('profileTarget')
-const endpoint = new URL('/api/mcp', location.origin).href
 </script>
 
 <template>
@@ -252,12 +251,6 @@ const endpoint = new URL('/api/mcp', location.origin).href
         <div class="grid min-w-0 gap-4" @click.capture="rememberTrigger">
           <template v-if="name === 'api-keys'">
             <p class="text-sm text-muted-foreground">{{ t('tokens.lead') }}</p>
-            <p class="break-all">
-              {{ t('tokens.endpoint') }} <code>{{ endpoint }}</code>
-            </p>
-            <NuxtLink :to="localePath('/cli')" class="justify-self-start underline underline-offset-4">{{
-              t('cli.title')
-            }}</NuxtLink>
             <p v-if="!state.snapshot?.keys.length">{{ labels.emptyKeys }}</p>
           </template>
           <p v-else-if="name === 'password'">
@@ -288,6 +281,7 @@ const endpoint = new URL('/api/mcp', location.origin).href
               ><span class="wrap-anywhere break-normal">{{ detail(command) }}</span></template
             ></CustomAccountActions
           >
+          <ConnectProgram v-if="name === 'api-keys'" />
           <CustomSignInButtons
             v-if="name === 'linked-sign-ins' && providers.length"
             :providers="providers"

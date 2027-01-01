@@ -201,15 +201,15 @@ async function seed(locale: string): Promise<Seeded> {
   // Every picture starts from empty data, so the accounts and the guests do not pile up.
   await fetch(`${apiOrigin}/__mock/reset`, { method: 'POST' })
   const owner = new Client()
-  await owner.call('POST', '/api/v1/accounts', {
+  await owner.call('POST', '/v1/accounts', {
     email: `ada-${locale}@example.com`,
     password: 'a long password',
   })
-  const list = (await owner.call('POST', '/api/lists', data.list)) as { id: string }
+  const list = (await owner.call('POST', '/lists', data.list)) as { id: string }
   const wishes: { id: string }[] = []
   for (const wish of data.wishes) {
     wishes.push(
-      (await owner.call('POST', `/api/lists/${list.id}/wishes`, {
+      (await owner.call('POST', `/lists/${list.id}/wishes`, {
         title: wish.title,
         description: wish.description,
         shop: wish.shop,
@@ -220,13 +220,13 @@ async function seed(locale: string): Promise<Seeded> {
       })) as { id: string },
     )
   }
-  const shared = (await owner.call('POST', `/api/lists/${list.id}/share`)) as { share_token: string }
+  const shared = (await owner.call('POST', `/lists/${list.id}/share`)) as { share_token: string }
   const token = shared.share_token
   const [first, second, third] = data.names
   const guestA = new Client()
   const guestB = new Client()
   const guestC = new Client()
-  const wish = (index: number) => `/api/shared/${token}/wishes/${wishes[index]!.id}`
+  const wish = (index: number) => `/shared/${token}/wishes/${wishes[index]!.id}`
   // Two guests chip in for the espresso machine, one takes the boots and one takes one book.
   await guestA.call('PUT', `${wish(0)}/pledge`, { amount_cents: 6000, name: first })
   await guestB.call('PUT', `${wish(0)}/pledge`, { amount_cents: 4000, name: second })
@@ -238,7 +238,7 @@ async function seed(locale: string): Promise<Seeded> {
 /** Shows the same page as tiles with pictures and returns a picture of the wishes. */
 async function tiles(page: Page, { owner, wishIds }: Seeded): Promise<Buffer> {
   for (const [index, svg] of drawings.entries()) {
-    await owner.call('PUT', `/api/wishes/${wishIds[index]!}/picture`, await sharp(svg).png().toBuffer())
+    await owner.call('PUT', `/wishes/${wishIds[index]!}/picture`, await sharp(svg).png().toBuffer())
   }
   await page.evaluate(() => window.localStorage.setItem('wish-view', 'tiles'))
   await page.reload({ waitUntil: 'networkidle' })

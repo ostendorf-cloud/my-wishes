@@ -60,10 +60,10 @@ describe('createApiClient', () => {
     })
   })
 
-  it('calls below /api of the configured host, with the cookies', async () => {
+  it('calls the configured API base, with the cookies', async () => {
     const { api, seen } = client(() => json({ id: '1', email: 'a@b.c' }))
     await api.GET('/me')
-    expect(seen[0]?.url).toBe('https://wishes.example/api/me')
+    expect(seen[0]?.url).toBe('https://wishes.example/me')
     expect(seen[0]?.credentials).toBe('include')
     expect(seen[0]?.headers.get('X-CSRF-Token')).toBeNull()
   })

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { apiBase } from '@my-wishes/api-client'
 
 /** The query of the login page after a failed sign-in at the provider. */
 export const oidcErrorQuery = 'oidc'
@@ -7,12 +8,12 @@ const oidcLocales = ['de-DE', 'en-US']
 
 /**
  * The address the "Sign in with" button leads to. It is a page navigation: the API answers with a
- * redirect to the provider. `apiUrl` is the origin of the API from the runtime settings, empty for the host of the page.
+ * redirect to the provider. `apiUrl` is the API base from the runtime settings, empty for the host of the page.
  */
 export function oidcLoginHref(apiUrl: string, locale: string): string {
-  const base = apiUrl.replace(/\/+$/, '')
+  const base = apiBase(apiUrl)
   const language = oidcLocales.includes(locale) ? locale : 'en-US'
-  return `${base}/api/auth/oidc/login?locale=${language}`
+  return `${base}/auth/oidc/login?locale=${language}`
 }
 
 /** Whether the API sent the browser back with a failed sign-in. */

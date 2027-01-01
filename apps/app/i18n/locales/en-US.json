@@ -1,4 +1,22 @@
 {
+  "program": {
+    "heading": "Connect a program",
+    "terminal": "Command line",
+    "terminalIntro": "With the program {command} you manage your lists in the terminal and in your own scripts.",
+    "install": "Install:",
+    "connect": "Connect. You are asked for the key:",
+    "try": "Try it:",
+    "terminalLink": "All commands",
+    "mcp": "AI program (MCP)",
+    "mcpIntro": "Any AI program with MCP can read your lists and, if the key allows it, add wishes.",
+    "address": "Address of the MCP server:",
+    "header": "Header for signing in, with your key:",
+    "mcpLink": "Instructions for individual programs",
+    "placeholder": "YOUR_KEY",
+    "copy": "Copy",
+    "copyStep": "Copy step {step}",
+    "copied": "Copied."
+  },
   "app": {
     "name": "My Wishes",
     "skip": "Skip to content"
@@ -38,6 +56,7 @@
     "code": {
       "unauthenticated": "Sign in to go on, or check your email address and password.",
       "forbidden": "This page is out of date. Reload it and try again.",
+      "api_moved": "The API address has changed.",
       "origin_not_allowed": "The request came from a page that is not allowed to send it.",
       "not_found": "This list or wish does not exist, or it is not yours.",
       "validation_failed": "Some of your input is not valid. Check it and try again.",
@@ -250,8 +269,7 @@
       "invalid_input": "An input was not valid.",
       "limit": "A limit was reached.",
       "unknown": "The call was refused."
-    },
-    "endpoint": "MCP endpoint"
+    }
   },
   "guest": {
     "notFoundTitle": "This list is not available",

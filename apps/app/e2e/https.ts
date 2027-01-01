@@ -7,7 +7,7 @@ import { chromium, type Page } from '@playwright/test'
 import { apiOrigin } from './fixtures'
 
 // Trust only this test server's ephemeral public key in an isolated Chromium process.
-export async function secureApp(app: string, run: (page: Page) => Promise<void>) {
+export async function secureApp(app: string, run: (page: Page) => Promise<void>, separate = false) {
   const pem = execFileSync(
     'openssl',
     [
@@ -22,7 +22,7 @@ export async function secureApp(app: string, run: (page: Page) => Promise<void>)
       '-subj',
       '/CN=localhost',
       '-addext',
-      'subjectAltName=IP:127.0.0.1',
+      'subjectAltName=IP:127.0.0.1,DNS:app.wishes.test,DNS:api.wishes.test',
       '-days',
       '1',
       '-keyout',
@@ -34,11 +34,19 @@ export async function secureApp(app: string, run: (page: Page) => Promise<void>)
   )
   const key = new X509Certificate(pem).publicKey.export({ type: 'spki', format: 'der' })
   const pin = createHash('sha256').update(key).digest('base64')
-  const browser = await chromium.launch({ args: ['--ignore-certificate-errors-spki-list=' + pin] })
+  const browser = await chromium.launch({
+    args: [
+      '--host-resolver-rules=MAP *.wishes.test 127.0.0.1',
+      '--no-proxy-server',
+      '--ignore-certificate-errors-spki-list=' + pin,
+    ],
+  })
   let origin = ''
+  let api = ''
   const server = createServer({ key: pem, cert: pem }, (req, res) => {
     const path = req.url ?? '/'
-    if (path === '/config.json') return void res.end(JSON.stringify({ api_url: '' }))
+    const isAPI = separate && 'https://' + req.headers.host === api
+    if (path === '/config.json') return void res.end(JSON.stringify({ api_url: api }))
     if (req.method !== 'GET' && req.headers.origin !== origin) return void res.writeHead(403).end()
     const headers = {
       ...req.headers,
@@ -46,9 +54,14 @@ export async function secureApp(app: string, run: (page: Page) => Promise<void>)
       cookie: req.headers.cookie?.replaceAll('__Host-', '') ?? '',
     }
     const upstream = request(
-      (path.startsWith('/api/') ? apiOrigin : app) + path,
+      isAPI
+        ? apiOrigin + path
+        : !separate && path.startsWith('/api/')
+          ? apiOrigin + path.slice(4)
+          : app + path,
       { method: req.method, headers },
       (reply) => {
+        if (isAPI) reply.headers['access-control-allow-origin'] = origin
         const cookies = reply.headers['set-cookie']
         if (cookies) reply.headers['set-cookie'] = cookies.map((value) => '__Host-' + value + '; Secure')
         res.writeHead(reply.statusCode ?? 502, reply.headers)
@@ -62,8 +75,10 @@ export async function secureApp(app: string, run: (page: Page) => Promise<void>)
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     const address = server.address()
     if (!address || typeof address === 'string') throw new Error('Missing test port')
-    origin = 'https://127.0.0.1:' + address.port
-    await run(await browser.newPage({ baseURL: origin }))
+    origin = (separate ? 'https://app.wishes.test:' : 'https://127.0.0.1:') + address.port
+    if (separate) api = 'https://api.wishes.test:' + address.port
+    const context = await browser.newContext({ baseURL: origin })
+    await run(await context.newPage())
   } finally {
     await browser.close()
     server.close()

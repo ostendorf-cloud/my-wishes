@@ -10,7 +10,7 @@ describe('oidcLoginHref', () => {
 
   it('leads to the API when it lives elsewhere', () => {
     expect(oidcLoginHref('http://localhost:8080/', 'de-DE')).toBe(
-      'http://localhost:8080/api/auth/oidc/login?locale=de-DE',
+      'http://localhost:8080/auth/oidc/login?locale=de-DE',
     )
   })
 

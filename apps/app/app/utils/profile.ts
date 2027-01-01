@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { apiBase } from '@my-wishes/api-client'
 import type { ProfileAccount, Schema } from '#ui/accounts'
 import { shallowRef } from 'vue'
 
@@ -6,7 +7,7 @@ export function accountName(profile?: ProfileAccount) {
   return profile?.displayName || [profile?.firstName, profile?.lastName].filter(Boolean).join(' ')
 }
 
-export function sessionProfile() {
+export function sessionProfile(apiUrl = '') {
   const profile = shallowRef<ProfileAccount>()
   let revision = 0
 
@@ -30,7 +31,7 @@ export function sessionProfile() {
         displayName: data.display_name ?? undefined,
         pictureVersion: version ?? undefined,
         pictureUrl: version
-          ? `/api/v1/accounts/${encodeURIComponent(id)}/pictures/${encodeURIComponent(version)}`
+          ? `${apiBase(apiUrl)}/v1/accounts/${encodeURIComponent(id)}/pictures/${encodeURIComponent(version)}`
           : undefined,
       })
     } catch (error) {

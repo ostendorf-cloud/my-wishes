@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { apiBase } from '@my-wishes/api-client'
 
 /** The picture types the server accepts. The server decides again from the bytes. */
 export const pictureTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] as const
@@ -27,11 +28,6 @@ export function ownerPictureUrl(apiUrl: string, wishId: string, version: string)
 /** The address of the picture of a wish for a guest of a share link. */
 export function sharedPictureUrl(apiUrl: string, token: string, wishId: string): string {
   return `${apiBase(apiUrl)}/shared/${encodeURIComponent(token)}/wishes/${wishId}/picture`
-}
-
-/** `/api` below the origin of the API, or below the host of the page when the setting is empty. */
-function apiBase(apiUrl: string): string {
-  return `${apiUrl}/api`
 }
 
 /**

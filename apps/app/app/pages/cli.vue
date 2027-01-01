@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
+import { apiBase } from '@my-wishes/api-client'
 definePageMeta({ layout: 'blank' })
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
 const { $settings } = useNuxtApp()
-const server = $settings.api_url || location.origin
+const server = apiBase($settings.api_url)
 const quoted = server.replaceAll("'", "'\\''")
 const install = 'brew install ostendorf-cloud/tap/my-wishes'
 const commands = [

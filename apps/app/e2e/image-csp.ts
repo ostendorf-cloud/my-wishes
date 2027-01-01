@@ -95,9 +95,9 @@ const uploaded = {
 
 async function signedIn(page: Page, apiOrigin: string) {
   const origin = new URL(appUrl!).origin
-  await page.route(`${apiOrigin}/api/**`, async (route) => {
+  await page.route(`${apiOrigin}/**`, async (route) => {
     const request = route.request()
-    const path = new URL(request.url()).pathname
+    const path = new URL(request.url()).pathname.replace(/^\/api\//, '/')
     const headers = {
       'access-control-allow-origin': origin,
       'access-control-allow-credentials': 'true',
@@ -114,12 +114,19 @@ async function signedIn(page: Page, apiOrigin: string) {
       return
     }
     const answer = (body: unknown, status = 200) => route.fulfill({ ...json(body, status), headers })
-    if (path === '/api/me') return answer({ id: id(1), email: 'ada@example.com' })
-    if (path === '/api/lists') return answer({ items: [list] })
-    if (path === `/api/images/${wish.image_id}`) {
+    if (path === '/v1/accounts/current/profile')
+      return answer({
+        account_id: id(1),
+        email: 'ada@example.com',
+        display_name: 'Ada',
+        picture_version: null,
+      })
+    if (path === '/me') return answer({ id: id(1), email: 'ada@example.com' })
+    if (path === '/lists') return answer({ items: [list] })
+    if (path === `/images/${wish.image_id}`) {
       return route.fulfill({ status: 200, contentType: 'image/png', body: picture, headers })
     }
-    if (path === `/api/wishes/${uploaded.id}/picture`) {
+    if (path === `/wishes/${uploaded.id}/picture`) {
       return route.fulfill({
         status: 200,
         contentType: 'image/png',
@@ -127,21 +134,14 @@ async function signedIn(page: Page, apiOrigin: string) {
         headers: { ...headers, 'cache-control': 'private, no-cache' },
       })
     }
-    if (path === `/api/lists/${list.id}` && request.method() === 'GET') {
+    if (path === `/lists/${list.id}` && request.method() === 'GET') {
       return answer({ list, wishes: [wish, uploaded] })
     }
-    if (path === `/api/lists/${list.id}` && request.method() === 'DELETE') {
+    if (path === `/lists/${list.id}` && request.method() === 'DELETE') {
       return route.fulfill({ status: 204, headers })
     }
     return answer({ type: 'about:blank', title: 'not_found', status: 404, code: 'not_found' }, 404)
   })
-
-  // The account client uses the app's same-origin proxy even when /me uses a separate API origin.
-  await page.route(`${origin}/api/v1/accounts/current/profile`, (route) =>
-    route.fulfill(
-      json({ account_id: id(1), email: 'ada@example.com', display_name: 'Ada', picture_version: null }),
-    ),
-  )
 
   await page.goto(at('/en-US'), { waitUntil: 'networkidle' })
   await expectFooterVersion(page, 'en-US')
@@ -168,7 +168,7 @@ async function signedIn(page: Page, apiOrigin: string) {
   // of the image decides whether the browser loads them, and a violation is reported by the listener.
   await check('the pictures of a wish', async () => {
     await page.getByRole('link', { name: 'Birthday' }).click()
-    const sources = [`/api/images/${wish.image_id}`, `/api/wishes/${uploaded.id}/picture`]
+    const sources = [`/images/${wish.image_id}`, `/wishes/${uploaded.id}/picture`]
     for (const src of sources) await page.locator(`img[src*="${src}"]`).waitFor({ timeout: 5000 })
     await page.waitForFunction(
       (list) =>
@@ -217,10 +217,11 @@ async function accountLinks(page: Page, apiOrigin: string) {
     let exchanges = 0
     let confirmations = 0
     await page.route(
-      (url) => [origin, apiOrigin].includes(url.origin) && url.pathname.startsWith('/api/'),
+      (url) => url.href.startsWith(apiOrigin + '/'),
       async (route) => {
         const url = new URL(route.request().url())
-        if (url.pathname === '/api/v1/oidc/results') exchanges++
+        url.pathname = url.pathname.replace(/^\/api\//, '/')
+        if (url.pathname === '/v1/oidc/results') exchanges++
         if (url.pathname.endsWith('/confirm')) confirmations++
         const response = await route.fetch({ url: mock + url.pathname + url.search })
         await route.fulfill({ response })
@@ -295,7 +296,7 @@ const browser = await chromium.launch()
 try {
   const page = await browser.newPage()
   const config = await (await page.request.get(at('/config.json'))).json()
-  const apiOrigin = new URL(config.api_url || appUrl).origin
+  const apiOrigin = config.api_url || new URL('/api', appUrl).href
 
   await page.addInitScript(() => {
     document.addEventListener('securitypolicyviolation', (event) => {
@@ -306,7 +307,7 @@ try {
     if (message.type() !== 'error') return
     const text = message.text()
     // The failed calls to the API (the person is not signed in) and the error the app shows for them.
-    if (message.location().url.startsWith(`${apiOrigin}/api`) || /status of (401|404)/.test(text)) return
+    if (message.location().url.startsWith(`${apiOrigin}/`) || /status of (401|404)/.test(text)) return
     problems.push(`console error: ${text}`)
   })
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`))

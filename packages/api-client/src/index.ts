@@ -76,16 +76,18 @@ export interface ClientOptions {
   onUnauthenticated?: (url: string) => void
 }
 
+export function apiBase(apiUrl: string, origin = typeof location === 'undefined' ? '' : location.origin) {
+  return trimSlashes(apiUrl) || origin + '/api'
+}
+
 /**
- * Builds the API client. `apiUrl` is the origin of the API from the runtime settings, empty when the
+ * Builds the API client. `apiUrl` is the full API base from the runtime settings, empty when the
  * API lives on the same host. The client sends the cookies, adds the CSRF header to every change and
  * throws an `ApiError` for every answer that is not successful.
  */
 export function createApiClient(apiUrl: string, options: ClientOptions = {}) {
-  // An empty address is the host of the page. A request needs an absolute address, so it is spelled out.
-  const origin = trimSlashes(apiUrl) || (typeof location === 'undefined' ? '' : location.origin)
   const client = createClient<paths>({
-    baseUrl: `${origin}/api`,
+    baseUrl: apiBase(apiUrl),
     credentials: 'include',
     ...(options.fetch ? { fetch: options.fetch } : {}),
   })
