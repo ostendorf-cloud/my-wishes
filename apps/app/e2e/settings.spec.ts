@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { Browser, Page } from '@playwright/test'
 import {
   accountPanel,
   ownerMenu,
@@ -12,6 +13,7 @@ import {
   test,
   expect,
   signUp,
+  listWithWish,
   login,
   expectAccessible,
   expectNoSidewaysScroll,
@@ -448,6 +450,121 @@ test('signing out clears the edited identity before another owner signs in', asy
   await button(page, 'Create account').click()
   await expect(ownerMenu(page, 'next@example.com')).toBeVisible()
   await expect(page.getByText('First owner')).toHaveCount(0)
+})
+
+test.describe('another owner signs in after the session ended', () => {
+  test.use({ allowStatuses: [404], allowErrors: ['ERR_INTERNET_DISCONNECTED'] })
+  const detail = /\/(lists|wishes)\/[0-9a-f-]{36}$/
+  const isDetail = (url: URL) => url.origin === apiOrigin && detail.test(url.pathname)
+
+  async function refreshInBackground(page: Page) {
+    await page.clock.fastForward(11_000)
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  }
+
+  /** Opens a page of the first owner. The account of the second owner exists too. */
+  async function openAsFirst(page: Page, browser: Browser, link: string | null) {
+    const second = await (await browser.newContext()).newPage()
+    await signUp(second, 'next@example.com')
+    await second.context().close()
+    await page.clock.install()
+    await signUp(page)
+    await listWithWish(page)
+    if (!link) return
+    await page.getByRole('link', { name: link }).click()
+    await expect(page.getByLabel('Title', { exact: true })).not.toHaveValue('')
+  }
+
+  async function signInAsSecond(page: Page) {
+    await expect(page).toHaveURL(/\/login\?return_to=/)
+    await page.getByLabel('Email address').fill('next@example.com')
+    await page.getByLabel('Password', { exact: true }).fill('correct horse battery')
+    await button(page, 'Sign in').click()
+    await expect(ownerMenu(page, 'next@example.com')).toBeVisible()
+    await expect(page).not.toHaveURL(/\/login/)
+  }
+
+  async function expectNothingOfFirst(page: Page) {
+    await expect(page.getByLabel('Title', { exact: true })).toHaveCount(0)
+    await expect(page.getByLabel('Guest link', { exact: true })).toHaveCount(0)
+    await expect(page.getByText(/Birthday|Espresso machine/)).toHaveCount(0)
+  }
+
+  for (const [name, link] of [
+    ['a list', 'Edit list'],
+    ['a wish', 'Edit: Espresso machine'],
+  ] as const) {
+    for (const offline of [false, true]) {
+      test(`${name} stays hidden${offline ? ' while its request fails' : ''}`, async ({ page, browser }) => {
+        await openAsFirst(page, browser, link)
+        await page.context().clearCookies()
+        await refreshInBackground(page)
+        await expect(page).toHaveURL(/\/login\?return_to=/)
+        if (offline) await page.route(isDetail, (route) => route.abort('internetdisconnected'))
+        await signInAsSecond(page)
+        await expect(page.getByRole('alert').filter({ hasText: /\S/ }).first()).toBeVisible()
+        await expectNothingOfFirst(page)
+      })
+    }
+  }
+
+  test('a late answer for the first owner does not come back', async ({ page, browser }) => {
+    await openAsFirst(page, browser, null)
+    const fetched = Promise.withResolvers<undefined>()
+    const gate = Promise.withResolvers<undefined>()
+    const delivered = Promise.withResolvers<undefined>()
+    let held = false
+    await page.route(isDetail, async (route) => {
+      if (held) return route.abort('internetdisconnected')
+      held = true
+      const response = await route.fetch()
+      fetched.resolve(undefined)
+      await gate.promise
+      await route.fulfill({ response }).catch(() => {})
+      delivered.resolve(undefined)
+    })
+    await refreshInBackground(page)
+    await fetched.promise
+    await page.context().clearCookies()
+    await refreshInBackground(page)
+    await signInAsSecond(page)
+    gate.resolve(undefined)
+    await delivered.promise
+    // The page has to take in the late answer first.
+    await page.waitForTimeout(300)
+    await expect(page.getByRole('alert').filter({ hasText: /\S/ }).first()).toBeVisible()
+    await expectNothingOfFirst(page)
+  })
+
+  test('a page that stays open loads again for the owner who signed in elsewhere', async ({
+    page,
+    browser,
+  }) => {
+    await openAsFirst(page, browser, 'Edit list')
+    await page.context().clearCookies()
+    const other = await page.context().newPage()
+    await other.goto('/en-US/login')
+    await other.getByLabel('Email address').fill('next@example.com')
+    await other.getByLabel('Password', { exact: true }).fill('correct horse battery')
+    await button(other, 'Sign in').click()
+    await expect(ownerMenu(other, 'next@example.com')).toBeVisible()
+
+    // The first answer still belongs to the ended session.
+    await page.route(
+      isDetail,
+      async (route) =>
+        route.fulfill({
+          response: await route.fetch({ headers: { ...route.request().headers(), cookie: '' } }),
+        }),
+      { times: 1 },
+    )
+    const ended = page.waitForResponse((response) => isDetail(new URL(response.url())))
+    await refreshInBackground(page)
+    expect((await ended).status()).toBe(401)
+    await expect(ownerMenu(page, 'next@example.com')).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: 'does not exist' })).toBeVisible()
+    await expectNothingOfFirst(page)
+  })
 })
 
 test('command line setup uses the configured instance and localized reference', async ({ page }) => {

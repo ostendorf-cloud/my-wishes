@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { accountClient, type ProfileAccount } from '#ui/accounts'
+import { useQueryCache } from '@pinia/colada'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { ApiError } from '@my-wishes/api-client'
@@ -19,6 +20,7 @@ export const useSessionStore = defineStore('session', () => {
     )
     return data
   })
+  const queries = useQueryCache()
   const generation = ref(0)
   const loaded = ref(false)
   let pending: Promise<Owner | null> | null = null
@@ -55,13 +57,30 @@ export const useSessionStore = defineStore('session', () => {
     return pending
   }
 
+  /**
+   * Empties the answers of the API, so the next owner in this tab never sees them. The keys name no
+   * owner. Only the page of a guest keeps its answer, which depends on no session.
+   */
+  function dropAnswers() {
+    for (const entry of queries.getEntries({ predicate: ({ key }) => key[0] !== 'shared' })) {
+      queries.setEntryState(entry, { status: 'pending', data: undefined, error: null })
+      // Marks the entry as old and ignores the answer of a request that still runs.
+      queries.invalidate(entry)
+      if (!entry.active) queries.remove(entry)
+    }
+  }
+
   /** Remembers the owner that a sign-in or a signup returned. */
   function set(value: Owner) {
+    const changed = owner.value?.id !== value.id
     generation.value++
     pending = null
     identity.replace()
+    if (changed) dropAnswers()
     owner.value = value
     loaded.value = true
+    // A page that stayed open loads its data again for this owner.
+    if (changed) void queries.invalidateQueries({ predicate: ({ key }) => key[0] !== 'shared' })
   }
 
   /** Forgets the session. The next navigation asks the API again. */
@@ -69,6 +88,7 @@ export const useSessionStore = defineStore('session', () => {
     generation.value++
     pending = null
     identity.replace()
+    dropAnswers()
     owner.value = null
     loaded.value = false
   }
