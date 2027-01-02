@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-/** Cents as a plain decimal for an input: 1990 becomes "19.90". */
-export function centsToInput(cents: number | null): string {
+/** Cents as a plain decimal for an input: 1990 becomes "19.90", and "19,90" for a German reader. */
+export function centsToInput(cents: number | null, locale = 'en-US'): string {
   if (cents === null) return ''
-  return `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
+  const separator = locale.startsWith('de') ? ',' : '.'
+  return `${Math.floor(cents / 100)}${separator}${String(cents % 100).padStart(2, '0')}`
 }
 
 /**

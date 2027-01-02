@@ -27,15 +27,19 @@ const busy = computed(
     removeComment.isLoading.value,
 )
 // Keep errors with the wish that was being edited.
+const reserveFailure = ref<{ wishId: string; failure: Failure } | null>(null)
 const pledgeFailure = ref<{ wishId: string; failure: Failure } | null>(null)
 const commentFailure = ref<{ wishId: string; failure: Failure } | null>(null)
 
-async function take(wishId: string, quantity: number, name: string) {
+async function take(wishId: string, quantity: number, name: string): Promise<boolean> {
+  reserveFailure.value = null
   try {
     await reserve.mutateAsync({ wishId, quantity, name })
     notify.success(t('guest.reservedToast'))
+    return true
   } catch (e) {
-    notify.failure(e)
+    reserveFailure.value = { wishId, failure: describeFailure(e) }
+    return false
   }
 }
 async function giveBack(wishId: string) {
@@ -131,9 +135,10 @@ async function takeBack(wishId: string) {
                 :busy="busy"
                 :comment-failure="commentFailure?.wishId === wish.id ? commentFailure.failure : null"
                 :send-comment="(body, name) => sendComment(wish.id, body, name)"
+                :reserve-failure="reserveFailure?.wishId === wish.id ? reserveFailure.failure : null"
+                :send-reservation="(quantity, name) => take(wish.id, quantity, name)"
                 :pledge-failure="pledgeFailure?.wishId === wish.id ? pledgeFailure.failure : null"
                 :send-pledge="(amountCents, name) => chipIn(wish.id, amountCents, name)"
-                @reserve="(quantity, name) => take(wish.id, quantity, name)"
                 @release="giveBack(wish.id)"
                 @remove-comment="(id) => deleteComment(wish.id, id)"
                 @withdraw="takeBack(wish.id)"

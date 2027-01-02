@@ -18,7 +18,7 @@ const title = ref(props.wish?.title ?? '')
 const description = ref(props.wish?.description ?? '')
 const url = ref(props.wish?.url ?? '')
 const shop = ref(props.wish?.shop ?? '')
-const price = ref(centsToInput(props.wish?.price_cents ?? null))
+const price = ref(centsToInput(props.wish?.price_cents ?? null, locale.value))
 const currency = ref(props.wish?.currency ?? 'EUR')
 const priority = ref(String(props.wish?.priority ?? 1))
 const quantityProblem = ref<string | undefined>()
@@ -69,7 +69,7 @@ async function fillFromLink() {
   const asked = link.value.trim()
   try {
     const preview = await readLink(asked)
-    const fields = previewFields(preview, title.value)
+    const fields = previewFields(preview, title.value, locale.value)
     const current = {
       title: title.value,
       shop: shop.value,
@@ -182,7 +182,7 @@ function submit() {
   )
 }
 const priceError = computed(() =>
-  priceInvalid.value ? 'errors.field.invalid_format' : failure_(props.failure, 'price_cents'),
+  priceInvalid.value ? 'errors.amountFormat' : failure_(props.failure, 'price_cents'),
 )
 function failure_(failure: Failure | null, field: string): string | undefined {
   return failure?.fields[field]

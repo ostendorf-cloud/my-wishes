@@ -10,12 +10,13 @@ const props = defineProps<{
   open: boolean
   busy: boolean
   commentFailure: Failure | null
+  reserveFailure: Failure | null
+  sendReservation: (quantity: number, name: string) => Promise<boolean>
   pledgeFailure: Failure | null
   sendPledge: (amountCents: number, name: string) => Promise<boolean>
   sendComment: (body: string, name: string) => Promise<boolean>
 }>()
 const emit = defineEmits<{
-  reserve: [quantity: number, name: string]
   release: []
   removeComment: [commentId: string]
   withdraw: []
@@ -37,6 +38,8 @@ const mine = computed(() => props.wish.mine)
 const maxQuantity = computed(() => props.wish.available + (mine.value?.quantity ?? 0))
 
 const editing = ref(false)
+const reserving = ref(false)
+const reserveFailed = ref(false)
 const quantityProblem = ref<string | undefined>()
 const quantity = ref(String(mine.value?.quantity ?? 1))
 const name = ref(mine.value?.name ?? '')
@@ -45,19 +48,31 @@ function startEditing() {
   quantityProblem.value = undefined
   quantity.value = String(mine.value?.quantity ?? 1)
   name.value = mine.value?.name ?? ''
+  reserveFailed.value = false
   editing.value = true
 }
-function submit() {
+async function submit() {
+  if (reserving.value || props.busy) return
   const input = maxQuantity.value === 1 ? '1' : quantity.value
   quantityProblem.value = quantityError(input, maxQuantity.value)
   if (quantityProblem.value) return
   const value = Number(input)
-  emit('reserve', value, name.value.trim())
-  editing.value = false
+  reserving.value = true
+  try {
+    reserveFailed.value = !(await props.sendReservation(value, name.value.trim()))
+    if (!reserveFailed.value) editing.value = false
+  } finally {
+    reserving.value = false
+  }
 }
 const hasPledges = computed(() => props.wish.pledges.length > 0)
 // A wish with pledges is not taken alone, so the reserve button stays away.
 const canTake = computed(() => props.open && maxQuantity.value > 0 && !hasPledges.value)
+// Nothing is left to choose once the wish is gone. The reason of a failed request stays on the page.
+watch(canTake, (possible) => {
+  if (!possible) editing.value = false
+})
+const changeLabel = computed(() => (maxQuantity.value > 1 ? t('guest.change') : t('guest.changeName')))
 
 const pledging = ref(false)
 const amount = ref('')
@@ -79,10 +94,11 @@ const canChipIn = computed(
 )
 
 function startPledging() {
-  amount.value = pledge.value.own === null ? '' : centsToInput(pledge.value.own)
+  amount.value = pledge.value.own === null ? '' : centsToInput(pledge.value.own, locale.value)
   pledgeName.value = ownPledge.value?.name ?? ''
   amountError.value = undefined
   failed.value = false
+  reserveFailed.value = false
   pledging.value = true
 }
 const submitting = ref(false)
@@ -92,7 +108,7 @@ async function submitPledge() {
   amountError.value = undefined
   const cents = inputToCents(amount.value)
   if (cents === null || cents === undefined) {
-    amountError.value = cents === null ? 'errors.field.required' : 'errors.field.invalid_format'
+    amountError.value = cents === null ? 'errors.field.required' : 'errors.amountFormat'
     return
   }
   if (cents < 1 || cents > pledge.value.max) {
@@ -166,6 +182,9 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
         </ul>
       </div>
 
+      <p v-if="reserveFailed && reserveFailure" role="alert" class="text-sm text-destructive">
+        {{ t(reserveFailure.messageKey) }}
+      </p>
       <form v-if="pledging" class="flex flex-col gap-4" novalidate @submit.prevent="submitPledge">
         <TextField
           v-model="amount"
@@ -206,6 +225,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
         <TextField
           v-if="maxQuantity > 1"
           v-model="quantity"
+          :disabled="reserving"
           type="number"
           :min="1"
           :max="maxQuantity"
@@ -214,6 +234,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
         />
         <TextField
           v-model="name"
+          :disabled="reserving"
           :label="t('guest.name')"
           :hint="t('guest.nameHint')"
           :maxlength="60"
@@ -228,6 +249,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
             variant="outline"
             size="sm"
             class="min-h-11 md:min-h-8"
+            :disabled="reserving"
             @click="editing = false"
           >
             {{ t('common.cancel') }}
@@ -273,10 +295,10 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
           size="sm"
           class="min-h-11 md:min-h-8"
           :disabled="busy"
-          :aria-label="label(t('guest.change'))"
+          :aria-label="label(changeLabel)"
           @click="startEditing"
         >
-          {{ t('guest.change') }}
+          {{ changeLabel }}
         </UiButton>
         <UiButton
           v-if="mine"

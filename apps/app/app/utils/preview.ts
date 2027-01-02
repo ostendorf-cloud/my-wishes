@@ -17,14 +17,18 @@ export interface FillFields {
  * out, so filling never empties a field. The currency follows the price. The title of an unreadable
  * preview is a guess from the address, so it only fills an empty title field.
  */
-export function previewFields(preview: Schemas['WishPreview'], typedTitle = ''): Partial<FillFields> {
+export function previewFields(
+  preview: Schemas['WishPreview'],
+  typedTitle = '',
+  locale = 'en-US',
+): Partial<FillFields> {
   const fields: Partial<FillFields> = {}
   const guess = preview.unreadable && typedTitle.trim() !== ''
   if (preview.title.trim() && !guess) fields.title = preview.title.trim()
   if (preview.shop.trim()) fields.shop = preview.shop.trim()
   if (preview.url.trim()) fields.url = preview.url.trim()
   if (preview.price_cents !== null) {
-    fields.price = centsToInput(preview.price_cents)
+    fields.price = centsToInput(preview.price_cents, locale)
     if (preview.currency !== null) fields.currency = preview.currency
   }
   return fields

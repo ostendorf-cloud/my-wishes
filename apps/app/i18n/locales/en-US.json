@@ -65,7 +65,7 @@
       "email_taken": "An account with this email address exists already.",
       "signup_closed": "New accounts are turned off on this server.",
       "list_closed": "This list is closed: wishes cannot be taken any more.",
-      "not_available": "Someone else took this wish in the meantime.",
+      "not_available": "Someone else was faster. Check what is still open and try again.",
       "has_reservation": "Someone took this wish, so it cannot take pledges.",
       "has_pledge": "Guests are chipping in for this wish, so it cannot be taken alone.",
       "not_pledgeable": "This wish cannot take pledges.",
@@ -91,6 +91,7 @@
       "unsupported_type": "Use a JPEG, PNG, GIF or WebP picture.",
       "unknown": "This value is not valid."
     },
+    "amountFormat": "Enter an amount such as 1234.56, without a currency symbol or a thousands separator.",
     "network": "The server could not be reached. Check your connection and try again.",
     "loadTitle": "This could not be loaded",
     "toLists": "Back to your lists",
@@ -172,7 +173,7 @@
     "created": "List created",
     "saved": "List saved",
     "reserveOpen": "Guests can take wishes from this list",
-    "reserveOpenHint": "Turn this off to close the list for guests."
+    "reserveOpenHint": "Turn this off to close the list. Guests can still read it and write comments."
   },
   "wish": {
     "archivedBadge": "Archived",
@@ -288,10 +289,11 @@
     "taken": "All taken",
     "mine": "You took {n} of this wish",
     "mineShort": "You took this",
-    "closed": "This list is closed: wishes cannot be taken any more.",
+    "closed": "This list is closed: wishes cannot be taken any more. You can still read it and write comments.",
     "reserve": "Take this wish",
     "release": "Give it back",
     "change": "Change how many",
+    "changeName": "Change name",
     "quantity": "How many do you take?",
     "name": "Your name",
     "nameHint": "Optional. Only you see it. The owner of the list never sees who took what.",

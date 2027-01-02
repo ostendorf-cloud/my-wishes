@@ -1204,6 +1204,30 @@ test.describe('a list title', () => {
   })
 })
 
+test('a price that cannot be read gets an example in the language of the page', async ({ page }) => {
+  await signUp(page)
+  await listWithWish(page)
+  for (const [locale, edit, label, save, shown, example, fixed, price] of [
+    ['en-US', /^Edit: /, 'Price', 'Save', '149.90', 'such as 1234.56', '1234.56', '€1,234.56'],
+    ['de-DE', /^Bearbeiten: /, 'Preis', 'Speichern', '1234,56', 'wie 1234,56', '19,90', /19,90\s€/],
+  ] as const) {
+    await page.goto(page.url().replace(/\/(en-US|de-DE)\//, `/${locale}/`))
+    await page.getByRole('link', { name: edit }).click()
+    const field = page.getByLabel(label, { exact: true })
+    await expect(field).toHaveValue(shown)
+    for (const value of ['1.234,56', '1,234.56', '12 €', '19.999']) {
+      await field.fill(value)
+      await button(page, save).click()
+      await expect(page.getByText(example)).toBeVisible()
+      await expect(field).toHaveAttribute('aria-invalid', 'true')
+      await expect(field).toHaveValue(value)
+    }
+    await field.fill(fixed)
+    await button(page, save).click()
+    await expect(page.getByText(price)).toBeVisible()
+  }
+})
+
 test('rotated link is ready to copy before refresh', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await signUp(page)

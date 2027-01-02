@@ -645,6 +645,24 @@ for (const locale of ['de-DE', 'en-US'] as const) {
       'my-wishes context create home --server ' + apiOrigin,
       'my-wishes lists list',
     ])
+    // The draft wraps a long command, so a phone shows all of it.
+    for (const code of await panel.locator('code').all()) {
+      const cut = await code.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)
+      expect(cut).toBeLessThanOrEqual(0)
+    }
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error('refused'))
+    })
+    await panel.getByRole('button').first().click()
+    await expect(
+      page.getByText(
+        de
+          ? 'Es wurde nichts kopiert. Markiere den Text und kopiere ihn von Hand.'
+          : 'Nothing was copied. Select the text and copy it by hand.',
+      ),
+    ).toBeVisible()
+    await page.reload()
+    await tab.focus()
     await tab.press('ArrowRight')
     await expect(panel.getByRole('link')).toHaveAttribute(
       'href',
