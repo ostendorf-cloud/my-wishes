@@ -1261,6 +1261,42 @@ test.describe('a failed refresh in the background', () => {
   }
 })
 
+test.describe('a list that was deleted in another tab', () => {
+  test.use({ allowStatuses: [404] })
+  test('is gone after the next refresh', async ({ page }) => {
+    await page.clock.install()
+    await signUp(page)
+    await listWithWish(page)
+    const other = await page.context().newPage()
+    await other.goto(page.url())
+    await button(other, 'Delete list').click()
+    await other.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+    await expect(other.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+
+    await page.clock.fastForward(11_000)
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(page.getByRole('alert').filter({ hasText: 'does not exist' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Birthday' })).toHaveCount(0)
+    await expect(button(page, 'Copy link')).toHaveCount(0)
+  })
+
+  test('shows no error in the tab that deletes it', async ({ page }) => {
+    await signUp(page)
+    await listWithWish(page)
+    await page.evaluate(() => {
+      const seen = window as unknown as { errorSeen: boolean }
+      seen.errorSeen = false
+      new MutationObserver(() => {
+        seen.errorSeen ||= document.body.innerText.includes('does not exist')
+      }).observe(document.body, { childList: true, subtree: true, characterData: true })
+    })
+    await button(page, 'Delete list').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+    await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+    expect(await page.evaluate(() => (window as unknown as { errorSeen: boolean }).errorSeen)).toBe(false)
+  })
+})
+
 test('rotated link is ready to copy before refresh', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await signUp(page)

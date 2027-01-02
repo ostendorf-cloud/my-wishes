@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { MessageSquareWarning, Plus } from '@lucide/vue'
+import { ApiError } from '@my-wishes/api-client'
 
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
@@ -10,6 +11,11 @@ const notify = useNotify()
 const id = computed(() => String(route.params.id))
 // Data stays on the page when a later refresh fails, so an open answer keeps what was typed.
 const { data, status, error, refetch } = useList(() => id.value)
+// The refresh after a deletion here fails too, just before the page is left.
+const removing = ref(false)
+const gone = computed(
+  () => !removing.value && error.value instanceof ApiError && error.value.code === 'not_found',
+)
 useHead({ title: () => data.value?.list.title ?? t('nav.lists') })
 
 const {
@@ -87,11 +93,13 @@ async function setListArchived(archived: boolean) {
   }
 }
 async function removeList() {
+  removing.value = true
   try {
     await lists.remove.mutateAsync(id.value)
     notify.success(t('list.deleted'))
     await navigateTo(localePath('/'))
   } catch (e) {
+    removing.value = false
     notify.failure(e)
   }
 }
@@ -132,7 +140,7 @@ async function removeComment(commentId: string) {
 </script>
 
 <template>
-  <CustomPageFrame v-if="!data" kind="full">
+  <CustomPageFrame v-if="!data || gone" kind="full">
     <PageState :status="status" :error="error" @retry="refetch()" />
   </CustomPageFrame>
   <CustomPageFrame v-else kind="split">
