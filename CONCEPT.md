@@ -16,7 +16,7 @@ Guests can reserve pieces or pledge money toward a single item with a price. The
 
 ## What it does not do
 
-An assistant cannot share or delete a list. Its token works only at the [MCP endpoint](decisions/0001-mcp-endpoint-behind-api-tokens.md).
+An assistant cannot share or delete a list. Its key works only at the [MCP endpoint](decisions/0001-mcp-endpoint-behind-api-tokens.md).
 
 Email links confirm addresses and account deletion. An owner who needs a password reset contacts the operator for a [server reset](decisions/0002-reset-a-password-with-a-server-command.md).
 
