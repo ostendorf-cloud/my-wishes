@@ -47,6 +47,8 @@ const textPairs: [string, string][] = [
   ['destructive-foreground', 'destructive'],
   ['destructive', 'background'],
   ['destructive', 'card'],
+  // The ghost button that deletes an API key, under the pointer.
+  ['destructive', 'accent'],
   ['sidebar-foreground', 'sidebar'],
   // The labels and the feature icons of the landing page.
   ['primary', 'background'],

@@ -379,10 +379,10 @@ test('an owner creates a token, sees it once and revokes it', async ({ page, con
   await expect(page.getByText('No refused calls')).toBeVisible()
   await expectAccessible(page)
 
-  await button(page, 'Create API token').click()
+  await button(page, 'New key').click()
   await page.getByLabel('Token name').fill('Notes assistant')
   await page.getByLabel('Scope').fill('write')
-  await submit(page, 'Create API token')
+  await submit(page, 'New key')
   const panel = actionDialog(page)
   await expect(panel).toContainText('appears only once')
   const secret = (await panel.innerText()).match(/wl_[0-9a-f]{32}/)?.[0]
@@ -404,15 +404,15 @@ test('an owner creates a token, sees it once and revokes it', async ({ page, con
   await page.reload()
   await expect(page.getByText('Notes assistant')).toBeVisible()
   await expect(page.getByText(secret!)).toHaveCount(0)
-  await page.getByRole('button', { name: /Revoke.*Notes assistant/ }).click()
-  await submit(page, 'Revoke')
+  await button(page, 'Delete Notes assistant').click()
+  await submit(page, 'Delete')
   await expect(page.getByText('You have no active API tokens.')).toBeVisible()
 })
 test('a token needs a name', async ({ page }) => {
   await signUp(page)
   await page.goto('/en-US/tokens')
-  await button(page, 'Create API token').click()
-  await submit(page, 'Create API token')
+  await button(page, 'New key').click()
+  await submit(page, 'New key')
   await expect(page.getByRole('dialog')).toContainText('Check the fields')
 })
 
