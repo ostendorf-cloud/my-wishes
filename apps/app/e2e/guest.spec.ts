@@ -380,6 +380,7 @@ test.describe('an unknown link', () => {
   test('shows that the list is not available', async ({ page }) => {
     await page.goto('/en-US/s/0000000000000000')
     await expect(page.getByRole('heading', { name: 'This list is not available' })).toBeVisible()
+    await expect(page.getByText('Ask the person who sent it to you for a new one.')).toBeVisible()
     await expectAccessible(page)
 
     await page.goto('/s/0000000000000000')

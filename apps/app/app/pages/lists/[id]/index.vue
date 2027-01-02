@@ -29,8 +29,10 @@ const lists = useListMutations()
 const includeLink = ref(false)
 const pdfError = ref<string>()
 const exporting = lists.exportPdf.isLoading
+// The link of an archived list opens nothing, so a code for it would be useless on paper.
+const canIncludeLink = computed(() => Boolean(data.value?.list.share_token && !data.value.list.archived))
 watch(
-  [id, () => data.value?.list.share_token],
+  [id, () => data.value?.list.share_token, canIncludeLink],
   () => {
     includeLink.value = false
     pdfError.value = undefined
@@ -41,7 +43,7 @@ watch(
 async function downloadPdf() {
   const list = data.value?.list
   if (!list || exporting.value) return
-  const include = Boolean(list.share_token && includeLink.value)
+  const include = canIncludeLink.value && includeLink.value
   includeLink.value = false
   pdfError.value = undefined
   try {
@@ -179,7 +181,7 @@ async function removeComment(commentId: string) {
       <div class="flex flex-col gap-6">
         <SharePanel :list="data.list" />
         <div class="flex flex-col gap-4">
-          <div v-if="data.list.share_token" class="flex flex-1 items-start gap-2">
+          <div v-if="canIncludeLink" class="flex flex-1 items-start gap-2">
             <UiCheckbox id="pdf-link" v-model="includeLink" :disabled="exporting" />
             <UiLabel for="pdf-link" class="flex-col items-start gap-1 leading-snug">
               {{ t('list.pdfLink') }}
