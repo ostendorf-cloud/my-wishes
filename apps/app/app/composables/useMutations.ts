@@ -41,7 +41,6 @@ export function useListMutations() {
     },
     onSettled: refresh,
   })
-  // The share response has a placeholder count. Keep the rest of the detail intact.
   function setShareToken(id: string, share_token: string | null) {
     const key = ['lists', id]
     const detail = cache.getQueryData<Schemas['ListDetail']>(key)

@@ -93,6 +93,44 @@ func TestListsAndWishesLifecycle(t *testing.T) {
 	}
 }
 
+func TestListMutationsReturnActiveWishCount(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	c := e.client()
+	c.signup("ada@example.com")
+	list := c.createList("Birthday")
+	c.createWish(list, map[string]any{"title": "Book", "quantity": 3})
+	c.createWish(list, map[string]any{"title": "Headphones"})
+	archived := c.createWish(list, map[string]any{"title": "Puzzle"})
+	if res := c.patch("/wishes/"+archived.Id.String(), map[string]any{"archived": true}); res.Status != http.StatusOK {
+		t.Fatalf("archive wish = %d, want 200", res.Status)
+	}
+
+	path := "/lists/" + list.Id.String()
+	for _, step := range []struct {
+		name   string
+		method string
+		path   string
+		body   any
+	}{
+		{"update", http.MethodPatch, path, map[string]any{"title": "Birthday gifts"}},
+		{"share", http.MethodPost, path + "/share", nil},
+		{"unshare", http.MethodDelete, path + "/share", nil},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			res := c.do(step.method, step.path, step.body)
+			if res.Status != http.StatusOK {
+				t.Fatalf("status = %d, want 200", res.Status)
+			}
+			var updated gen.List
+			res.decode(t, &updated)
+			if updated.WishCount != 2 {
+				t.Errorf("wish_count = %d, want 2", updated.WishCount)
+			}
+		})
+	}
+}
+
 func TestOwnerValidation(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

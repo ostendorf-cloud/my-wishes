@@ -119,7 +119,6 @@ func internal(what string, err error) error {
 	return problem.ErrInternal.WithCause(fmt.Errorf("%s: %w", what, err))
 }
 
-// listRow is the columns every list query returns, so one function turns them into the API type.
 type listRow struct {
 	ID          uuid.UUID
 	Title       string
@@ -139,6 +138,16 @@ func toList(r listRow, wishCount int) gen.List {
 		ShareToken: r.ShareToken, ReserveOpen: r.ReserveOpen, Archived: r.Archived, WishCount: wishCount,
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}
+}
+
+type countedListRow sqlcgen.ListListsRow
+
+func (r countedListRow) toList() gen.List {
+	return toList(listRow{
+		ID: r.ID, Title: r.Title, Occasion: r.Occasion, EventDate: r.EventDate, Greeting: r.Greeting,
+		ShareToken: r.ShareToken, ReserveOpen: r.ReserveOpen, Archived: r.Archived,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}, int(r.WishCount))
 }
 
 func toDate(t *time.Time) *oapitypes.Date {
@@ -168,11 +177,7 @@ func (s *Service) ListLists(ctx context.Context, _ gen.ListListsRequestObject) (
 	}
 	items := make([]gen.List, 0, len(rows))
 	for _, r := range rows {
-		items = append(items, toList(listRow{
-			ID: r.ID, Title: r.Title, Occasion: r.Occasion, EventDate: r.EventDate, Greeting: r.Greeting,
-			ShareToken: r.ShareToken, ReserveOpen: r.ReserveOpen, Archived: r.Archived,
-			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-		}, int(r.WishCount)))
+		items = append(items, countedListRow(r).toList())
 	}
 	return gen.ListLists200JSONResponse{Items: items}, nil
 }
@@ -301,7 +306,7 @@ func (s *Service) UpdateList(ctx context.Context, req gen.UpdateListRequestObjec
 	if err != nil {
 		return nil, internal("update list", err)
 	}
-	return gen.UpdateList200JSONResponse(toList(listRow(row), 0)), nil
+	return gen.UpdateList200JSONResponse(countedListRow(row).toList()), nil
 }
 
 // DeleteList deletes a list with its wishes and, after the commit, their pictures.
@@ -355,7 +360,7 @@ func (s *Service) ShareList(ctx context.Context, req gen.ShareListRequestObject)
 		return nil, internal("set share token", err)
 	}
 	s.metrics.ShareTokensSet.Inc()
-	return gen.ShareList200JSONResponse(toList(listRow(row), 0)), nil
+	return gen.ShareList200JSONResponse(countedListRow(row).toList()), nil
 }
 
 // UnshareList turns the share link of a list off.
@@ -373,7 +378,7 @@ func (s *Service) UnshareList(ctx context.Context, req gen.UnshareListRequestObj
 	if err != nil {
 		return nil, internal("clear share token", err)
 	}
-	return gen.UnshareList200JSONResponse(toList(listRow(row), 0)), nil
+	return gen.UnshareList200JSONResponse(countedListRow(row).toList()), nil
 }
 
 func deref(s *string) string {
