@@ -45,7 +45,7 @@ async function copy(value: string) {
   <section class="grid min-w-0 gap-3 border-t pt-4">
     <h3 class="font-semibold">{{ t('program.heading') }}</h3>
     <UiTabs default-value="terminal" class="min-w-0">
-      <UiTabsList class="max-w-full" :aria-label="t('program.heading')">
+      <UiTabsList class="h-auto min-h-9 max-w-full flex-wrap" :aria-label="t('program.heading')">
         <UiTabsTrigger v-for="tab in tabs" :key="tab.id" :value="tab.id" class="px-2 text-xs sm:text-sm">{{
           tab.label
         }}</UiTabsTrigger>

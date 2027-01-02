@@ -248,7 +248,7 @@ const profileTarget = useTemplateRef<HTMLElement>('profileTarget')
       </template>
 
       <template v-for="name in actionPanels" :key="name" #[name]>
-        <div class="grid min-w-0 gap-4" @click.capture="rememberTrigger">
+        <div class="grid min-w-0 grid-cols-1 gap-4" @click.capture="rememberTrigger">
           <template v-if="name === 'api-keys'">
             <p class="text-sm text-muted-foreground">{{ t('tokens.lead') }}</p>
             <p v-if="!state.snapshot?.keys.length">{{ labels.emptyKeys }}</p>
@@ -272,7 +272,16 @@ const profileTarget = useTemplateRef<HTMLElement>('profileTarget')
             <p v-if="!methods.password_set">{{ t('accounts.providerPassword') }}</p>
           </template>
           <p role="status" class="empty:hidden">{{ state.selected ? '' : state.message }}</p>
+          <ApiKeyList
+            v-if="name === 'api-keys'"
+            :keys="state.snapshot?.keys ?? []"
+            :commands="commands(name)"
+            :labels="labels"
+            :pending="state.pending"
+            @choose="state.choose"
+          />
           <CustomAccountActions
+            v-else
             :commands="commands(name)"
             :labels="labels"
             :pending="state.pending"
@@ -289,7 +298,11 @@ const profileTarget = useTemplateRef<HTMLElement>('profileTarget')
             :disabled="state.pending"
             @choose="connect"
           />
-          <section v-if="name === 'api-keys'" id="refused-calls" class="grid gap-3 border-t pt-4">
+          <section
+            v-if="name === 'api-keys'"
+            id="refused-calls"
+            class="grid min-w-0 gap-3 border-t pt-4 wrap-anywhere"
+          >
             <div>
               <h3 class="font-semibold">{{ t('tokens.refusedHeading') }}</h3>
               <p class="text-sm text-muted-foreground">{{ t('tokens.refusedText') }}</p>

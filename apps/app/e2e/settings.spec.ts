@@ -2,6 +2,7 @@
 import type { Browser, Page } from '@playwright/test'
 import {
   accountPanel,
+  actionDialog,
   ownerMenu,
   tinyPng,
   signOutOwner,
@@ -56,6 +57,7 @@ for (const locale of ['en-US', 'de-DE'] as const) {
   for (const colorScheme of ['light', 'dark'] as const) {
     test('Your account fits a phone in ' + locale + ' ' + colorScheme, async ({ page }) => {
       await signUp(page)
+      await seedKeys(page)
       await page.setViewportSize({ width: 360, height: 740 })
       await page.emulateMedia({ colorScheme })
       for (const panel of ['profile', 'password', 'second-factor', 'api-keys', 'delete']) {
@@ -83,6 +85,126 @@ for (const locale of ['en-US', 'de-DE'] as const) {
     }
   })
 }
+
+/** Adds a key of each right: used today, never used, and used on an earlier day. */
+async function seedKeys(page: Page, first = 'Laptop') {
+  for (const data of [
+    { id: 'key-1', name: first, scope: 'write', last_used_at: new Date().toISOString() },
+    { id: 'key-2', name: 'Reader', scope: 'read', last_used_at: null },
+    { id: 'key-3', name: 'Terminal', scope: 'full', last_used_at: '2026-11-24T12:00:00Z' },
+    { id: 'key-4', name: 'Script', scope: 'read' },
+  ])
+    await page.request.post(apiOrigin + '/__mock/keys', { data })
+}
+
+for (const locale of ['en-US', 'de-DE'] as const) {
+  const de = locale === 'de-DE'
+  const create = de ? 'Neuer Schlüssel' : 'New key'
+  const remove = (name: string) => (de ? 'Löschen: ' : 'Delete ') + name
+
+  test('only Delete starts the deletion of an API key in ' + locale, async ({ page }) => {
+    await signUp(page)
+    await seedKeys(page)
+    await page.goto(accountPanel('api-keys', locale))
+    const list = page.getByRole('list', { name: de ? 'API-Schlüssel' : 'API keys' })
+    await expect(list.getByRole('listitem')).toHaveText(
+      de
+        ? [
+            /Laptop.*Lesen und ändern · zuletzt heute/,
+            /Reader.*Nur lesen · noch nie benutzt/,
+            /Terminal.*Voller Zugriff · zuletzt am 24\.11\.2026/,
+            /Script.*Nur lesen · noch nie benutzt/,
+          ]
+        : [
+            /Laptop.*Read and change · last used today/,
+            /Reader.*Read only · never used/,
+            /Terminal.*Full access · last used Nov 24, 2026/,
+            /Script.*Read only · never used/,
+          ],
+    )
+    await list.getByText('Reader').click()
+    await expect(actionDialog(page)).toHaveCount(0)
+
+    await button(page, remove('Laptop')).focus()
+    for (const name of [remove('Reader'), remove('Terminal'), remove('Script'), create]) {
+      await page.keyboard.press('Tab')
+      await expect(button(page, name)).toBeFocused()
+    }
+    await button(page, remove('Reader')).press('Enter')
+    await expect(actionDialog(page)).toContainText('Reader')
+    await button(page, de ? 'Abbrechen' : 'Cancel').click()
+    await expect(actionDialog(page)).toHaveCount(0)
+    await expect(button(page, remove('Reader'))).toBeFocused()
+
+    // The keys load again after the deletion. Until then no action is available.
+    let resume!: () => void
+    const paused = new Promise<void>((resolve) => {
+      resume = resolve
+    })
+    await page.route(
+      '**/current/api-keys*',
+      async (route) => {
+        await paused
+        await route.continue()
+      },
+      { times: 1 },
+    )
+    const deletion = page.waitForRequest((request) => request.method() === 'DELETE')
+    await button(page, remove('Reader')).press('Enter')
+    await submit(page, de ? 'Löschen' : 'Delete')
+    expect(new URL((await deletion).url()).pathname).toMatch(/\/api-keys\/key-2$/)
+    await expect(actionDialog(page)).toHaveCount(0)
+    await expect(button(page, create)).toBeDisabled()
+    await expect(button(page, remove('Laptop'))).toBeDisabled()
+    resume()
+    await expect(button(page, create)).toBeFocused()
+    await expect(button(page, remove('Reader'))).toHaveCount(0)
+    for (const name of ['Laptop', 'Terminal', 'Script'])
+      await expect(button(page, remove(name))).toBeEnabled()
+  })
+
+  test('a long API key name leaves room for Delete on a phone in ' + locale, async ({ page }) => {
+    const name = 'Notizassistent'.repeat(7)
+    await signUp(page)
+    await seedKeys(page, name)
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.goto(accountPanel('api-keys', locale))
+    for (const target of [remove(name), create])
+      expect((await button(page, target).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await page.addStyleTag({ content: 'html { font-size: 200% }' })
+    await expectNoSidewaysScroll(page)
+    const sheet = page.getByRole('dialog')
+    expect(await sheet.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(
+      0,
+    )
+    for (const target of [remove(name), create]) {
+      await button(page, target).scrollIntoViewIfNeeded()
+      await expect(button(page, target)).toBeInViewport({ ratio: 1 })
+    }
+    await expectAccessible(page)
+  })
+}
+
+test.describe('a failed deletion of an API key', () => {
+  test.use({ allowStatuses: [500] })
+  test('keeps the key and returns the focus to its Delete button', async ({ page }) => {
+    await signUp(page)
+    await seedKeys(page)
+    await page.goto(accountPanel('api-keys'))
+    await page.route('**/api-keys/key-2', (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/problem+json',
+        json: { status: 500, code: 'internal' },
+      }),
+    )
+    await button(page, 'Delete Reader').click()
+    await submit(page, 'Delete')
+    await expect(actionDialog(page).getByRole('status')).not.toBeEmpty()
+    await button(page, 'Cancel').click()
+    await expect(button(page, 'Delete Reader')).toBeFocused()
+  })
+})
 
 test('the account menu and the preferences work with the keyboard and survive a reload', async ({ page }) => {
   await signUp(page)
@@ -242,12 +364,12 @@ test('a provider token returns to tokens', async ({ page, request }) => {
   await providerLogin(page)
   await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
   await page.goto('/en-US/tokens')
-  await button(page, 'Create API token').click()
+  await button(page, 'New key').click()
   await submit(page, 'Example ID')
   await expect(page).toHaveURL(/account\/return$/)
   await page.getByLabel('Token name').fill('Reader')
   await page.getByLabel('Scope').fill('read')
-  await submit(page, 'Create API token')
+  await submit(page, 'New key')
   await expect(button(page, 'Copy token')).toBeVisible()
   await button(page, 'Close').first().click()
   await expect(page).toHaveURL(/account\?panel=api-keys$/)
@@ -257,10 +379,10 @@ test('a token stays available across browser history', async ({ page }) => {
   await signUp(page)
   await page.goto('/en-US/account')
   await page.getByRole('button', { name: /^API keys/ }).click()
-  await button(page, 'Create API token').click()
+  await button(page, 'New key').click()
   await page.getByLabel('Token name').fill('Reader')
   await page.getByLabel('Scope').fill('read')
-  await submit(page, 'Create API token')
+  await submit(page, 'New key')
   await expect(button(page, 'Copy token')).toBeVisible()
   await page.goBack()
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -271,7 +393,7 @@ test('a token stays available across browser history', async ({ page }) => {
   await page.keyboard.press('Escape')
   await page.goBack()
   await page.goForward()
-  await expect(button(page, 'Create API token')).toBeVisible()
+  await expect(button(page, 'New key')).toBeVisible()
   await expect(button(page, 'Copy token')).toHaveCount(0)
 })
 
@@ -279,10 +401,10 @@ test('Forward forgets a token after a session switch in another tab', async ({ p
   await signUp(page)
   await page.goto('/en-US/account')
   await page.getByRole('button', { name: /^API keys/ }).click()
-  await button(page, 'Create API token').click()
+  await button(page, 'New key').click()
   await page.getByLabel('Token name').fill('Reader')
   await page.getByLabel('Scope').fill('read')
-  await submit(page, 'Create API token')
+  await submit(page, 'New key')
   await expect(button(page, 'Copy token')).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(/account$/)
@@ -313,7 +435,7 @@ test('Forward forgets a token after a session switch in another tab', async ({ p
   resume()
   await expect(page).toHaveURL(/account\?panel=api-keys$/)
   await expect(ownerMenu(page, 'second@example.com')).toBeVisible()
-  await expect(button(page, 'Create API token')).toBeEnabled()
+  await expect(button(page, 'New key')).toBeEnabled()
   await expect(button(page, 'Copy token')).toHaveCount(0)
 })
 
@@ -325,7 +447,7 @@ test('sign-in keeps the original token destination', async ({ page }) => {
   await page.getByLabel('New password').fill('correct horse battery')
   await button(page, 'Create account').click()
   await expect(page).toHaveURL(/account\?panel=api-keys$/)
-  await expect(button(page, 'Create API token')).toBeVisible()
+  await expect(button(page, 'New key')).toBeVisible()
 })
 
 test('profile updates the menu, survives reload and clears private details', async ({ page }) => {
@@ -593,10 +715,10 @@ test('the API key card links to setup and supports full keys', async ({ page }) 
   await signUp(page)
   await page.goto(accountPanel('api-keys'))
   await expect(page.getByRole('tab', { name: 'Command line' })).toBeVisible()
-  await button(page, 'Create API token').click()
+  await button(page, 'New key').click()
   await page.getByLabel('Token name').fill('Terminal')
   await page.getByLabel('Scope').fill('full')
-  await submit(page, 'Create API token')
+  await submit(page, 'New key')
   await expect(button(page, 'Copy token')).toBeVisible()
   await page.keyboard.press('Escape')
   await page.getByRole('tab', { name: /MCP/ }).click()
@@ -604,8 +726,8 @@ test('the API key card links to setup and supports full keys', async ({ page }) 
     apiOrigin + '/mcp',
     'Authorization: Bearer YOUR_KEY',
   ])
-  await page.getByRole('button', { name: /Revoke.*Terminal/ }).click()
-  await submit(page, 'Revoke')
+  await button(page, 'Delete Terminal').click()
+  await submit(page, 'Delete')
   await expect(page.getByText('You have no active API tokens.')).toBeVisible()
 })
 

@@ -75,7 +75,7 @@ interface ApiToken {
   name: string
   scope: string
   created_at: string
-  last_used_at: string | null
+  last_used_at?: string | null
 }
 interface Refusal {
   id: string
@@ -1149,6 +1149,21 @@ export const mockApi = createServer(async (request, response) => {
         tool: String(body.tool ?? ''),
         reason: String(body.reason ?? ''),
         created_at: now(),
+      })
+    }
+    return void response.writeHead(204).end()
+  }
+  // A test adds a key with its last use, which the real server writes when a program calls it.
+  if (url.pathname === '/__mock/keys' && method === 'POST') {
+    const body = parseBody(await readRaw(request), url.pathname)
+    for (const owner of owners) {
+      apiTokens.push({
+        id: String(body.id ?? randomUUID()),
+        ownerId: owner.id,
+        name: String(body.name ?? ''),
+        scope: String(body.scope ?? 'read'),
+        created_at: now(),
+        last_used_at: body.last_used_at as string | null | undefined,
       })
     }
     return void response.writeHead(204).end()
