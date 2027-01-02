@@ -54,9 +54,9 @@ info:
     guests, with the same answer. At most 50 answers to one comment are kept, past that the answer
     is `answer_limit`. Comments also work on a list that is closed for reservations.
 
-    ## API tokens and MCP
+    ## API keys and MCP
 
-    Create a key in the app and send `Authorization: Bearer <token>`. The server shows
+    Create a key in the app and send `Authorization: Bearer <key>`. The server shows
     the key once and stores its SHA-256 hash. Keys cannot manage accounts or keys.
     A `full` key opens only the marked owner REST operations, including sharing and
     deleting lists. Authorization takes precedence over cookies. Bearer requests may
@@ -890,7 +890,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Origin"
       requestBody:
-        description: Token name, scope and proof of fresh authentication.
+        description: Key name, scope and proof of fresh authentication.
         required: true
         content:
           application/json:
@@ -2195,7 +2195,7 @@ paths:
       operationId: listMcpRefusals
       tags: [owner]
       summary: List the refused MCP calls
-      description: The newest 100 calls that the MCP endpoint refused for a valid token of the owner, the newest first. A call with a missing, unknown or revoked token has no owner and is not listed.
+      description: The newest 100 calls that the MCP endpoint refused for a valid key of the owner, the newest first. A call with a missing, unknown or revoked key has no owner and is not listed.
       security:
         - session: []
       responses:
@@ -3418,12 +3418,12 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: The token of the call, or `null` once it is deleted.
+          description: The key of the call, or `null` once it is deleted.
         token_name: { type: string }
         tool: { type: string, description: The name of the MCP tool. }
         reason:
           type: string
-          description: Why the call was refused. `scope` is a write tool with a read token, `not_found` a list or wish that is not the owner's, `invalid_input` an argument that failed validation, `limit` a bound that was reached. A client tolerates other values.
+          description: Why the call was refused. `scope` is a write tool with a read key, `not_found` a list or wish that is not the owner's, `invalid_input` an argument that failed validation, `limit` a bound that was reached. A client tolerates other values.
           example: scope
         created_at: { type: string, format: date-time }
     McpRefusalPage:
