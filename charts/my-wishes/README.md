@@ -80,9 +80,9 @@ Set `api.clientIpHeader` (for example `CF-Connecting-IP`) when a trusted proxy s
 
 Sign-up with an email address and a password is closed by default. With `api.signupEnabled=false` the app shows no sign-up and the API refuses it. Accounts that exist still sign in with their password.
 
-With the provider of `oidc` set, a first sign-in creates an account. Set `oidc.requiredValue` to admit only accounts with a group, for example `Wishes`. The claim `groups` of the **ID token** must hold the value, or the claim that `oidc.requiredClaim` names. The comparison is exact. The chart asks for the scopes `openid email` only, so the provider must put the claim into the ID token without another scope. In Keycloak, add a mapper of the type "Group Membership" with the claim name `groups` and "Add to ID token" on. With "Full group path" on, the value is `/Wishes`, not `Wishes`.
+With the provider of `oidc` set, a first sign-in creates an account. Set `oidc.requiredValue` to admit only accounts with a group, for example `Wishes`. The claim `groups` of the **ID token** must hold the value, or the claim that `oidc.requiredClaim` names. The comparison is exact. The API asks for the scopes `openid email`, and for `profile` when the provider lists it. The provider must put the claim into the ID token without another scope. In Keycloak, add a mapper of the type "Group Membership" with the claim name `groups` and "Add to ID token" on. With "Full group path" on, the value is `/Wishes`, not `Wishes`.
 
-The group is checked at each sign-in through the provider. An account that lost it cannot sign in again. A running session lasts until `api.sessionTtl` ends (30 days by default), and API keys work until the owner revokes them.
+The group is checked at each sign-in through the provider. An account that lost it cannot sign in again. A running session lasts until `api.sessionTtl` ends (30 days by default), and API keys work until the owner deletes them.
 
 To make the first account of an installation without a provider:
 
@@ -104,7 +104,7 @@ The pictures of wishes live in an S3 compatible object store. The chart does not
 
 ## Documentation site
 
-With `docs.enabled` the chart runs the image `my-wishes-docs`, the user documentation in English and German with the API reference. The docs live on a host of their own, `docs.host`, for example `docs.example.com`. The cookies of the app do not reach it and it sets none. An empty `docs.host` creates no Ingress and no HTTPRoute, and the pod gets no public address.
+With `docs.enabled` the chart runs the image `my-wishes-docs`, the user documentation in English and German with the API reference. The docs live on a host of their own, `docs.host`, for example `docs.example.com`. The cookies of the app do not reach it. It sets cookies of its own only to remember a choice in the API reference. An empty `docs.host` creates no Ingress and no HTTPRoute, and the pod gets no public address.
 
 - `ingress.enabled`, `ingress.className`, `httpRoute.enabled` and `httpRoute.parentRefs` apply to the docs too. The annotations and the TLS blocks of the docs Ingress are `docs.ingress.annotations` and `docs.ingress.tls`.
 - `docs.path` serves the site below a path, for example `/docs`. No route rewrites it.
@@ -323,7 +323,7 @@ Kubernetes: `>=1.30.0-0`
 | oidc.clientId | string | `""` | Client ID the provider gave to the API (`MY_WISHES_OIDC_CLIENT_ID`). |
 | oidc.existingSecret | string | `""` | Name of an existing Secret that holds the client secret (`MY_WISHES_OIDC_CLIENT_SECRET`). The chart does not create it. |
 | oidc.icon | string | `""` | Set `MY_WISHES_OIDC_ICON` to `keycloak` to show the Keycloak logo. Google and Microsoft use the issuer host. |
-| oidc.issuer | string | `""` | URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`MY_WISHES_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider. A first sign-in creates an account, also while `api.signupEnabled` is `false`. The chart refuses a partial setting. Register the redirect URL `https://<host><apiPath>/auth/oidc/callback` at the provider, which `helm install` prints. A new Keycloak identity needs verified email. Owners must link explicitly from Settings if the address is taken. Require fresh authentication with `auth_time` for provider changes. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`. |
+| oidc.issuer | string | `""` | URL of one OpenID Connect issuer, for example `https://id.example.com/realms/main` (`MY_WISHES_OIDC_ISSUER`). Set `issuer`, `clientId` and `existingSecret` together to let owners sign in through the provider. A first sign-in creates an account, also while `api.signupEnabled` is `false`. The chart refuses a partial setting. Register the redirect URL at the provider: `https://<host><apiPath>/auth/oidc/callback`, or `https://<api.host>/auth/oidc/callback` when `api.host` is set. `helm install` prints it. A new Keycloak identity needs verified email. If an account already uses the address, its owner signs in and links the provider under Your account, Linked sign-ins. Require fresh authentication with `auth_time` for provider changes. Name the provider and the cookie `__Host-wishlist_oidc` in the privacy policy behind `legal.privacyUrl`. |
 | oidc.name | string | `""` | Name on the sign-in button (`MY_WISHES_OIDC_NAME`). Empty uses the host of the issuer. |
 | oidc.requiredClaim | string | `""` | Name of the claim of the ID token that holds `requiredValue` (`MY_WISHES_OIDC_REQUIRED_CLAIM`). Empty means `groups`. Set it only with `requiredValue`. |
 | oidc.requiredValue | string | `""` | Group, or other value, that the claim `requiredClaim` of the ID token must hold for every sign-in through the provider (`MY_WISHES_OIDC_REQUIRED_VALUE`). The comparison is exact, with upper and lower case. Empty means no limit. Needs the provider. |
