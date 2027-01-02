@@ -679,8 +679,52 @@ for (const [view, outage] of [
     expect(attempts).toBe(2)
     await button(guest, 'Change how many: Cups').click()
     await expect(name).toHaveValue('Samira')
+
+    // The reason goes with the form, also when the wish is given back later.
+    const failure = guest.getByRole('alert').filter({ hasText: message })
+    offline = true
+    await button(guest, 'Save').click()
+    await expect(failure).toBeVisible()
+    const form = guest.locator('form').filter({ has: name })
+    await form.getByRole('button', { name: 'Cancel' }).click()
+    await expect(failure).toHaveCount(0)
+    offline = false
+    await button(guest, 'Give it back: Cups').click()
+    await expect(button(guest, 'Take this wish: Cups')).toBeVisible()
+    await expect(failure).toHaveCount(0)
     await guest.close()
   })
+}
+
+for (const view of ['List', 'Tiles'] as const) {
+  for (const [open, send] of [
+    ['Take this wish', 'Take this wish'],
+    ['Chip in', 'Save pledge'],
+  ] as const) {
+    test(`a guest reads why ${open} fails in ${view} once the wish is gone`, async ({ page, browser }) => {
+      await signUp(page)
+      const link = await listWithWish(page)
+      await addWish(page, 'Tea kettle')
+      const guest = await browser.newPage()
+      await guest.goto(link)
+      if (view === 'Tiles') {
+        await chooseView(guest, view)
+        await openDetails(guest, 'Espresso machine')
+      }
+      await button(guest, `${open}: Espresso machine`).click()
+      if (open === 'Chip in') await guest.getByLabel('Your amount').fill('20')
+      await button(page, 'Archive: Espresso machine').click()
+      await expect(page.getByText('Wish archived')).toBeVisible()
+
+      await button(guest, send).click()
+      // A dialog shows its last wish while it closes. The reason has to stay longer than that.
+      await expect(guest.getByRole('button', { name: /: Espresso machine$/ })).toHaveCount(0)
+      await expect(guest.getByText('This list or wish does not exist')).toBeVisible()
+      await expect(guest.getByText('Espresso machine')).toHaveCount(0)
+      await expect(guest.getByText('Tea kettle')).toBeVisible()
+      await guest.close()
+    })
+  }
 }
 
 test('a failed refresh in the background keeps the form of a guest', async ({ page, browser }) => {

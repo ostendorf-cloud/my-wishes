@@ -51,6 +51,14 @@ function startEditing() {
   reserveFailed.value = false
   editing.value = true
 }
+function cancelEditing() {
+  reserveFailed.value = false
+  editing.value = false
+}
+function giveBack() {
+  reserveFailed.value = false
+  emit('release')
+}
 async function submit() {
   if (reserving.value || props.busy) return
   const input = maxQuantity.value === 1 ? '1' : quantity.value
@@ -250,7 +258,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
             size="sm"
             class="min-h-11 md:min-h-8"
             :disabled="reserving"
-            @click="editing = false"
+            @click="cancelEditing"
           >
             {{ t('common.cancel') }}
           </UiButton>
@@ -307,7 +315,7 @@ const label = (action: string) => t('wish.forWish', { action, title: props.wish.
           class="min-h-11 md:min-h-8"
           :disabled="busy"
           :aria-label="label(t('guest.release'))"
-          @click="emit('release')"
+          @click="giveBack"
         >
           {{ t('guest.release') }}
         </UiButton>

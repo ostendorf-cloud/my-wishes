@@ -32,6 +32,14 @@ const reserveFailure = ref<{ wishId: string; failure: Failure } | null>(null)
 const pledgeFailure = ref<{ wishId: string; failure: Failure } | null>(null)
 const commentFailure = ref<{ wishId: string; failure: Failure } | null>(null)
 
+// A wish that left the list has no card any more, so its reason goes to the page.
+function keepWithWish(wishId: string, error: unknown) {
+  if (data.value?.wishes.some((wish) => wish.id === wishId))
+    return { wishId, failure: describeFailure(error) }
+  notify.failure(error)
+  return null
+}
+
 async function take(wishId: string, quantity: number, name: string): Promise<boolean> {
   reserveFailure.value = null
   try {
@@ -39,7 +47,7 @@ async function take(wishId: string, quantity: number, name: string): Promise<boo
     notify.success(t('guest.reservedToast'))
     return true
   } catch (e) {
-    reserveFailure.value = { wishId, failure: describeFailure(e) }
+    reserveFailure.value = keepWithWish(wishId, e)
     return false
   }
 }
@@ -79,7 +87,7 @@ async function chipIn(wishId: string, amountCents: number, name: string) {
     notify.success(t('guest.pledgeToast'))
     return true
   } catch (e) {
-    pledgeFailure.value = { wishId, failure: describeFailure(e) }
+    pledgeFailure.value = keepWithWish(wishId, e)
     return false
   }
 }
