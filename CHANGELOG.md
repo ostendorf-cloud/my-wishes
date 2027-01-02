@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.6.2](https://github.com/ostendorf-cloud/my-wishes/compare/v0.6.1...v0.6.2) (2027-01-02)
+
+### Bug Fixes
+
+- **owner:** return active wish counts after list mutations ([#91](https://github.com/ostendorf-cloud/my-wishes/pull/91))
+
 ## [v0.6.1](https://github.com/ostendorf-cloud/my-wishes/compare/v0.6.0...v0.6.1) (2027-01-02)
 
 ### Bug Fixes
