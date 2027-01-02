@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.6.1](https://github.com/ostendorf-cloud/my-wishes/compare/v0.6.0...v0.6.1) (2027-01-02)
+
+### Bug Fixes
+
+- use API key instead of API token ([#89](https://github.com/ostendorf-cloud/my-wishes/pull/89))
+- **app:** show each API key as its own row ([#88](https://github.com/ostendorf-cloud/my-wishes/pull/88))
+- **app:** protect guest links, keep form input and clarify errors ([#86](https://github.com/ostendorf-cloud/my-wishes/pull/86))
+
 ## [v0.6.0](https://github.com/ostendorf-cloud/my-wishes/compare/v0.5.0...v0.6.0) (2027-01-02)
 
 ### Breaking Changes
