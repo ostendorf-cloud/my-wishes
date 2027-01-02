@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-import { ApiError, listPdf } from '@my-wishes/api-client'
+import { listPdf } from '@my-wishes/api-client'
 import { useMutation, useQueryCache } from '@pinia/colada'
 
 type ListCreate = Schemas['ListCreate']
@@ -191,11 +191,7 @@ export function useCommentMutations() {
 export function useGuestMutations(token: () => string) {
   const { $api } = useNuxtApp()
   const cache = useQueryCache()
-  // A failed refresh would replace an open draft with the page error during an outage.
-  const onSettled = (_: unknown, error: unknown) => {
-    if (!error || (error instanceof ApiError && error.status < 500))
-      return cache.invalidateQueries({ key: ['shared', token()] })
-  }
+  const refresh = () => cache.invalidateQueries({ key: ['shared', token()] })
 
   const reserve = useMutation({
     mutation: async (vars: { wishId: string; quantity: number; name: string }) => {
@@ -205,7 +201,7 @@ export function useGuestMutations(token: () => string) {
       })
       return data
     },
-    onSettled,
+    onSettled: refresh,
   })
   const release = useMutation({
     mutation: async (wishId: string) => {
@@ -213,7 +209,7 @@ export function useGuestMutations(token: () => string) {
         params: { path: { token: token(), wish_id: wishId } },
       })
     },
-    onSettled,
+    onSettled: refresh,
   })
   const comment = useMutation({
     mutation: async (vars: { wishId: string; body: string; name: string }) => {
@@ -223,7 +219,7 @@ export function useGuestMutations(token: () => string) {
       })
       return data
     },
-    onSettled,
+    onSettled: refresh,
   })
   const pledge = useMutation({
     mutation: async (vars: { wishId: string; amountCents: number; name: string }) => {
@@ -233,7 +229,7 @@ export function useGuestMutations(token: () => string) {
       })
       return data
     },
-    onSettled,
+    onSettled: refresh,
   })
   const removeComment = useMutation({
     mutation: async (vars: { wishId: string; commentId: string }) => {
@@ -241,7 +237,7 @@ export function useGuestMutations(token: () => string) {
         params: { path: { token: token(), wish_id: vars.wishId, comment_id: vars.commentId } },
       })
     },
-    onSettled,
+    onSettled: refresh,
   })
   const withdraw = useMutation({
     mutation: async (wishId: string) => {
@@ -249,7 +245,7 @@ export function useGuestMutations(token: () => string) {
         params: { path: { token: token(), wish_id: wishId } },
       })
     },
-    onSettled,
+    onSettled: refresh,
   })
   return { reserve, release, pledge, withdraw, comment, removeComment }
 }

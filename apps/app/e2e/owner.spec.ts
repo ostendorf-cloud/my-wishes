@@ -1228,6 +1228,39 @@ test('a price that cannot be read gets an example in the language of the page', 
   }
 })
 
+test.describe('a failed refresh in the background', () => {
+  test.use({ allowErrors: ['ERR_INTERNET_DISCONNECTED'] })
+  for (const [form, label] of [
+    ['Edit: Espresso machine', 'Title'],
+    ['Edit list', 'Title'],
+    [null, 'Your answer to Ottilie'],
+  ] as const) {
+    test(`keeps what the owner typed in ${form ?? 'an answer'}`, async ({ page, browser }) => {
+      await page.clock.install()
+      await signUp(page)
+      const link = await listWithWish(page)
+      const guest = await commentAsGuest(browser, link, 'Which color?', 'Ottilie')
+      await guest.context().close()
+      await page.reload()
+      if (form) await page.getByRole('link', { name: form }).click()
+      const field = page.getByLabel(label, { exact: true })
+      await field.fill('Half a sentence')
+      const detail = /\/(lists|wishes)\/[0-9a-f-]{36}$/
+      await page.route(
+        (url) => url.origin === apiOrigin && detail.test(url.pathname),
+        (route) => route.abort('internetdisconnected'),
+      )
+      const failed = page.waitForEvent('requestfailed', (request) => detail.test(request.url()))
+      await page.clock.fastForward(11_000)
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await failed
+      // The page has to take in the failure first.
+      await page.waitForTimeout(300)
+      await expect(field).toHaveValue('Half a sentence')
+    })
+  }
+})
+
 test('rotated link is ready to copy before refresh', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await signUp(page)

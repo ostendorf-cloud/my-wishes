@@ -683,6 +683,28 @@ for (const [view, outage] of [
   })
 }
 
+test('a failed refresh in the background keeps the form of a guest', async ({ page, browser }) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+  const guest = await browser.newPage()
+  await guest.goto(link)
+  await button(guest, 'Take this wish: Espresso machine').click()
+  const name = guest.getByLabel('Your name')
+  await name.fill('Sam')
+  const shared = /\/shared\/[^/]+$/
+  await guest.route(shared, (route) => route.abort('internetdisconnected'))
+  const failed = guest.waitForEvent('requestfailed', (request) => shared.test(request.url()))
+  await guest.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await failed
+  // The page has to take in the failure first.
+  await guest.waitForTimeout(300)
+  await expect(name).toHaveValue('Sam')
+  await guest.unroute(shared)
+  await button(guest, 'Take this wish').click()
+  await expect(guest.getByText('You took 1 of this wish')).toBeVisible()
+  await guest.close()
+})
+
 test('a guest who is too late reads why and can go on', async ({ page, browser }) => {
   await signUp(page)
   const link = await listWithWish(page)

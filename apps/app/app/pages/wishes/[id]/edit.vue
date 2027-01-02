@@ -7,6 +7,7 @@ const notify = useNotify()
 useHead({ title: () => t('wishForm.editTitle') })
 
 const id = computed(() => String(route.params.id))
+// Data stays on the page when a later refresh fails, so an open form keeps what was typed.
 const { data, status, error, refetch } = useWishQuery(() => id.value)
 const failure = ref<Failure | null>(null)
 const { update, setPicture, setPictureFromLink, removePicture } = useWishMutations()
@@ -33,7 +34,7 @@ async function save(body: Schemas['WishUpdate'], picture: PictureChange, metadat
   <CustomPageFrame kind="reading">
     <section class="flex flex-col gap-5">
       <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('wishForm.editTitle') }}</h1>
-      <PageState :status="status" :error="error" @retry="refetch()">
+      <PageState :status="data ? 'success' : status" :error="error" @retry="refetch()">
         <WishForm
           v-if="data"
           :wish="data"

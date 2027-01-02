@@ -8,6 +8,7 @@ const route = useRoute()
 const notify = useNotify()
 
 const id = computed(() => String(route.params.id))
+// Data stays on the page when a later refresh fails, so an open answer keeps what was typed.
 const { data, status, error, refetch } = useList(() => id.value)
 useHead({ title: () => data.value?.list.title ?? t('nav.lists') })
 
@@ -131,7 +132,7 @@ async function removeComment(commentId: string) {
 </script>
 
 <template>
-  <CustomPageFrame v-if="status !== 'success' || !data" kind="full">
+  <CustomPageFrame v-if="!data" kind="full">
     <PageState :status="status" :error="error" @retry="refetch()" />
   </CustomPageFrame>
   <CustomPageFrame v-else kind="split">

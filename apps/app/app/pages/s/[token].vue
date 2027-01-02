@@ -9,6 +9,7 @@ const route = useRoute()
 const notify = useNotify()
 
 const token = computed(() => String(route.params.token))
+// Data stays on the page when a later refresh fails, so an open form keeps what was typed.
 const { data, status, error, refetch } = useSharedList(() => token.value)
 useHead({ title: () => data.value?.title ?? t('guest.notFoundTitle') })
 
@@ -98,7 +99,7 @@ async function takeBack(wishId: string) {
       <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('guest.notFoundTitle') }}</h1>
       <p class="text-muted-foreground">{{ t('guest.notFound') }}</p>
     </section>
-    <PageState v-else :status="status" :error="error" @retry="refetch()">
+    <PageState v-else :status="data ? 'success' : status" :error="error" @retry="refetch()">
       <section v-if="data" class="flex flex-col gap-6">
         <div class="flex min-w-0 flex-col gap-2">
           <h1 tabindex="-1" class="text-2xl font-semibold wrap-anywhere outline-none">{{ data.title }}</h1>
