@@ -375,12 +375,12 @@ test('an owner creates a token, sees it once and revokes it', async ({ page, con
   await signUp(page)
   await page.goto('/en-US/settings?tab=tokens')
   await expect(page.getByRole('dialog', { name: 'API keys' })).toBeVisible()
-  await expect(page.getByText('You have no active API tokens.')).toBeVisible()
+  await expect(page.getByText('You have no active API keys.')).toBeVisible()
   await expect(page.getByText('No refused calls')).toBeVisible()
   await expectAccessible(page)
 
   await button(page, 'New key').click()
-  await page.getByLabel('Token name').fill('Notes assistant')
+  await page.getByLabel('Key name').fill('Notes assistant')
   await page.getByLabel('Scope').fill('write')
   await submit(page, 'New key')
   const panel = actionDialog(page)
@@ -388,8 +388,8 @@ test('an owner creates a token, sees it once and revokes it', async ({ page, con
   const secret = (await panel.innerText()).match(/wl_[0-9a-f]{32}/)?.[0]
   expect(!!secret).toBe(true)
   await expectAccessible(page)
-  await button(page, 'Copy token').click()
-  await expect(page.getByText('Token copied')).toBeVisible()
+  await button(page, 'Copy key').click()
+  await expect(page.getByText('Key copied')).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(secret)
   // A click next to the dialog leaves it open, because the token is shown only once.
   await page.mouse.click(5, 5)
@@ -397,7 +397,7 @@ test('an owner creates a token, sees it once and revokes it', async ({ page, con
   await page.evaluate(() => {
     navigator.clipboard.writeText = () => Promise.reject(new Error('refused'))
   })
-  await button(page, 'Copy token').click()
+  await button(page, 'Copy key').click()
   await expect(page.getByText('Nothing was copied.')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
@@ -406,7 +406,7 @@ test('an owner creates a token, sees it once and revokes it', async ({ page, con
   await expect(page.getByText(secret!)).toHaveCount(0)
   await button(page, 'Delete Notes assistant').click()
   await submit(page, 'Delete')
-  await expect(page.getByText('You have no active API tokens.')).toBeVisible()
+  await expect(page.getByText('You have no active API keys.')).toBeVisible()
 })
 test('a token needs a name', async ({ page }) => {
   await signUp(page)
@@ -428,7 +428,7 @@ test('the refused calls of a token are listed', async ({ page, request }) => {
   await page.reload()
   await expect(page.getByText('create_wish')).toBeVisible()
   await expect(page.getByText('with Notes assistant')).toBeVisible()
-  await expect(page.getByText('The token is read only.')).toBeVisible()
+  await expect(page.getByText('The key is read only.')).toBeVisible()
   await expect(page.getByText('No refused calls')).toHaveCount(0)
   await expectAccessible(page)
   await expectNoSidewaysScroll(page)

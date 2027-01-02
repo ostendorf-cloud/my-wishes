@@ -135,7 +135,7 @@ func TestResetPassword(t *testing.T) {
 			}
 			want := append([]string{
 				"It is not shown again. Ask the owner to change it after signing in.",
-				"Every session was ended and every API token was revoked.",
+				"Every session was ended and every API key was revoked.",
 			}, tt.last...)
 			if got := strings.Join(lines[1:], "\n"); got != strings.Join(want, "\n") {
 				t.Errorf("output after the first line = %q, want %q", got, strings.Join(want, "\n"))

@@ -149,7 +149,7 @@ func resetReport(r auth.PasswordReset) string {
 	lines := []string{
 		fmt.Sprintf("New password for %s: %s", r.Email, r.Password),
 		"It is not shown again. Ask the owner to change it after signing in.",
-		"Every session was ended and every API token was revoked.",
+		"Every session was ended and every API key was revoked.",
 		secondFactor,
 	}
 	if !r.HadPassword {

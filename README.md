@@ -35,8 +35,8 @@ You never see what the guests took. The API does not send it to you, the databas
 - Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
 - Paste the link of a product page into the wish form to fill the wish. The server fetches the page, reads the title, the shop, the price and the picture, and stores the picture. You check the fields and save. Guests see the picture.
 - In Your account, turn on the second factor, import the setup address into an authenticator app and save your recovery codes. My Wishes then asks for a code after password and provider sign-in.
-- A password change ends all sessions. API tokens stay valid.
-- With mail delivery and a verified address, choose Send link under Your account → Delete account. Your account stays active until you confirm deletion within 30 minutes. You can withdraw the request while it is pending. Without either prerequisite, Delete account closes the account immediately. Once the account closes, all sessions and API tokens stop working. The server retries cleanup in the background.
+- A password change ends all sessions. API keys stay valid.
+- With mail delivery and a verified address, choose Send link under Your account → Delete account. Your account stays active until you confirm deletion within 30 minutes. You can withdraw the request while it is pending. Without either prerequisite, Delete account closes the account immediately. Once the account closes, all sessions and API keys stop working. The server retries cleanup in the background.
 
 The app is a rebuild of an earlier app on a Go API and a Nuxt app.
 
@@ -65,11 +65,11 @@ To change the code, run `task dev` instead. It starts PostgreSQL and the object 
 
 By default Compose binds these ports to 127.0.0.1: PostgreSQL 5432, the object store 8333, the API 8080, the metrics 9090, the app 3000, the landing page 3001 and the documentation at <http://localhost:3100>.
 
-## 🔌 API tokens and MCP
+## 🔌 API keys and MCP
 
-An AI assistant or a script can read your lists and wishes through the Model Context Protocol. Open "Your account" in the account menu, choose "API keys" and "New key" and enter a name. Enter `read` or `write` for the scope. Confirm your identity when asked. The app shows the token once, with the endpoint. Connect the client to `https://api.my-wishes.de/mcp` and send the token as `Authorization: Bearer <token>`.
+An AI assistant or a script can read your lists and wishes through the Model Context Protocol. Open "Your account" in the account menu, choose "API keys" and "New key" and enter a name. Enter `read` or `write` for the scope. Confirm your identity when asked. The app shows the key once, with the endpoint. Connect the client to `https://api.my-wishes.de/mcp` and send the key as `Authorization: Bearer <key>`.
 
-A read token lists lists and reads a list with its wishes. A read and write token also creates and changes lists and wishes and deletes wishes. No MCP token deletes a list, shares it or shows what guests took. Calls the server refuses for a valid token show under "Refused calls" for 90 days. [`skills/my-wishes-mcp`](skills/my-wishes-mcp/SKILL.md) tells an agent how to connect, and [the decision record](decisions/0003-full-api-keys-for-owner-rest.md) gives the reasons.
+A read key lists lists and reads a list with its wishes. A read and write key also creates and changes lists and wishes and deletes wishes. No MCP key deletes a list, shares it or shows what guests took. Calls the server refuses for a valid key show under "Refused calls" for 90 days. [`skills/my-wishes-mcp`](skills/my-wishes-mcp/SKILL.md) tells an agent how to connect, and [the decision record](decisions/0003-full-api-keys-for-owner-rest.md) gives the reasons.
 
 ## 💻 Command line
 
@@ -163,13 +163,13 @@ An operator can set one OpenID Connect provider. Owners then sign in through it,
 - Keycloak returns the browser to the app through the registered callback. Keep the same tab open. Connecting or disconnecting a provider requires fresh proof. Keycloak must return `auth_time` when asked to authenticate again.
 - With `MY_WISHES_OIDC_REQUIRED_VALUE` set, every sign-in needs the value in the claim of the **ID token**: a text equal to it, or a list that has it, with the same upper and lower case. Otherwise nothing is signed in, linked or created. The scopes stay `openid email`, so the provider must send the claim without another scope.
 - In Keycloak, add a mapper of the type "Group Membership" with the claim name `groups` and "Add to ID token" on. With "Full group path" on, the value is `/Name`, not `Name`.
-- Losing the group stops the next sign-in. A running session lasts until `MY_WISHES_SESSION_TTL` ends (30 days by default), and API tokens work until they are revoked.
+- Losing the group stops the next sign-in. A running session lasts until `MY_WISHES_SESSION_TTL` ends (30 days by default), and API keys work until they are revoked.
 - Signing out ends only the session of My Wishes, not the one at the provider.
 - The footer links the privacy policy that `STATIC_SERVER_VAR_PRIVACY_URL` (`legal.privacyUrl` in the chart) names: the page of the landing page or any other address. The button on the sign-in page names the provider, and the privacy policy says what it receives and names the cookie `__Host-wishlist_oidc` that holds the state of a sign-in for at most five minutes.
 
 ### 🛟 Let a locked-out owner back in
 
-An owner who forgot the password, or lost the second factor with all recovery codes, gets a new password from the operator. `/server reset-password <email>` in the container of the API sets one and prints it once. It ends every session and revokes every API token of the account. `--remove-second-factor` before the address also removes the second factor. See [the command](https://docs.my-wishes.de/en-US/reference/reset-password-command).
+An owner who forgot the password, or lost the second factor with all recovery codes, gets a new password from the operator. `/server reset-password <email>` in the container of the API sets one and prints it once. It ends every session and revokes every API key of the account. `--remove-second-factor` before the address also removes the second factor. See [the command](https://docs.my-wishes.de/en-US/reference/reset-password-command).
 
 The landing page of the product, `apps/landing`, is a prerendered Nuxt site in English and German with its own image on static-server. It links to the app and describes what the product does. Old guest links of the form `/s/<token>` are not redirected there: the landing page answers them with its 404 page. Its image reads these variables:
 
@@ -203,9 +203,9 @@ The metrics endpoint exposes these application counters alongside HTTP and Go me
 | `my_wishes_share_tokens_set_total` | Guest links created or replaced |
 | `my_wishes_wishes_reserved_total` | Wishes reserved or bought |
 | `my_wishes_wish_previews_total` | Shop previews by `result` (`ok`, `unreadable`, `invalid`, `failed` or `limited`) |
-| `my_wishes_api_tokens_created_total` | API tokens created |
-| `my_wishes_mcp_refusals_total` | MCP calls refused for a valid token |
-| `my_wishes_mcp_auth_failures_total` | MCP requests with a missing, unknown or revoked token |
+| `my_wishes_api_tokens_created_total` | API keys created |
+| `my_wishes_mcp_refusals_total` | MCP calls refused for a valid key |
+| `my_wishes_mcp_auth_failures_total` | MCP requests with a missing, unknown or revoked key |
 
 Only the preview counter has a label. The server exports all preview results at zero on startup.
 

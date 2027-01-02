@@ -1038,7 +1038,7 @@ export interface paths {
         };
         /**
          * List the refused MCP calls
-         * @description The newest 100 calls that the MCP endpoint refused for a valid token of the owner, the newest first. A call with a missing, unknown or revoked token has no owner and is not listed.
+         * @description The newest 100 calls that the MCP endpoint refused for a valid key of the owner, the newest first. A call with a missing, unknown or revoked key has no owner and is not listed.
          */
         get: operations["listMcpRefusals"];
         put?: never;
@@ -1813,14 +1813,14 @@ export interface components {
             id: string;
             /**
              * Format: uuid
-             * @description The token of the call, or `null` once it is deleted.
+             * @description The key of the call, or `null` once it is deleted.
              */
             token_id: string | null;
             token_name: string;
             /** @description The name of the MCP tool. */
             tool: string;
             /**
-             * @description Why the call was refused. `scope` is a write tool with a read token, `not_found` a list or wish that is not the owner's, `invalid_input` an argument that failed validation, `limit` a bound that was reached. A client tolerates other values.
+             * @description Why the call was refused. `scope` is a write tool with a read key, `not_found` a list or wish that is not the owner's, `invalid_input` an argument that failed validation, `limit` a bound that was reached. A client tolerates other values.
              * @example scope
              */
             reason: string;
@@ -2760,7 +2760,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Token name, scope and proof of fresh authentication. */
+        /** @description Key name, scope and proof of fresh authentication. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SharedAccountAPIKeyInput"];

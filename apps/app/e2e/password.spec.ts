@@ -86,8 +86,8 @@ test.describe('change password', () => {
   test('links to tokens that stay valid', async ({ page }) => {
     await signUp(page)
     await page.goto(accountPanel('password'))
-    await expect(page.getByText(/Your API tokens stay valid/)).toBeVisible()
-    await page.getByRole('link', { name: 'Go to API tokens' }).click()
+    await expect(page.getByText(/Your API keys stay valid/)).toBeVisible()
+    await page.getByRole('link', { name: 'Go to API keys' }).click()
     await expect(page).toHaveURL(/account\?panel=api-keys$/)
   })
   for (const [locale, label] of [
