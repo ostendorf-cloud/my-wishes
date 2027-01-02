@@ -1,5 +1,41 @@
 # Changelog
 
+## [v0.6.0](https://github.com/ostendorf-cloud/my-wishes/compare/v0.5.0...v0.6.0) (2027-01-02)
+
+### Breaking Changes
+
+- serve the API and MCP on a dedicated host ([#84](https://github.com/ostendorf-cloud/my-wishes/pull/84))
+- switch sign-in and account management to accounts-go ([#50](https://github.com/ostendorf-cloud/my-wishes/pull/50))
+
+### Features
+
+- **app:** show the whole account on one page and center every page ([#82](https://github.com/ostendorf-cloud/my-wishes/pull/82))
+- **accounts:** import Keycloak profiles and manage sessions ([#81](https://github.com/ostendorf-cloud/my-wishes/pull/81))
+- **app:** adopt shared sign-in and responsive page frames ([#76](https://github.com/ostendorf-cloud/my-wishes/pull/76))
+- **cli:** export wish lists as PDFs with an optional guest QR code ([#75](https://github.com/ostendorf-cloud/my-wishes/pull/75))
+- export wish lists as PDFs ([#74](https://github.com/ostendorf-cloud/my-wishes/pull/74))
+- **cli:** add the my-wishes command line client ([#73](https://github.com/ostendorf-cloud/my-wishes/pull/73))
+- **accounts:** add profile, security and API key pages ([#69](https://github.com/ostendorf-cloud/my-wishes/pull/69))
+- share settings, user menu, OIDC icons and account deletion ([#60](https://github.com/ostendorf-cloud/my-wishes/pull/60))
+- **web:** show wishes as a list, as tiles or compact ([#51](https://github.com/ostendorf-cloud/my-wishes/pull/51))
+
+### Bug Fixes
+
+- **deps:** update shared UI to 0.21.1 ([#85](https://github.com/ostendorf-cloud/my-wishes/pull/85))
+- **landing:** name the account page in the privacy text ([#83](https://github.com/ostendorf-cloud/my-wishes/pull/83))
+- **listpdf:** release the decode turn when a thumbnail decoder panics ([#80](https://github.com/ostendorf-cloud/my-wishes/pull/80))
+- **app:** make archives and failed list actions recoverable ([#77](https://github.com/ostendorf-cloud/my-wishes/pull/77))
+- **auth:** count API keys after successful storage ([#72](https://github.com/ostendorf-cloud/my-wishes/pull/72))
+- **deps:** update vue-router to v5.7.7 ([#71](https://github.com/ostendorf-cloud/my-wishes/pull/71))
+- **web:** resolve five wishlist browser faults ([#68](https://github.com/ostendorf-cloud/my-wishes/pull/68))
+- **deps:** update @pinia/colada to v2.0.4 ([#65](https://github.com/ostendorf-cloud/my-wishes/pull/65))
+- **ci:** stabilize sqlc generation and reuse the Compose postgres pin ([#67](https://github.com/ostendorf-cloud/my-wishes/pull/67))
+- **landing:** preserve skip link fragments during startup ([#66](https://github.com/ostendorf-cloud/my-wishes/pull/66))
+- **deps:** update minor and patch updates ([#57](https://github.com/ostendorf-cloud/my-wishes/pull/57))
+- **docs:** keep section redirects under the configured base path ([#53](https://github.com/ostendorf-cloud/my-wishes/pull/53))
+- keep sample colors within the CSP and pick free screenshot ports ([#52](https://github.com/ostendorf-cloud/my-wishes/pull/52))
+- **docs:** open the introduction and refresh translated navigation ([#48](https://github.com/ostendorf-cloud/my-wishes/pull/48))
+
 ## [v0.5.0](https://github.com/ostendorf-cloud/my-wishes/compare/v0.4.0...v0.5.0) (2026-12-28)
 
 ### Features
