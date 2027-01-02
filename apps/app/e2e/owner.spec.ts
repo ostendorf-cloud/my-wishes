@@ -711,7 +711,7 @@ test('a wrong or too large file shows the error of the field and keeps the old p
     mimeType: 'image/png',
     buffer: Buffer.alloc(6 * 1024 * 1024),
   })
-  await expect(page.getByText('This picture is larger than 5 MB.')).toBeVisible()
+  await expect(page.getByText('This picture is larger than 5 MiB.')).toBeVisible()
   await expectAccessible(page)
 })
 

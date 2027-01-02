@@ -34,15 +34,11 @@ You never see what the guests took. The API does not send it to you, the databas
 - Guests can pool money for a wish with a price and one piece. Each guest pledges an amount, the pledges stop at the price, and the owner sees none of it.
 - Passwords are hashed with Argon2id. Sessions live in PostgreSQL.
 - Paste the link of a product page into the wish form to fill the wish. The server fetches the page, reads the title, the shop, the price and the picture, and stores the picture. You check the fields and save. Guests see the picture.
-- In Your account, turn on the second factor, import the setup address into an authenticator app and save your recovery codes. My Wishes then asks for a code after password and provider sign-in.
+- In Your account, turn on the second factor, scan the QR code with an authenticator app, enter a code from it and save your recovery codes. My Wishes then asks for a code after password and provider sign-in.
 - A password change ends all sessions. API keys stay valid.
 - With mail delivery and a verified address, choose Send link under Your account → Delete account. Your account stays active until you confirm deletion within 30 minutes. You can withdraw the request while it is pending. Without either prerequisite, Delete account closes the account immediately. Once the account closes, all sessions and API keys stop working. The server retries cleanup in the background.
 
 The app is a rebuild of an earlier app on a Go API and a Nuxt app.
-
-## 🚧 Status
-
-The [releases page](https://github.com/ostendorf-cloud/my-wishes/releases) lists the released versions. A release publishes the four images and the Helm chart below. `task up` builds and runs the application from this repository.
 
 ## 📋 What you need
 
@@ -57,7 +53,7 @@ mise install
 task up
 ```
 
-Open <http://localhost:3000>, sign up (Compose opens sign-up), make a list and a wish, and turn on the guest link. The landing page of the product runs next to it at <http://localhost:3001>. Open the link in a private window to take the wish as a guest. Then look at your own view: it shows nothing of it. `curl localhost:9090/metrics | grep my_wishes_` lists the counters of the server.
+Open <http://localhost:3000>, sign up (Compose opens sign-up), make a list and a wish, and create the guest link. The landing page of the product runs next to it at <http://localhost:3001>. Open the link in a private window to take the wish as a guest. Then look at your own view: it shows nothing of it. `curl localhost:9090/metrics | grep my_wishes_` lists the counters of the server.
 
 `task down` stops it. Set `COMPOSE="docker compose"` when you use Docker.
 
@@ -89,7 +85,7 @@ sha256sum --ignore-missing -c "$sums"
 gh attestation verify "$archive" --repo "$repo"
 ```
 
-Create a `full` key under Your account → API keys in the browser. It can share and delete lists. Run `my-wishes context create home` and paste the key at the prompt. For your own server add `--server https://wishes.example.com`. See the [command line reference](https://docs.my-wishes.de/en-US/reference/command-line).
+Create a `full` key under Your account → API keys in the browser. It can share and delete lists. Run `my-wishes context create home` and paste the key at the prompt. For your own server add `--server` with the full API base, for example `https://wishes.example.com/api`. See the [command line reference](https://docs.my-wishes.de/en-US/reference/command-line).
 
 ## ⚙️ Configuration
 
@@ -154,14 +150,14 @@ Anyone who reaches the address can sign up between steps 1 and 3, so do this bef
 
 ### 🔑 Sign in with OIDC
 
-An operator can set one OpenID Connect provider. Owners then sign in through it, and a first sign-in creates an account, also while sign-up is closed. The flow is the authorization code flow with PKCE, `state` and `nonce`, and the scopes are `openid email`.
+An operator can set one OpenID Connect provider. Owners then sign in through it, and a first sign-in creates an account, also while sign-up is closed. The flow is the authorization code flow with PKCE, `state` and `nonce`, and the scopes are `openid email`. A sign-in also asks for `profile` when the metadata of the provider lists that scope.
 
 - Register the redirect URL at the provider: `https://api.my-wishes.de/auth/oidc/callback` or `https://<host>/api/auth/oidc/callback`, and for `task dev` `http://localhost:3000/api/auth/oidc/callback`. `helm install` prints it too.
 - An owner is identified by the issuer and the subject of the provider, not by the email address.
 - Set `MY_WISHES_OIDC_NAME` for the button and `MY_WISHES_OIDC_ICON=keycloak` for Keycloak.
 - A new identity needs a verified address. If an account already uses it, sign in to that account and choose Connect under Your account → Linked sign-ins. My Wishes never links by email. A linked account still requires its second factor.
 - Keycloak returns the browser to the app through the registered callback. Keep the same tab open. Connecting or disconnecting a provider requires fresh proof. Keycloak must return `auth_time` when asked to authenticate again.
-- With `MY_WISHES_OIDC_REQUIRED_VALUE` set, every sign-in needs the value in the claim of the **ID token**: a text equal to it, or a list that has it, with the same upper and lower case. Otherwise nothing is signed in, linked or created. The scopes stay `openid email`, so the provider must send the claim without another scope.
+- With `MY_WISHES_OIDC_REQUIRED_VALUE` set, every sign-in needs the value in the claim of the **ID token**: a text equal to it, or a list that has it, with the same upper and lower case. Otherwise nothing is signed in, linked or created. My Wishes requests no extra scope for the claim, so the provider must send it without one.
 - In Keycloak, add a mapper of the type "Group Membership" with the claim name `groups` and "Add to ID token" on. With "Full group path" on, the value is `/Name`, not `Name`.
 - Losing the group stops the next sign-in. A running session lasts until `MY_WISHES_SESSION_TTL` ends (30 days by default), and API keys work until they are revoked.
 - Signing out ends only the session of My Wishes, not the one at the provider.
@@ -189,7 +185,7 @@ The landing page of the product, `apps/landing`, is a prerendered Nuxt site in E
 
 The landing page has its own imprint under `/imprint` and its own privacy page under `/privacy`. To link them, set the two addresses to them, for example `https://example.com/imprint`. The texts describe the sites of their author. If you run an installation of your own, set `STATIC_SERVER_VAR_IMPRINT_URL` and `STATIC_SERVER_VAR_PRIVACY_URL` to pages of your own and leave the operator empty. The legal texts are not part of the Apache license, see [NOTICE](NOTICE).
 
-The pictures of the hero come from the real app. `task landing:screenshots` builds the app, starts its mock API and takes the pictures in both languages and themes at 1280 and 2560 pixels into `apps/landing/public/screenshots`. `task landing:og-images` cuts the pictures for link previews from them. Both files are committed, so run the tasks again when the look of the app changes.
+The pictures of the hero come from the real app. `task landing:screenshots` builds the app, starts its mock API and takes the pictures in both languages and themes at 1280 and 2560 pixels into `apps/landing/public/screenshots`. It also takes the picture of the tiles for the documentation into `apps/docs/public/pictures`. `task landing:og-images` cuts the pictures for link previews from the screenshots into `apps/landing/public/og`. All pictures are committed, so run both tasks again when the look of the app changes.
 
 The API fetches shop pages and picture links, so it needs outbound access on the ports 80 and 443. Without it, filling a wish from a link answers `preview_failed`, a picture link answers `picture_link_failed` and the API cannot reach an HTTPS sign-in provider on port 443.
 
@@ -197,11 +193,11 @@ The metrics endpoint exposes these application counters alongside HTTP and Go me
 
 | Counter | What it counts |
 | --- | --- |
-| `my_wishes_accounts_created_total` | Accounts created through signup |
+| `my_wishes_accounts_created_total` | Accounts created by sign-up or a first sign-in through the provider |
 | `my_wishes_lists_created_total` | Lists created |
 | `my_wishes_wishes_created_total` | Wishes created |
 | `my_wishes_share_tokens_set_total` | Guest links created or replaced |
-| `my_wishes_wishes_reserved_total` | Wishes reserved or bought |
+| `my_wishes_wishes_reserved_total` | Reservations that guests made, without later changes to them |
 | `my_wishes_wish_previews_total` | Shop previews by `result` (`ok`, `unreadable`, `invalid`, `failed` or `limited`) |
 | `my_wishes_api_tokens_created_total` | API keys created |
 | `my_wishes_mcp_refusals_total` | MCP calls refused for a valid key |
@@ -213,10 +209,10 @@ Only the preview counter has a label. The server exports all preview results at 
 
 The chart `charts/my-wishes` installs the API, the app and a migration Job that runs before every install and upgrade. It can also run the documentation site (`docs.enabled`) and the landing page (`landing.enabled`). It does not install PostgreSQL: the connection string comes from a Secret that you create, and so does the key of the second factor secrets (`MY_WISHES_TOTP_KEY`).
 
-The example uses the published chart 0.5.0. Check the [upgrade instructions](CONTRIBUTING.md#upgrade-from-my-wishes-040-to-shared-accounts) before upgrading an existing installation. For a new installation you need Helm, kubectl, an Ingress controller, HTTPS for your host and a reachable PostgreSQL database. Replace the example host and database URL. For PostgreSQL outside the cluster, include a values file with `networkPolicyDatabaseTo` set to the database IP range using `ipBlock`. Keep the second factor key across upgrades.
+The example installs the published chart 0.6.1. `CHART_VERSION` is the version of a [release](https://github.com/ostendorf-cloud/my-wishes/releases) without the leading `v`. Check the [upgrade instructions](CONTRIBUTING.md#upgrade-from-my-wishes-040-to-shared-accounts) before upgrading an existing installation. For a new installation you need Helm, kubectl, an Ingress controller, HTTPS for your host and a reachable PostgreSQL database. Replace the example host and database URL. For PostgreSQL outside the cluster, include a values file with `networkPolicyDatabaseTo` set to the database IP range using `ipBlock`. Keep the second factor key across upgrades.
 
 ```sh
-CHART_VERSION=0.5.0
+CHART_VERSION=0.6.1
 kubectl create namespace my-wishes
 kubectl --namespace my-wishes create secret generic my-wishes-database \
   --from-literal=database-url='postgres://user:password@postgres.example.com:5432/my_wishes?sslmode=require'

@@ -73,7 +73,7 @@
     },
     "totp": {
       "title": "Konto mit zweitem Faktor schützen",
-      "text": "Auf Wunsch fragt die Anmeldung mit Passwort zusätzlich nach einem Code aus deiner Authenticator-App. Falls du dein Telefon verlierst, meldest du dich mit einem Wiederherstellungscode an."
+      "text": "Auf Wunsch brauchst du bei jeder Anmeldung zusätzlich einen Code aus deiner Authenticator-App. Falls du dein Telefon verlierst, meldest du dich mit einem Wiederherstellungscode an."
     }
   },
   "cta": {
