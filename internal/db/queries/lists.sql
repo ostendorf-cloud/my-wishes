@@ -26,7 +26,7 @@ FROM lists
 WHERE id = @id AND owner_id = @owner_id;
 
 -- name: UpdateList :one
-UPDATE lists
+UPDATE lists AS l
 SET title = @title,
     occasion = @occasion,
     event_date = @event_date,
@@ -34,14 +34,18 @@ SET title = @title,
     reserve_open = @reserve_open,
     archived = @archived,
     updated_at = @now
-WHERE id = @id AND owner_id = @owner_id
-RETURNING id, title, occasion, event_date, greeting, share_token, reserve_open, archived, created_at, updated_at;
+WHERE l.id = @id AND l.owner_id = @owner_id
+RETURNING l.id, l.title, l.occasion, l.event_date, l.greeting, l.share_token, l.reserve_open, l.archived,
+          l.created_at, l.updated_at,
+          (SELECT count(*) FROM wishes w WHERE w.list_id = l.id AND NOT w.archived)::int AS wish_count;
 
 -- name: DeleteList :execrows
 DELETE FROM lists WHERE id = @id AND owner_id = @owner_id;
 
 -- name: SetShareToken :one
-UPDATE lists
+UPDATE lists AS l
 SET share_token = sqlc.narg('share_token'), updated_at = @now
-WHERE id = @id AND owner_id = @owner_id
-RETURNING id, title, occasion, event_date, greeting, share_token, reserve_open, archived, created_at, updated_at;
+WHERE l.id = @id AND l.owner_id = @owner_id
+RETURNING l.id, l.title, l.occasion, l.event_date, l.greeting, l.share_token, l.reserve_open, l.archived,
+          l.created_at, l.updated_at,
+          (SELECT count(*) FROM wishes w WHERE w.list_id = l.id AND NOT w.archived)::int AS wish_count;

@@ -215,10 +215,12 @@ func (q *Queries) LockListsOfOwner(ctx context.Context, ownerID uuid.UUID) ([]uu
 }
 
 const setShareToken = `-- name: SetShareToken :one
-UPDATE lists
+UPDATE lists AS l
 SET share_token = $1, updated_at = $2
-WHERE id = $3 AND owner_id = $4
-RETURNING id, title, occasion, event_date, greeting, share_token, reserve_open, archived, created_at, updated_at
+WHERE l.id = $3 AND l.owner_id = $4
+RETURNING l.id, l.title, l.occasion, l.event_date, l.greeting, l.share_token, l.reserve_open, l.archived,
+          l.created_at, l.updated_at,
+          (SELECT count(*) FROM wishes w WHERE w.list_id = l.id AND NOT w.archived)::int AS wish_count
 `
 
 type SetShareTokenParams struct {
@@ -239,6 +241,7 @@ type SetShareTokenRow struct {
 	Archived    bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	WishCount   int32
 }
 
 func (q *Queries) SetShareToken(ctx context.Context, arg SetShareTokenParams) (SetShareTokenRow, error) {
@@ -260,12 +263,13 @@ func (q *Queries) SetShareToken(ctx context.Context, arg SetShareTokenParams) (S
 		&i.Archived,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WishCount,
 	)
 	return i, err
 }
 
 const updateList = `-- name: UpdateList :one
-UPDATE lists
+UPDATE lists AS l
 SET title = $1,
     occasion = $2,
     event_date = $3,
@@ -273,8 +277,10 @@ SET title = $1,
     reserve_open = $5,
     archived = $6,
     updated_at = $7
-WHERE id = $8 AND owner_id = $9
-RETURNING id, title, occasion, event_date, greeting, share_token, reserve_open, archived, created_at, updated_at
+WHERE l.id = $8 AND l.owner_id = $9
+RETURNING l.id, l.title, l.occasion, l.event_date, l.greeting, l.share_token, l.reserve_open, l.archived,
+          l.created_at, l.updated_at,
+          (SELECT count(*) FROM wishes w WHERE w.list_id = l.id AND NOT w.archived)::int AS wish_count
 `
 
 type UpdateListParams struct {
@@ -300,6 +306,7 @@ type UpdateListRow struct {
 	Archived    bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	WishCount   int32
 }
 
 func (q *Queries) UpdateList(ctx context.Context, arg UpdateListParams) (UpdateListRow, error) {
@@ -326,6 +333,7 @@ func (q *Queries) UpdateList(ctx context.Context, arg UpdateListParams) (UpdateL
 		&i.Archived,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WishCount,
 	)
 	return i, err
 }
