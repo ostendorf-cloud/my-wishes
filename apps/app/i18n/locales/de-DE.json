@@ -79,7 +79,7 @@
       "totp_invalid": "Der Code ist falsch oder wurde schon benutzt. Gib den nächsten Code aus der App oder einen Wiederherstellungscode ein.",
       "totp_not_pending": "Es gibt keine offene Einrichtung. Schalte den zweiten Faktor noch einmal ein.",
       "totp_enabled": "Der zweite Faktor ist schon eingeschaltet.",
-      "picture_link_failed": "Das Bild hinter dem Link konnte nicht geladen werden. Der Link muss direkt zu einem Bild als JPEG, PNG, GIF oder WebP bis 5 MB und 6000 Pixel pro Seite führen.",
+      "picture_link_failed": "Das Bild hinter dem Link konnte nicht geladen werden. Der Link muss direkt zu einem Bild als JPEG, PNG, GIF oder WebP bis 5 MiB und 6000 Pixel pro Seite führen.",
       "preview_failed": "Die Seite hinter dem Link konnte nicht gelesen werden. Prüfe den Link oder trage die Angaben selbst ein."
     },
     "field": {
@@ -208,7 +208,7 @@
     "pictureRemoved": "Das Bild wird beim Speichern entfernt.",
     "pictureKeep": "Bild behalten",
     "pictureFailed": "Der Wunsch ist gespeichert, das Bild aber nicht: {reason}",
-    "pictureTooBig": "Dieses Bild ist größer als 5 MB.",
+    "pictureTooBig": "Dieses Bild ist größer als 5 MiB.",
     "pictureWrongType": "Nimm ein Bild als JPEG, PNG, GIF oder WebP.",
     "linkLegend": "Angaben aus dem Shop holen",
     "linkLabel": "Produktlink",
@@ -260,7 +260,7 @@
     "priority": "Wichtigkeit",
     "quantity": "Anzahl",
     "picture": "Bild",
-    "pictureHint": "JPEG, PNG, GIF oder WebP, bis 5 MB und 6000 Pixel pro Seite. Gäste deiner Liste sehen es.",
+    "pictureHint": "JPEG, PNG, GIF oder WebP, bis 5 MiB und 6000 Pixel pro Seite. Gäste deiner Liste sehen es.",
     "pictureUrl": "Oder Link zu einem Bild",
     "pictureUrlHint": "Die Adresse der Bilddatei, nicht der Produktseite. Der Server lädt das Bild beim Speichern einmal herunter."
   },
