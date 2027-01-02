@@ -1,19 +1,26 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
-// The guest link of a list: create it, copy it, replace it, revoke it.
+// The guest link of a list: create it, copy it, replace it, revoke it. The API answers no guest while the
+// list is archived, so an archived list shows no link to copy. Its link can still be revoked.
 const props = defineProps<{ list: Schemas['List'] }>()
 const { t } = useI18n()
 const notify = useNotify()
 const { share, unshare } = useListMutations()
 const changing = computed(() => share.isLoading.value || unshare.isLoading.value)
+const replaceOpen = ref(false)
 const revokeOpen = ref(false)
 
 // The link has no locale: the page of the guest picks the language of the visitor.
 const link = computed(() =>
-  props.list.share_token
+  props.list.share_token && !props.list.archived
     ? `${location.origin}${useRuntimeConfig().app.baseURL}s/${props.list.share_token}`
     : null,
 )
+
+const description = computed(() => {
+  if (!props.list.archived) return t('list.shareText')
+  return props.list.share_token ? t('list.shareSuspended') : t('list.shareArchived')
+})
 
 async function create(rotated: boolean) {
   try {
@@ -47,12 +54,13 @@ const inputId = useId()
   <UiCard>
     <UiCardHeader>
       <UiCardTitle class="text-lg">{{ t('list.shareHeading') }}</UiCardTitle>
-      <UiCardDescription>{{ t('list.shareText') }}</UiCardDescription>
+      <UiCardDescription>{{ description }}</UiCardDescription>
     </UiCardHeader>
     <UiCardContent class="flex flex-col gap-3">
-      <template v-if="link">
-        <UiLabel :for="inputId">{{ t('list.shareLinkLabel') }}</UiLabel>
+      <template v-if="list.share_token">
+        <UiLabel v-if="link" :for="inputId">{{ t('list.shareLinkLabel') }}</UiLabel>
         <UiInput
+          v-if="link"
           :id="inputId"
           :model-value="link"
           :disabled="changing"
@@ -61,15 +69,16 @@ const inputId = useId()
           @focus="($event.target as HTMLInputElement).select()"
         />
         <div class="flex flex-wrap gap-2">
-          <UiButton size="sm" class="min-h-11 md:min-h-8" :disabled="changing" @click="copy">{{
+          <UiButton v-if="link" size="sm" class="min-h-11 md:min-h-8" :disabled="changing" @click="copy">{{
             t('list.shareCopy')
           }}</UiButton>
           <UiButton
+            v-if="link"
             variant="outline"
             size="sm"
             class="min-h-11 md:min-h-8"
             :disabled="changing"
-            @click="create(true)"
+            @click="replaceOpen = true"
           >
             {{ t('list.shareNew') }}
           </UiButton>
@@ -84,7 +93,7 @@ const inputId = useId()
           </UiButton>
         </div>
       </template>
-      <div v-else>
+      <div v-else-if="!list.archived">
         <UiButton class="min-h-11 md:min-h-9" :disabled="changing" @click="create(false)">
           {{ t('list.shareCreate') }}
         </UiButton>
@@ -92,9 +101,17 @@ const inputId = useId()
       <p class="text-sm text-muted-foreground">{{ t('list.blind') }}</p>
     </UiCardContent>
     <ConfirmDialog
+      v-model:open="replaceOpen"
+      :title="t('list.shareReplaceTitle')"
+      :description="t('list.shareReplaceText')"
+      :confirm-label="t('list.shareReplaceConfirm')"
+      :cancel-label="t('common.cancel')"
+      @confirm="create(true)"
+    />
+    <ConfirmDialog
       v-model:open="revokeOpen"
-      :title="t('list.shareRevoke')"
-      :description="t('list.shareText')"
+      :title="t('list.shareRevokeTitle')"
+      :description="t('list.shareRevokeText')"
       :confirm-label="t('list.shareRevoke')"
       :cancel-label="t('common.cancel')"
       @confirm="revoke"

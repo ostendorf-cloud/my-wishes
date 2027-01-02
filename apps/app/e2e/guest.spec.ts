@@ -368,8 +368,8 @@ test('a closed list shows the notice and no button to take, but a guest can stil
   await expect(page.getByText('Guests cannot take wishes from this list.')).toBeVisible()
 
   await guest.reload()
-  await expect(guest.getByText('This list is closed')).toBeVisible()
-  await expect(guest.getByRole('button', { name: /Change how many/ })).toHaveCount(0)
+  await expect(guest.getByText('This list is closed')).toContainText('still read it and write comments')
+  await expect(guest.getByRole('button', { name: /^Change/ })).toHaveCount(0)
   await guest.getByRole('button', { name: 'Give it back: Espresso machine' }).click()
   await expect(guest.getByText('All taken')).toHaveCount(0)
 })
@@ -380,6 +380,7 @@ test.describe('an unknown link', () => {
   test('shows that the list is not available', async ({ page }) => {
     await page.goto('/en-US/s/0000000000000000')
     await expect(page.getByRole('heading', { name: 'This list is not available' })).toBeVisible()
+    await expect(page.getByText('Ask the person who sent it to you for a new one.')).toBeVisible()
     await expectAccessible(page)
 
     await page.goto('/s/0000000000000000')
@@ -611,6 +612,229 @@ for (const [view, outage] of [
     await expect(item.getByText('Your pledge')).toHaveCount(1)
     await expect(item.getByRole('button', { name: /Take this wish/ })).toHaveCount(0)
     expect(attempts).toBe(2)
+    await guest.close()
+  })
+}
+
+for (const [view, outage] of [
+  ['List', 'disconnect'],
+  ['Tiles', 'HTTP 503'],
+] as const) {
+  test(`a failed reservation or comment keeps the draft in ${view} during ${outage}`, async ({
+    page,
+    browser,
+  }) => {
+    await signUp(page)
+    const link = await listWithWish(page, 'Cups', 3)
+    const guest = await browser.newPage()
+    await guest.goto(link)
+    if (view === 'Tiles') {
+      await chooseView(guest, view)
+      await openDetails(guest, 'Cups')
+    }
+    await expect(button(guest, 'Write a comment: Cups')).toBeVisible()
+    let offline = true
+    let attempts = 0
+    const answer = Promise.withResolvers<undefined>()
+    await guest.route(`${apiOrigin}/**`, async (route) => {
+      const taking = route.request().method() === 'PUT'
+      if (taking) attempts++
+      if (offline)
+        return outage === 'disconnect'
+          ? route.abort('internetdisconnected')
+          : route.fulfill({ status: 503, contentType: 'text/html', body: '<h1>Service Unavailable</h1>' })
+      if (taking) await answer.promise
+      await route.continue()
+    })
+    const message =
+      outage === 'disconnect' ? /server could not be reached/ : /Something went wrong on the server/
+
+    await button(guest, 'Write a comment: Cups').click()
+    const comment = guest.getByLabel('Comment', { exact: true })
+    await comment.fill('Which color?')
+    await button(guest, 'Send comment').click()
+    await expect(guest.getByText(message).first()).toBeVisible()
+    await expect(comment).toHaveValue('Which color?')
+
+    await button(guest, 'Take this wish: Cups').click()
+    const quantity = guest.getByLabel('How many do you take?')
+    const name = guest.getByLabel('Your name', { exact: true })
+    await quantity.fill('2')
+    await name.fill('Sam')
+    const take = button(guest, 'Take this wish')
+    await take.click()
+    await expect(guest.getByRole('alert').filter({ hasText: message })).toBeVisible()
+    await expect(quantity).toHaveValue('2')
+    await expect(name).toHaveValue('Sam')
+    await expect(comment).toHaveValue('Which color?')
+    offline = false
+    await name.fill('Samira')
+    await name.press('Enter')
+    await expect(take).toBeDisabled()
+    await guest.keyboard.press('Enter')
+    answer.resolve(undefined)
+    await expect(take).toHaveCount(0)
+    await expect(guest.getByText('You took 2 of this wish')).toBeVisible()
+    await expect(guest.getByRole('alert').filter({ hasText: message })).toHaveCount(0)
+    expect(attempts).toBe(2)
+    await button(guest, 'Change how many: Cups').click()
+    await expect(name).toHaveValue('Samira')
+
+    // The reason goes with the form, also when the wish is given back later.
+    const failure = guest.getByRole('alert').filter({ hasText: message })
+    offline = true
+    await button(guest, 'Save').click()
+    await expect(failure).toBeVisible()
+    const form = guest.locator('form').filter({ has: name })
+    await form.getByRole('button', { name: 'Cancel' }).click()
+    await expect(failure).toHaveCount(0)
+    offline = false
+    await button(guest, 'Give it back: Cups').click()
+    await expect(button(guest, 'Take this wish: Cups')).toBeVisible()
+    await expect(failure).toHaveCount(0)
+    await guest.close()
+  })
+}
+
+for (const view of ['List', 'Tiles'] as const) {
+  for (const [open, send] of [
+    ['Take this wish', 'Take this wish'],
+    ['Chip in', 'Save pledge'],
+  ] as const) {
+    test(`a guest reads why ${open} fails in ${view} once the wish is gone`, async ({ page, browser }) => {
+      await signUp(page)
+      const link = await listWithWish(page)
+      await addWish(page, 'Tea kettle')
+      const guest = await browser.newPage()
+      await guest.goto(link)
+      if (view === 'Tiles') {
+        await chooseView(guest, view)
+        await openDetails(guest, 'Espresso machine')
+      }
+      await button(guest, `${open}: Espresso machine`).click()
+      if (open === 'Chip in') await guest.getByLabel('Your amount').fill('20')
+      await button(page, 'Archive: Espresso machine').click()
+      await expect(page.getByText('Wish archived')).toBeVisible()
+
+      await button(guest, send).click()
+      // A dialog shows its last wish while it closes. The reason has to stay longer than that.
+      await expect(guest.getByRole('button', { name: /: Espresso machine$/ })).toHaveCount(0)
+      await expect(guest.getByText('This list or wish does not exist')).toBeVisible()
+      await expect(guest.getByText('Espresso machine')).toHaveCount(0)
+      await expect(guest.getByText('Tea kettle')).toBeVisible()
+      await guest.close()
+    })
+  }
+}
+
+test('a failed refresh in the background keeps the form of a guest', async ({ page, browser }) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+  const guest = await browser.newPage()
+  await guest.goto(link)
+  await button(guest, 'Take this wish: Espresso machine').click()
+  const name = guest.getByLabel('Your name')
+  await name.fill('Sam')
+  const shared = /\/shared\/[^/]+$/
+  await guest.route(shared, (route) => route.abort('internetdisconnected'))
+  const failed = guest.waitForEvent('requestfailed', (request) => shared.test(request.url()))
+  await guest.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await failed
+  // The page has to take in the failure first.
+  await guest.waitForTimeout(300)
+  await expect(name).toHaveValue('Sam')
+  await guest.unroute(shared)
+  await button(guest, 'Take this wish').click()
+  await expect(guest.getByText('You took 1 of this wish')).toBeVisible()
+  await guest.close()
+})
+
+test('a guest who is too late reads why and can go on', async ({ page, browser }) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+  const late = await browser.newPage()
+  const first = await (await browser.newContext()).newPage()
+  for (const guest of [late, first]) {
+    await guest.goto(link)
+    await button(guest, 'Take this wish: Espresso machine').click()
+  }
+  await button(first, 'Take this wish').click()
+  await expect(first.getByText('You took 1 of this wish')).toBeVisible()
+  await button(late, 'Take this wish').click()
+  await expect(late.getByRole('alert').filter({ hasText: 'Someone else was faster.' })).toBeVisible()
+  await expect(late.getByText('All taken')).toBeVisible()
+  await expect(late.getByLabel('Your name')).toHaveCount(0)
+  await expect(button(late, 'Write a comment: Espresso machine')).toBeEnabled()
+  await first.context().close()
+  await late.close()
+})
+
+test('a guest with the only piece can change just the name', async ({ page, browser }) => {
+  await signUp(page)
+  const link = await listWithWish(page)
+  const guest = await browser.newPage()
+  await guest.goto(link)
+  await button(guest, 'Take this wish: Espresso machine').click()
+  await button(guest, 'Take this wish').click()
+  await expect(button(guest, 'Change how many: Espresso machine')).toHaveCount(0)
+  for (const typed of ['Sam', 'Samira']) {
+    await button(guest, 'Change name: Espresso machine').press('Enter')
+    await expect(guest.getByLabel('How many do you take?')).toHaveCount(0)
+    await guest.getByLabel('Your name').fill(typed)
+    await guest.getByLabel('Your name').press('Enter')
+    await expect(guest.getByLabel('Your name')).toHaveCount(0)
+  }
+  await guest.reload()
+  await button(guest, 'Change name: Espresso machine').click()
+  await expect(guest.getByLabel('Your name')).toHaveValue('Samira')
+  await guest.close()
+})
+
+for (const [locale, open, label, save, example, range, change, prefilled] of [
+  [
+    'en-US',
+    'Chip in',
+    'Your amount',
+    'Save pledge',
+    'such as 1234.56',
+    'This number is out of range.',
+    'Change pledge',
+    '19.90',
+  ],
+  [
+    'de-DE',
+    'Geld dazugeben',
+    'Dein Betrag',
+    'Zusage speichern',
+    'wie 1234,56',
+    'Diese Zahl liegt außerhalb des erlaubten Bereichs.',
+    'Zusage ändern',
+    '19,90',
+  ],
+] as const) {
+  test(`a pledge that cannot be read gets an example in ${locale}`, async ({ page, browser }) => {
+    await signUp(page)
+    const link = await listWithWish(page)
+    const guest = await browser.newPage({ locale })
+    await guest.goto(link)
+    await button(guest, `${open}: Espresso machine`).click()
+    const amount = guest.getByLabel(label)
+    for (const value of ['1.234,56', '1,234.56', '12 €', '19.999']) {
+      await amount.fill(value)
+      await button(guest, save).click()
+      await expect(guest.getByText(example)).toBeVisible()
+      await expect(amount).toHaveValue(value)
+    }
+    for (const value of ['0', '149.91']) {
+      await amount.fill(value)
+      await button(guest, save).click()
+      await expect(guest.getByText(range)).toBeVisible()
+      await expect(guest.getByText(example)).toHaveCount(0)
+    }
+    await amount.fill('19,90')
+    await button(guest, save).click()
+    await button(guest, `${change}: Espresso machine`).click()
+    await expect(amount).toHaveValue(prefilled)
     await guest.close()
   })
 }

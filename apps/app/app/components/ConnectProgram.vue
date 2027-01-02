@@ -37,7 +37,7 @@ async function copy(value: string) {
     await navigator.clipboard.writeText(value)
     notify.success(t('program.copied'))
   } catch {
-    notify.error(t('list.shareCopyFailed'))
+    notify.error(t('accounts.copyFailed'))
   }
 }
 </script>
@@ -60,7 +60,7 @@ async function copy(value: string) {
             <div class="grid min-w-0 flex-1 gap-2">
               <span>{{ label }}</span>
               <div class="flex min-w-0 items-center gap-2 rounded-lg border bg-background p-2 pl-3">
-                <div tabindex="0" class="min-w-0 flex-1 overflow-x-auto text-xs whitespace-nowrap sm:text-sm">
+                <div class="min-w-0 flex-1 text-xs wrap-anywhere sm:text-sm">
                   <code>{{ value }}</code>
                 </div>
                 <UiButton

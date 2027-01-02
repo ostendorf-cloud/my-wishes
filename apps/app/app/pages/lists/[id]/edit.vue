@@ -7,6 +7,7 @@ const notify = useNotify()
 useHead({ title: () => t('listForm.editTitle') })
 
 const id = computed(() => String(route.params.id))
+// Data stays on the page when a later refresh fails, so an open form keeps what was typed.
 const { data, status, error, refetch } = useList(() => id.value)
 const failure = ref<Failure | null>(null)
 const { update } = useListMutations()
@@ -27,7 +28,7 @@ async function save(body: Schemas['ListUpdate']) {
   <CustomPageFrame kind="reading">
     <section class="flex flex-col gap-5">
       <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('listForm.editTitle') }}</h1>
-      <PageState :status="status" :error="error" @retry="refetch()">
+      <PageState :status="data ? 'success' : status" :error="error" @retry="refetch()">
         <ListForm
           v-if="data"
           :list="data.list"

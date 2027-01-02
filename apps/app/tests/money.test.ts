@@ -14,6 +14,10 @@ describe('centsToInput', () => {
   ])('%s gives %s', (cents, want) => {
     expect(centsToInput(cents)).toBe(want)
   })
+  it('has the decimal comma of a German reader, which the parser takes back', () => {
+    expect(centsToInput(123456, 'de-DE')).toBe('1234,56')
+    expect(inputToCents(centsToInput(123456, 'de-DE'))).toBe(123456)
+  })
 })
 
 describe('inputToCents', () => {

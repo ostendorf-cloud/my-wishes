@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import type { Page } from '@playwright/test'
 import { expectIcons } from './brand.ts'
 import { expectFooterVersion } from './footer-version.ts'
 import {
@@ -1082,6 +1083,220 @@ test('explicit clears leave unrelated wish fields alone', async ({ page }) => {
   ])
 })
 
+async function replaceLink(page: Page) {
+  await button(page, 'Create a new link').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Replace link' }).click()
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test.describe(`guest link in ${colorScheme} mode`, () => {
+    test.use({ colorScheme, allowStatuses: [404] })
+
+    test('replacing and revoking ask first and say what is lost', async ({ page, browser }) => {
+      await signUp(page)
+      const old = await listWithWish(page)
+      await page.setViewportSize({ width: 390, height: 844 })
+      // Without the toast, which fades out while axe measures the contrast.
+      await page.reload()
+      const changes: string[] = []
+      page.on('request', (r) => {
+        if (r.url().endsWith('/share') && ['POST', 'DELETE'].includes(r.method())) changes.push(r.method())
+      })
+      const guest = await (await browser.newContext()).newPage()
+      const works = async (link: string) => {
+        await guest.goto(link)
+        await expect(guest.getByRole('heading', { name: 'Birthday', level: 1 })).toBeVisible()
+      }
+      const isGone = async (link: string) => {
+        await guest.goto(link)
+        await expect(guest.getByRole('heading', { name: 'This list is not available' })).toBeVisible()
+      }
+      const dialog = page.getByRole('alertdialog')
+      for (const [name, text] of [
+        ['Create a new link', 'The old link stops working for good.'],
+        ['Revoke link', 'This link stays off for good'],
+      ] as const) {
+        for (const leave of ['Cancel', 'Escape']) {
+          await button(page, name).press('Enter')
+          await expect(dialog).toContainText(text)
+          await expectAccessible(page)
+          if (leave === 'Escape') await page.keyboard.press('Escape')
+          else await dialog.getByRole('button', { name: 'Cancel' }).click()
+          await expect(dialog).toHaveCount(0)
+          await expect(button(page, name)).toBeFocused()
+        }
+      }
+      expect(changes).toEqual([])
+      await works(old)
+
+      await replaceLink(page)
+      const field = page.getByLabel('Guest link', { exact: true })
+      await expect(field).not.toHaveValue(old)
+      const current = await field.inputValue()
+      expect(changes).toEqual(['POST'])
+      await isGone(old)
+      await works(current)
+
+      await button(page, 'Revoke link').click()
+      await dialog.getByRole('button', { name: 'Revoke link' }).click()
+      await expect(button(page, 'Create guest link')).toBeVisible()
+      expect(changes).toEqual(['POST', 'DELETE'])
+      await isGone(current)
+      await guest.context().close()
+    })
+
+    test('archiving suspends the link, offers no QR code and can still revoke', async ({ page, browser }) => {
+      await signUp(page)
+      const link = await listWithWish(page)
+      await page.setViewportSize({ width: 390, height: 844 })
+      const field = page.getByLabel('Guest link', { exact: true })
+      const option = page.getByRole('checkbox', { name: /Include the guest link/ })
+      const guest = await (await browser.newContext()).newPage()
+      await guest.goto(link)
+      await expect(guest.getByRole('heading', { name: 'Birthday', level: 1 })).toBeVisible()
+
+      await option.check()
+      await button(page, 'Archive list').click()
+      await expect(page.getByText('Guests cannot open the link while this list is archived.')).toBeVisible()
+      await expect(field).toHaveCount(0)
+      for (const name of ['Copy link', 'Create a new link', 'Create guest link'])
+        await expect(button(page, name)).toHaveCount(0)
+      await expect(option).toHaveCount(0)
+      await page.reload()
+      await expect(button(page, 'Revoke link')).toBeEnabled()
+      await expectAccessible(page)
+      await expectNoSidewaysScroll(page)
+      await guest.reload()
+      await expect(guest.getByRole('heading', { name: 'This list is not available' })).toBeVisible()
+      const sent = page.waitForRequest('**/export-pdf')
+      const download = page.waitForEvent('download')
+      await button(page, 'Export as PDF').click()
+      expect((await sent).postDataJSON()).toEqual({ locale: 'en-US', include_share_qr: false })
+      await download
+
+      await button(page, 'Unarchive list').click()
+      await expect(field).toHaveValue(link)
+      await expect(option).not.toBeChecked()
+      await guest.reload()
+      await expect(guest.getByRole('heading', { name: 'Birthday', level: 1 })).toBeVisible()
+
+      await button(page, 'Archive list').click()
+      await button(page, 'Revoke link').click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke link' }).click()
+      await expect(page.getByText('Unarchive it to create a guest link.')).toBeVisible()
+      await expect(button(page, 'Create guest link')).toHaveCount(0)
+      await button(page, 'Unarchive list').click()
+      await expect(button(page, 'Create guest link')).toBeVisible()
+      await guest.context().close()
+    })
+  })
+}
+
+test.describe('a list title', () => {
+  test.use({ allowStatuses: [400] })
+  test('cannot be cleared', async ({ page }) => {
+    await signUp(page)
+    await listWithWish(page)
+    await page.getByRole('link', { name: 'Edit list' }).click()
+    await page.getByLabel('Title').fill(' ')
+    await button(page, 'Save').click()
+    await expect(page.getByText('This field is required.')).toBeVisible()
+  })
+})
+
+test('a price that cannot be read gets an example in the language of the page', async ({ page }) => {
+  await signUp(page)
+  await listWithWish(page)
+  for (const [locale, edit, label, save, shown, example, fixed, price] of [
+    ['en-US', /^Edit: /, 'Price', 'Save', '149.90', 'such as 1234.56', '1234.56', '€1,234.56'],
+    ['de-DE', /^Bearbeiten: /, 'Preis', 'Speichern', '1234,56', 'wie 1234,56', '19,90', /19,90\s€/],
+  ] as const) {
+    await page.goto(page.url().replace(/\/(en-US|de-DE)\//, `/${locale}/`))
+    await page.getByRole('link', { name: edit }).click()
+    const field = page.getByLabel(label, { exact: true })
+    await expect(field).toHaveValue(shown)
+    for (const value of ['1.234,56', '1,234.56', '12 €', '19.999']) {
+      await field.fill(value)
+      await button(page, save).click()
+      await expect(page.getByText(example)).toBeVisible()
+      await expect(field).toHaveAttribute('aria-invalid', 'true')
+      await expect(field).toHaveValue(value)
+    }
+    await field.fill(fixed)
+    await button(page, save).click()
+    await expect(page.getByText(price)).toBeVisible()
+  }
+})
+
+test.describe('a failed refresh in the background', () => {
+  test.use({ allowErrors: ['ERR_INTERNET_DISCONNECTED'] })
+  for (const [form, label] of [
+    ['Edit: Espresso machine', 'Title'],
+    ['Edit list', 'Title'],
+    [null, 'Your answer to Ottilie'],
+  ] as const) {
+    test(`keeps what the owner typed in ${form ?? 'an answer'}`, async ({ page, browser }) => {
+      await page.clock.install()
+      await signUp(page)
+      const link = await listWithWish(page)
+      const guest = await commentAsGuest(browser, link, 'Which color?', 'Ottilie')
+      await guest.context().close()
+      await page.reload()
+      if (form) await page.getByRole('link', { name: form }).click()
+      const field = page.getByLabel(label, { exact: true })
+      await field.fill('Half a sentence')
+      const detail = /\/(lists|wishes)\/[0-9a-f-]{36}$/
+      await page.route(
+        (url) => url.origin === apiOrigin && detail.test(url.pathname),
+        (route) => route.abort('internetdisconnected'),
+      )
+      const failed = page.waitForEvent('requestfailed', (request) => detail.test(request.url()))
+      await page.clock.fastForward(11_000)
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await failed
+      // The page has to take in the failure first.
+      await page.waitForTimeout(300)
+      await expect(field).toHaveValue('Half a sentence')
+    })
+  }
+})
+
+test.describe('a list that was deleted in another tab', () => {
+  test.use({ allowStatuses: [404] })
+  test('is gone after the next refresh', async ({ page }) => {
+    await page.clock.install()
+    await signUp(page)
+    await listWithWish(page)
+    const other = await page.context().newPage()
+    await other.goto(page.url())
+    await button(other, 'Delete list').click()
+    await other.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+    await expect(other.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+
+    await page.clock.fastForward(11_000)
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(page.getByRole('alert').filter({ hasText: 'does not exist' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Birthday' })).toHaveCount(0)
+    await expect(button(page, 'Copy link')).toHaveCount(0)
+  })
+
+  test('shows no error in the tab that deletes it', async ({ page }) => {
+    await signUp(page)
+    await listWithWish(page)
+    await page.evaluate(() => {
+      const seen = window as unknown as { errorSeen: boolean }
+      seen.errorSeen = false
+      new MutationObserver(() => {
+        seen.errorSeen ||= document.body.innerText.includes('does not exist')
+      }).observe(document.body, { childList: true, subtree: true, characterData: true })
+    })
+    await button(page, 'Delete list').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+    await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible()
+    expect(await page.evaluate(() => (window as unknown as { errorSeen: boolean }).errorSeen)).toBe(false)
+  })
+})
+
 test('rotated link is ready to copy before refresh', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await signUp(page)
@@ -1103,7 +1318,7 @@ test('rotated link is ready to copy before refresh', async ({ page, context }) =
   const refresh = page.waitForResponse(
     (r) => /\/lists\/[^/]+$/.test(r.url()) && r.request().method() === 'GET',
   )
-  await button(page, 'Create a new link').click()
+  await replaceLink(page)
   await expect(button(page, 'Copy link')).toBeDisabled()
   post.resolve(undefined)
   const current = new URL('/s/' + (await (await rotation).json()).share_token, old).href
@@ -1274,7 +1489,7 @@ test.describe('PDF download', () => {
     await expect(option).not.toBeChecked()
     await option.press('Space')
     await expect(option).toBeChecked()
-    await button(page, 'Create a new link').click()
+    await replaceLink(page)
     await expect(option).not.toBeChecked()
     await option.check()
     const requests: unknown[] = []

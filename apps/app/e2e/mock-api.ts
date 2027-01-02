@@ -581,21 +581,21 @@ function handle(
   // The picture of a shared wish. It sets no cookie and does not look at reservations.
   const sharedPicture = /^\/shared\/([^/]+)\/wishes\/([^/]+)\/picture$/.exec(path)
   if (sharedPicture) {
-    const list = lists.find((l) => l.share_token === sharedPicture[1])
+    const list = lists.find((l) => l.share_token === sharedPicture[1] && !l.archived)
     const wish = wishes.find((w) => w.id === sharedPicture[2] && w.listId === list?.id && !w.archived)
     return pictureAnswer(wish, request)
   }
 
   const sharedImage = /^\/shared\/([^/]+)\/images\/([^/]+)$/.exec(path)
   if (sharedImage) {
-    const list = lists.find((l) => l.share_token === sharedImage[1])
+    const list = lists.find((l) => l.share_token === sharedImage[1] && !l.archived)
     const shown = wishes.some((w) => w.listId === list?.id && !w.archived && w.image_id === sharedImage[2])
     return shown ? { status: 200, image: picture } : problem(404, 'not_found')
   }
   const shared =
     /^\/shared\/([^/]+)(?:\/wishes\/([^/]+)\/(reservation|pledge|comments)(?:\/([^/]+))?)?$/.exec(path)
   if (shared) {
-    const list = lists.find((l) => l.share_token === shared[1])
+    const list = lists.find((l) => l.share_token === shared[1] && !l.archived)
     if (!list) return problem(404, 'not_found')
     const guest = jar.wishlist_guest ?? randomUUID()
     const cookies = jar.wishlist_guest ? [] : [`wishlist_guest=${guest}; Path=/; HttpOnly; SameSite=Lax`]
@@ -938,6 +938,8 @@ function handle(
       }
     }
     if (method === 'PATCH') {
+      if ('title' in body && !String(body.title).trim())
+        return problem(400, 'validation_failed', [{ field: 'title', code: 'required' }])
       for (const key of ['title', 'occasion', 'greeting', 'reserve_open', 'archived'] as const) {
         if (key in body) (list as unknown as Record<string, unknown>)[key] = body[key]
       }
@@ -978,6 +980,8 @@ function handle(
     if (!wish || !mine(lists.find((l) => l.id === wish.listId))) return problem(404, 'not_found')
     if (method === 'GET') return { status: 200, body: publicWish(wish) }
     if (method === 'PATCH') {
+      if ('title' in body && !String(body.title).trim())
+        return problem(400, 'validation_failed', [{ field: 'title', code: 'required' }])
       for (const key of [
         'title',
         'description',

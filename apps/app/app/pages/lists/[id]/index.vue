@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <script setup lang="ts">
 import { MessageSquareWarning, Plus } from '@lucide/vue'
+import { ApiError } from '@my-wishes/api-client'
 
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
@@ -8,7 +9,13 @@ const route = useRoute()
 const notify = useNotify()
 
 const id = computed(() => String(route.params.id))
+// Data stays on the page when a later refresh fails, so an open answer keeps what was typed.
 const { data, status, error, refetch } = useList(() => id.value)
+// The refresh after a deletion here fails too, just before the page is left.
+const removing = ref(false)
+const gone = computed(
+  () => !removing.value && error.value instanceof ApiError && error.value.code === 'not_found',
+)
 useHead({ title: () => data.value?.list.title ?? t('nav.lists') })
 
 const {
@@ -29,8 +36,10 @@ const lists = useListMutations()
 const includeLink = ref(false)
 const pdfError = ref<string>()
 const exporting = lists.exportPdf.isLoading
+// The link of an archived list opens nothing, so a code for it would be useless on paper.
+const canIncludeLink = computed(() => Boolean(data.value?.list.share_token && !data.value.list.archived))
 watch(
-  [id, () => data.value?.list.share_token],
+  [id, () => data.value?.list.share_token, canIncludeLink],
   () => {
     includeLink.value = false
     pdfError.value = undefined
@@ -41,7 +50,7 @@ watch(
 async function downloadPdf() {
   const list = data.value?.list
   if (!list || exporting.value) return
-  const include = Boolean(list.share_token && includeLink.value)
+  const include = canIncludeLink.value && includeLink.value
   includeLink.value = false
   pdfError.value = undefined
   try {
@@ -84,11 +93,13 @@ async function setListArchived(archived: boolean) {
   }
 }
 async function removeList() {
+  removing.value = true
   try {
     await lists.remove.mutateAsync(id.value)
     notify.success(t('list.deleted'))
     await navigateTo(localePath('/'))
   } catch (e) {
+    removing.value = false
     notify.failure(e)
   }
 }
@@ -129,7 +140,7 @@ async function removeComment(commentId: string) {
 </script>
 
 <template>
-  <CustomPageFrame v-if="status !== 'success' || !data" kind="full">
+  <CustomPageFrame v-if="!data || gone" kind="full">
     <PageState :status="status" :error="error" @retry="refetch()" />
   </CustomPageFrame>
   <CustomPageFrame v-else kind="split">
@@ -179,7 +190,7 @@ async function removeComment(commentId: string) {
       <div class="flex flex-col gap-6">
         <SharePanel :list="data.list" />
         <div class="flex flex-col gap-4">
-          <div v-if="data.list.share_token" class="flex flex-1 items-start gap-2">
+          <div v-if="canIncludeLink" class="flex flex-1 items-start gap-2">
             <UiCheckbox id="pdf-link" v-model="includeLink" :disabled="exporting" />
             <UiLabel for="pdf-link" class="flex-col items-start gap-1 leading-snug">
               {{ t('list.pdfLink') }}
