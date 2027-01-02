@@ -78,7 +78,7 @@ func ParseBearer(header string) (string, bool) {
 // client knows what to send, and never says which of the four it was.
 func errBearer() *problem.Error {
 	e := *problem.ErrUnauthenticated
-	e.Title = "A valid API token is required"
+	e.Title = "A valid API key is required"
 	e.Header = http.Header{"Www-Authenticate": {bearerScheme}}
 	return &e
 }

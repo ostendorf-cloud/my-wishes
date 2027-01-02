@@ -42,8 +42,8 @@ func New(reg prometheus.Registerer) *Domain {
 		WishesCreated:   counter("my_wishes_wishes_created_total", "Wishes created."),
 		ShareTokensSet:  counter("my_wishes_share_tokens_set_total", "Share tokens set or rotated."),
 		WishesReserved:  counter("my_wishes_wishes_reserved_total", "Wishes reserved or bought by a guest."),
-		APITokens:       counter("my_wishes_api_tokens_created_total", "API tokens created."),
-		McpRefusals:     counter("my_wishes_mcp_refusals_total", "MCP calls refused for a valid token."),
-		McpAuthFailures: counter("my_wishes_mcp_auth_failures_total", "MCP requests with a missing, unknown or revoked token."),
+		APITokens:       counter("my_wishes_api_tokens_created_total", "API keys created."),
+		McpRefusals:     counter("my_wishes_mcp_refusals_total", "MCP calls refused for a valid key."),
+		McpAuthFailures: counter("my_wishes_mcp_auth_failures_total", "MCP requests with a missing, unknown or revoked key."),
 	}
 }

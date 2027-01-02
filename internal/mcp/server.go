@@ -60,7 +60,7 @@ func NewServer(opts Options) *Server {
 	}
 	s := &Server{opts: opts, writeTools: map[string]bool{}}
 	s.sdk = sdk.NewServer(&sdk.Implementation{Name: serverName, Title: "My Wishes", Version: opts.Version}, &sdk.ServerOptions{
-		Instructions: "Reads and changes the lists and wishes of one owner. A token of the scope read has the read tools only.",
+		Instructions: "Reads and changes the lists and wishes of one owner. A key of the scope read has the read tools only.",
 	})
 	s.registerTools()
 	s.sdk.AddReceivingMiddleware(s.hideWriteTools, s.auditPDFInput)

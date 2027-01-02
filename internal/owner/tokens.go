@@ -24,8 +24,8 @@ const (
 
 // errTokenLimit is the answer when an owner has all the tokens they may have.
 var errTokenLimit = &problem.Error{
-	Code: gen.Conflict, Title: "The limit of API tokens is reached",
-	Detail: "Revoke a token that is not used any more, then create a new one.",
+	Code: gen.Conflict, Title: "The limit of API keys is reached",
+	Detail: "Revoke a key that is not used any more, then create a new one.",
 }
 
 // ListApiTokens returns the tokens of the owner that are not revoked. It never returns a secret.

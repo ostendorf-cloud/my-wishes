@@ -131,11 +131,11 @@ func add[In, Out any](s *Server, name, description string, write bool, run func(
 		var zero Out
 		ti, ok := tokenFrom(ctx)
 		if !ok {
-			return nil, zero, errors.New("no API token")
+			return nil, zero, errors.New("no API key")
 		}
 		if write && !ti.CanWrite() {
 			s.refuse(ctx, name, reasonScope)
-			return nil, zero, errors.New("this token has the scope read, so it cannot change anything: create a token with the scope write")
+			return nil, zero, errors.New("this key has the scope read, so it cannot change anything: create a key with the scope write")
 		}
 		out, err := run(ctx, in)
 		if err != nil {
@@ -184,7 +184,7 @@ func (s *Server) exportPDF(ctx context.Context, _ *sdk.CallToolRequest, in pdfIn
 		return nil, nil, pdfCallError{s.toolError(ctx, pdfTool, err)}
 	}
 	if _, ok := tokenFrom(ctx); !ok {
-		return nil, nil, errors.New("no API token")
+		return nil, nil, errors.New("no API key")
 	}
 	id, err := parseID("list_id", in.ListID)
 	if err != nil {
