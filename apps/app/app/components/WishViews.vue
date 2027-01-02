@@ -92,7 +92,7 @@ function returnFocus() {
     <CustomDialogContent
       :close-label="t('common.close')"
       :aria-describedby="undefined"
-      class="max-h-[90dvh] overflow-y-auto bg-card p-0 pt-12 sm:max-w-2xl"
+      class="max-h-[90dvh] overflow-y-auto bg-card p-0 pt-12 motion-reduce:transition-none sm:max-w-2xl"
       @interact-outside.prevent
       @close-auto-focus.prevent="returnFocus"
     >

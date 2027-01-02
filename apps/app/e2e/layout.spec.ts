@@ -90,3 +90,23 @@ test.describe('the layout of', () => {
     })
   }
 })
+
+test('the open wish takes its new width at once when motion is reduced', async ({ page, baseURL }) => {
+  const view = layoutViews(locale, await seedLayout(page, baseURL!)).find((v) => v.name === 'list-wish-open')!
+  await prepareView(page, view)
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto(view.url)
+  await readyView(page, view, 'light')
+  // A slow clock for animations keeps a transition of the width running while it is measured.
+  const devtools = await page.context().newCDPSession(page)
+  await devtools.send('Animation.enable')
+  await devtools.send('Animation.setPlaybackRate', { playbackRate: 0.001 })
+  await page.setViewportSize({ width: 1920, height: 900 })
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1920)
+  const width = await page.getByRole('dialog').evaluate(async (element) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return (element as HTMLElement).offsetWidth
+  })
+  expect(width).toBe(672)
+})
